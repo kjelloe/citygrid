@@ -260,8 +260,16 @@ bytes per client go in the dev-log as plan §3.8's second measured row. Run on t
 
 ## X0 — The ground under the server (S) — **done 2026-10-04 as `slice-X0`**
 
-`ws` 8.18.0 pinned exact (the siblings' version), with `test/purity.test.js` keeping it out of
-everything the browser ships. `shared/build-hash.js` holds the build hash with a setter — the shape
+`ws` 8.18.0 pinned exact — **"the siblings' version" was wrong about the siblings** (found
+2026-10-30): Fireline, Carrier Dominion, boombrawl and RetroMultiCiv all carry `^8.18.0`, a caret,
+so City Grid was the one game with an exact pin and the sentence had it backwards from the day it
+was written. Kjell moved it to **`^8.22.0`** on 2026-10-27 (`5821119`, "Node dep fix"), which is the
+house style and the newer floor; `npm ci --omit=dev` on the box still installs exactly what
+`package-lock.json` holds, which is what makes a deploy reproducible whatever the range says.
+`test/purity.test.js` kept `ws` out of everything the browser ships from the start, and since
+2026-10-30 also holds the invariant nothing was holding: **one** runtime dependency, resolved by the
+lockfile to **one** concrete version, with the installed tree and the current-claim documents
+agreeing with it. `shared/build-hash.js` holds the build hash with a setter — the shape
 `engine/rules.js` has, since that module may not do I/O — computed by `tools/make_precache.mjs` over
 `engine/`, `shared/` and `data/` only, written into `client/precache.json` beside the cache version
 and read by `client/main.js` at boot. `BUILD_HASH` the literal is gone. `test/pwa.test.js`

@@ -16992,3 +16992,63 @@ GREEN. Two of the 54 are the ones the new fixture has to keep alive —
 `cert-aaaa-unchecked` and `cert-dns-unchecked` — and the DRAFT pair
 (`check.sh` skipping a draft, and a draft being served) is caught through
 `DraftGame` rather than through a game that has shipped.
+
+### The fortnight's sweep (2026-10-30)
+
+Fifteen days since M12b, two commits from Kjell, no evening yet. Four things, and
+the first was a runtime dependency moving with nothing watching it.
+
+**`ws` went from an exact pin to a range, and no test said a word.** `5821119`
+("Node dep fix", 2026-10-27) took `"ws": "8.18.0"` to `"^8.22.0"` and the
+lockfile to 8.22.0. CLAUDE.md 8 says the game has **one** runtime dependency and
+`workitems-multiplayer.md` said it was "8.18.0 pinned exact (the siblings'
+version)" — and **that sentence was wrong about the siblings from the day it was
+written**: Fireline, Carrier Dominion, boombrawl and RetroMultiCiv all carry
+`^8.18.0`. City Grid was the one game with an exact pin. So the change is the
+house style, not a drift from it, and `npm ci --omit=dev` on the box still
+installs exactly what the lockfile holds.
+
+What was missing is the test. `test/purity.test.js` has kept `ws` out of
+everything the browser ships since X0 and said nothing about the dependency
+itself; it now holds the invariant rather than the spelling — **one** dependency,
+the lockfile resolving it to **one** concrete version, the same major as the
+range, the installed tree agreeing with the lockfile, and no current-claim
+document naming a version that is not it. Driven: a second dependency reddens it.
+
+**And a dependency that carries every frame wants a gate, not a suite.** The
+socket tests run on a double (`a-double-must-be-as-lossy-as-the-real-thing`), so
+2,155 green says nothing about ws 8.22 on a wire. Run: **`wire` green, 107 s of
+180** (room_soak 48 s, room_churn 59 s — one second off the reading from
+2026-10-13, which is the useful part) and **`room_smoke` green**.
+
+**That `room_smoke` timing is void, and the reason is my own rule.** It read
+**352 s against a 240 s budget** where the same gate read 167 s on 2026-10-13 —
+and the machine was at **load average 42.9**, with `boombrawl` at 392% CPU,
+`carrierdominion` at 193% and four `rustc` processes beside it. Eight Chromium
+browsers are the first thing to suffer there, which is also why `wire` — node
+clients, little CPU — came back unmoved. *A gate run is exclusive.* The gate
+PASSED; the number is not a measurement and the budget is not the finding. To be
+re-read on a quiet machine before anything is concluded about it.
+
+**The box, from outside.** Nothing of ours is deployed: `citygrid.kjell.today`
+resolves to 5.75.211.6 with no AAAA record, `http://` answers **200 with
+`<title>BOOMBRAWL</title>`** — the default vhost, which is the measured reason
+`site.conf` verifies on our own title rather than on a status — and `https://`
+completes a handshake with the shared lineage's certificate, nine names, ours not
+among them. Checked while I was there: **neither of `nginx-site.sh`'s refusals
+fires in that state**, because it reads `nginx -T`'s own `server_name`s and the
+default vhost answers our name without naming it. Step 5 will install. All of it
+is in `workitems-v1.md` beside the V5 checklist, where somebody will read it at
+20:00 rather than here.
+
+**Two things sitting still.** `game-ops/test.sh` has been red since 2026-10-15:
+`b1c4480` took in the three edited ops files and not the one-line `git apply`
+beside them, so the box helpers — the shared infrastructure every game's deploy
+runs through, days before V5 uses it — have had no green suite for a fortnight.
+Re-checked today: the patch still applies and still takes it to 314 + 138 green,
+and `ops/HANDOVER-M12b.md` says so with today's date on it. And **`main` was
+pushed to `856b67c` without the v1.0 tag**; `RELEASE.md`'s line about it said
+`6b89a6f` on 2026-10-05 and now says what git says. The measured numbers on that
+page still belong to the commit it names, which is M7b's to re-measure.
+
+Suite **2,156 twice**.

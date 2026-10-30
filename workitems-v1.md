@@ -146,8 +146,29 @@ measured, and a dead constant that fences dead imports.*
   re-run found `split-equal` reading identically to `null`, and the arm now measures a separate
   treasury (101% spread against 2%). It raised **X8**.
 
+**What the box looks like from outside, measured 2026-10-30** (read-only: `dig`, `curl`,
+`openssl s_client` — nothing of ours is deployed yet):
+
+- `citygrid.kjell.today` → **5.75.211.6**, the box, and **no AAAA record**, which `expand-cert.sh`
+  would refuse an order for.
+- `http://citygrid.kjell.today/` → **200, and the page is `<title>BOOMBRAWL</title>`**. That is the
+  box's default vhost answering a name it does not know, and it is the measured reason `site.conf`
+  verifies on our own title rather than on a status: a check that accepted a 200 would pass on a
+  neighbour's page today.
+- `https://citygrid.kjell.today/` → a TLS handshake that completes and **a certificate that does
+  not list the name**: the shared lineage `multiciv.kjell.today-0001`, nine names, ours not among
+  them. So steps 5 and 6 are untouched.
+- **Neither of `nginx-site.sh`'s refusals fires in that state**, which is the thing worth knowing
+  before 20:00: it reads `nginx -T`'s own `server_name` directives, and the default vhost answers
+  our name without naming it, so `is_served` is false and there is no `sites-available/citygrid` to
+  mistake for a TLS one. Step 5 will install.
+- **One `game-ops` command comes first** and has not been run: `git apply
+  citygrid/box-tests-draft-fixture.patch`. Its suite has been red since 2026-10-15 — re-checked
+  2026-10-30, the patch still applies and still takes it to 314 + 138 green.
+
 **V5, as a checklist for Kjell** (everything the ally cannot do):
-0. The DNS record for `citygrid.kjell.today` pointing at the box, live before certbot runs.
+0. The DNS record for `citygrid.kjell.today` pointing at the box, live before certbot runs. **Done
+   — it resolves to the box and has no AAAA record** (checked 2026-10-15 and 2026-10-30).
 1. `DEPLOYING.md` "First-time box setup", steps 1–8, run in order on the shared box — the port
    (claimed: 8136), the user and Node, `./ops/ssh-deploy.sh --bootstrap --first`, the loopback
    `/healthz`, then the three `game-ops/box/` commands (vhost, certificate, vhost again, written

@@ -62,6 +62,52 @@ test("engine/ imports nothing outside engine/ and shared/", () => {
   assert.deepEqual(offenders, [], `engine/ must not depend on adapters:\n  ${offenders.join("\n  ")}`);
 });
 
+test("the game has one runtime dependency, and the lockfile says which version", () => {
+  // CLAUDE.md 8: **zero runtime dependencies in the game itself**; `three.js` is
+  // vendored and pinned, `ws` is the only server one. Nothing tested it, and on
+  // 2026-10-27 `ws` went from the exact `8.18.0` to `^8.22.0` with the suite
+  // green — a convention held by habit for the life of the project.
+  //
+  // What is asserted is the invariant rather than the spelling: ONE dependency,
+  // and `package-lock.json` resolving it to ONE concrete version, which is what
+  // makes `npm ci --omit=dev` on the box reproducible whatever the range says.
+  // The range itself is the owner's call — the siblings all carry `^8.18.0`, so
+  // a caret is the house style and City Grid was the odd one out.
+  const manifest = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+  const deps = Object.keys(manifest.dependencies ?? {});
+  assert.deepEqual(deps, ["ws"], `the game's runtime dependencies are ${deps.join(", ") || "none"}`);
+
+  const lock = JSON.parse(readFileSync(join(repoRoot, "package-lock.json"), "utf8"));
+  const locked = lock.packages?.["node_modules/ws"]?.version;
+  assert.match(locked ?? "", /^\d+\.\d+\.\d+$/,
+    `the lockfile resolves ws to '${locked}', which is not one concrete version`);
+  // The range and the lockfile have to be about the same major, or `npm ci`
+  // installs something the range would refuse.
+  const wanted = manifest.dependencies.ws;
+  assert.equal(locked.split(".")[0], wanted.replace(/^[^0-9]*/, "").split(".")[0],
+    `package.json wants ${wanted} and the lockfile holds ${locked}`);
+
+  // And the tree this suite is running against, when there is one: a
+  // node_modules installed from an older lockfile is how a gate measures a
+  // version nobody is shipping.
+  const installed = join(repoRoot, "node_modules", "ws", "package.json");
+  if (existsSync(installed)) {
+    assert.equal(JSON.parse(readFileSync(installed, "utf8")).version, locked,
+      "the installed ws is not the one the lockfile pins — run npm ci");
+  }
+
+  // A version transcribed into a document is a second answer that goes stale on
+  // its own (`citygrid-models-of-code-go-stale`). The record files — `dev-log.md`
+  // and the lane files — keep the numbers they were written with; the pages that
+  // make a CURRENT claim may name a version only if it is this one.
+  for (const doc of ["README.md", "RELEASE.md", "CLAUDE.md", "DEPLOYING.md"]) {
+    const text = readFileSync(join(repoRoot, doc), "utf8");
+    for (const [, named] of text.matchAll(/\bws[`'"\s(]*[v@]?(\d+\.\d+\.\d+)/g)) {
+      assert.equal(named, locked, `${doc} names ws ${named} and the lockfile holds ${locked}`);
+    }
+  }
+});
+
 test("nothing the client ships imports `ws` (X0)", () => {
   // `ws` is the SERVER's one runtime dependency (CLAUDE.md 8, A127, as both
   // sibling games have it). The game in the browser has none, and the way that
