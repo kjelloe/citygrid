@@ -17028,7 +17028,16 @@ and the machine was at **load average 42.9**, with `boombrawl` at 392% CPU,
 browsers are the first thing to suffer there, which is also why `wire` — node
 clients, little CPU — came back unmoved. *A gate run is exclusive.* The gate
 PASSED; the number is not a measurement and the budget is not the finding. To be
-re-read on a quiet machine before anything is concluded about it.
+re-read on a quiet machine before anything is concluded about it, and
+`RELEASE.md`'s gate table says so beside the 167 s rather than leaving a reader
+to compare budgets against a number taken under load. A watcher was armed to
+re-measure once the load fell under 8; half an hour later it was **18.25**, with
+`boombrawl` alone at 425% CPU, so the reading is **not available today** and
+pretending otherwise would be the same mistake twice.
+
+`npm ci --omit=dev --dry-run` also succeeds against the new lockfile — the actual
+deploy path, so the `npm install` fallback that would widen the range on the box
+is not reached.
 
 **The box, from outside.** Nothing of ours is deployed: `citygrid.kjell.today`
 resolves to 5.75.211.6 with no AAAA record, `http://` answers **200 with

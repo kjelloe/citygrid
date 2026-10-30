@@ -161,8 +161,16 @@ is only comparable within an era.
 | `sweep` | 1 | **628 s** | 780 s | the 200-game balance sweep, which is the only gate that writes a report |
 | `region` | 1 | **146 s** | 300 s | four seats, five arms: the sample that says every multiplayer rule still reaches a city (X4g) |
 | `room` | 1 | **167 s** | 240 s | eight browsers in one room, one of them a phone — the room as a PAGE (X8's split) |
-| `wire` | 2 | **106 s** | 180 s | `room_soak` and `room_churn`: one order, one hash, a seat left and taken back |
+| `wire` | 2 | **106 s** | 180 s | `room_soak` and `room_churn`: one order, one hash, a seat left and taken back — **re-run 2026-10-30 on the new `ws`: 107 s, green** |
 | `release` | 1 | **60 s** | 180 s | `room_soak --eight`: the scripted eight on one hash, the half of V4 that proves the HASH (X7) |
+
+**`room` was re-run on 2026-10-30** (the `ws` bump — a dependency the suite's socket double cannot
+speak for) and **passed**. It read **352 s**, and that number is **not a measurement**: the machine
+was at load average **42.9**, with two other games and four `rustc` processes on it, and eight
+Chromium browsers are the first thing to suffer there — `wire`, which is node clients and little
+CPU, came back at 107 s against 106. The 167 s above stands until somebody reads it on a quiet
+machine; nothing about this set's budget should be concluded from 352. *A gate run is exclusive*,
+and this is the third time that rule has caught its own author.
 
 **The first three rows are 2026-10-11 and the rest are era 30.** `quick` had reached **560 s of
 600** — four phone rows in `play_smoke` and a help-sheet check beside them — so **M14** split it
