@@ -991,6 +991,57 @@ same from the lobby's end. Three gate findings came with it: `room` went over bu
 a literal 5, and the choice strip that is right for chips hangs a sentence off the edge of a
 phone.
 
+## The fastengine audit (2026-11-12) — a second client reading this server
+
+*`~/GIT/fastengine` builds native Linux and Windows clients against this server
+**unchanged**, so a browser and a native player share one room. Porting City
+Grid's client through every milestone made it read the server the way nobody
+here had: as a stranger. The write-up is
+`~/GIT/fastengine/specs/handoff/citygrid.md` — **CG1–CG51, CG60–CG78, CG90–CG94,
+each with `file:line`, how it was confirmed and a suggested fix** — and it is the
+item list; this section is the order and the status, not a copy of it. The native
+client copies each defect so the two clients stay identical and follows the fix
+once it lands (CLAUDE.md 10).*
+
+**Fixed 2026-11-12, as `slice-CG2-CG3`** — both reproduced against a running
+server by the ally's own script before anything was written, and the same script
+is what shows them gone:
+
+| | What it was | What it is |
+|---|---|---|
+| **CG2** (P1) | `actor` came off the wire, so seat 2 sent `{type:'setTax', actor:1}` and the frame recorded it as **seat 1's**, result `ok`; a socket could send `tick`, `join`, `leave` and `setStatus`; `hello.at` set the clock a hold is measured against; tokens were `seat-<counter>-<ms % 1e6>`; a seat past `options.seats` was admitted | the actor is the seat that sent it; `SEAT_COMMANDS` is the allowlist and the room's own hand is `issue`, which the door cannot reach; the clock is `createRoom({ now })`; tokens are 16 random bytes; a seat past the cap is `ROOM_FULL` |
+| **CG3** (P1) | `GET /%E0%A4%A` threw `URIError` out of `decodeURIComponent`, uncaught — **the process exited with every room in it**, on one request anybody can send | a 400, with five shapes of malformed escape in `test/static.test.js` |
+
+**Next, and it is a slice of its own: CG1 — undo is shared across rooms** (P1,
+desync). `engine/build-commands.js:22`'s `var LAST = {}` is a module global, so
+all 64 rooms in a process share it: an undo in room B replayed room A's road in
+room B. It is also lost on a restart, a resync and a late join, so a seat that
+rejoined disagrees with the room about what undo does — a desync for browser
+clients too. The fix is **hashed state**: the last action per seat, in the state,
+which is the five places CLAUDE.md names (`copyState`, both hash functions, the
+save migration with a `SAVE_VERSION` bump, the snapshot projection) plus a
+fixture re-pin through `/fixture-repin`. Not bundled with the security fixes
+because it moves the hash and they do not. **Accept when** two rooms in one
+process are independent and a seat that resyncs and then undoes agrees with the
+room's hash.
+
+**The P2s, as the ally ranked them** — each one a line here and a page there:
+CG4 a grown city's save is over the 512 KB `create` cap (640 KB at 128×128, four
+seats, 20 years); CG5 the browser stores `frame.hash` and never compares it, so a
+desync is invisible in play; CG6 a host who leaves is never replaced; CG7
+hardening (the repo root is served, map size uncapped, `X-Forwarded-For` takes the
+client's first entry rather than nginx's last, `resync` unthrottled); CG8 the
+`/native` downloads; CG25 a reloaded tab never gets its held seat back; CG29 a
+frame answering your own post drops its events, alerts included; CG47 the
+controls card is unreadable; CG65 a city name cut at 24 bytes can end in a space,
+so its own save fails its hash; CG66 Load or Import inside a room jams the socket
+until a reconnect.
+
+**The rest** (CG9–CG24, CG26–CG28, CG30–CG46, CG48–CG51, CG60–CG64, CG67–CG78,
+CG91–CG94) are P3/P4: renderer details, HUD styling, the alerts, statistics
+wording, sound, photo mode, lamps, the pixel outline and toon tint, and rain.
+**CG90 is in `workitems-world.md`** — it is the renderer's and it is confirmed.
+
 ## The release gate — Multiplayer MVP
 
 Eight players build one Shared City region together across a session that spans a disconnect and

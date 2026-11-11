@@ -66,6 +66,25 @@ test("nothing outside the root is ever served", async () => {
   }
 });
 
+test("a path that is not valid percent-encoding is a 400, not the end of the server", async () => {
+  // CG3, fastengine's audit 2026-11-12, and it was the whole process:
+  // `GET /%E0%A4%A` threw `URIError: URI malformed` out of
+  // `decodeURIComponent`, nothing caught it, and node exited 1 — **with every
+  // room in it**. Reproduced against a running server before this was written
+  // (exit code 1, `URIError` in the log); anyone could send it, and nginx
+  // passes such a path straight through.
+  //
+  // Several shapes, because one malformed escape is a typo and the class is the
+  // subject: a truncated sequence, a lone continuation byte, a bad hex digit.
+  for (const url of ["/%E0%A4%A", "/%", "/%zz", "/client/%E0%A4%A/main.js", "/%C0%80"]) {
+    const answer = await ask(serve, url);
+    assert.equal(answer.status, 400, `${url} answered ${answer.status}`);
+  }
+  // And a path that IS valid encoding still resolves, or the catch swallowed
+  // the ordinary case with the broken one.
+  assert.equal((await ask(serve, "/client/style.css")).status, 200);
+});
+
 test("a file that is not there is a 404, and a query is not part of the path", async () => {
   assert.equal((await ask(serve, "/nothing-here.js")).status, 404);
   assert.equal((await ask(serve, "/index.html?seed=3&size=48")).status, 200);

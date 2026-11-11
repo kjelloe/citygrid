@@ -93,7 +93,18 @@ export async function contentPolicy(target) {
 export function makeStatic({ health, root = repoRoot } = {}) {
   return function serveStatic(req, res) {
     const url = new URL(req.url, "http://localhost");
-    let path = decodeURIComponent(url.pathname);
+    // **A path that is not valid percent-encoding is a 400** (CG3, fastengine's
+    // audit 2026-11-12). `decodeURIComponent("/%E0%A4%A")` throws `URIError`,
+    // and uncaught here that ended the PROCESS — every room in it — on one GET
+    // anybody could send. nginx passes such a path straight through, so the
+    // only thing between it and the server is this catch.
+    let path;
+    try {
+      path = decodeURIComponent(url.pathname);
+    } catch {
+      res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("Bad request");
+      return;
+    }
     // **`/healthz` is the box-wide convention** and `/health` is what the
     // sibling playbooks' deploy scripts curl, so both reach the same handler
     // (`../Fireline/DEPLOYING.md` does the same). A monitoring sweep hits one

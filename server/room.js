@@ -21,7 +21,7 @@ import { hashState } from "../engine/state.js";
 import { generateWorld } from "../engine/worldgen.js";
 import { defaultOptions } from "../engine/options.js";
 import { toSave, fromSave } from "../engine/save.js";
-import { CMD_TICK, CMD_JOIN, CMD_LEAVE, CMD_SET_STATUS } from "../engine/commands.js";
+import { CMD_TICK, CMD_JOIN, CMD_LEAVE, CMD_SET_STATUS, isSeatCommand } from "../engine/commands.js";
 import { TICKS_PER_MONTH, PLAYER_ACTIVE, PLAYER_REGENT } from "../engine/constants.js";
 import { C2S, S2C, REFUSAL, PROTOCOL_VERSION, compatible, LIMITS } from "../shared/protocol.js";
 import { makeRoomCode, normaliseRoomCode } from "../shared/roomcode.js";
@@ -56,8 +56,11 @@ import "../engine/requests.js";
  * 1.2 seconds. Singleplayer is the tie-breaker: a room is the same game. */
 export const TICKS_PER_SECOND = [0, 2, 6, 16];
 
-let tokens = 0;
-const nextToken = () => `seat-${(tokens += 1)}-${Math.floor(Date.now() % 1e6)}`;
+/** The token that proves a returning player is the one who left (X4a, CG2).
+ * It was `seat-<counter>-<ms % 1e6>` — a counter and a millisecond, which
+ * anybody can produce, and the token is the whole of what a held seat asks for.
+ * 16 random bytes, from the same source the room code uses. */
+const nextToken = () => randomBytes(16).toString("hex");
 
 /** How long a seat somebody has left stays theirs (X4a). Held for ever is a
  * room that fills up with ghosts; let go at once is a player whose train went
@@ -111,6 +114,12 @@ export function createRoom(given = {}) {
    * seat is held rather than freed (X4a). */
   const held = new Map();
   const heldForMs = given.heldForMs ?? HELD_FOR_MS;
+  /** **The room's own clock, injected rather than read** (CG2). Every default
+   * `at` below comes from here, so a test can drive a two-minute hold in a
+   * millisecond — which is what `hello.at` was doing until it turned out a
+   * client could send it and free somebody else's seat by claiming the time.
+   * The seam the tests needed was never the client's to provide. */
+  const now = given.now ?? (() => Date.now());
   const regencyAfterMs = given.regencyAfterMs ?? REGENCY_AFTER_MS;
   /** Deputies for the seats nobody is sitting in, by seat. **Not in state**:
    * the cursor and the doctrine are the SERVER's, the deputy draws from its own
@@ -241,7 +250,7 @@ export function createRoom(given = {}) {
   /** Is this seat still its last player's? The clock is an argument for the
    * same reason the pump's is: a hold that read the clock itself could not be
    * tested in a millisecond. */
-  function isHeld(seat, at = Date.now()) {
+  function isHeld(seat, at = now()) {
     const hold = held.get(seat);
     if (hold === undefined) return false;
     if (at - hold.since < heldForMs) return true;
@@ -293,7 +302,20 @@ export function createRoom(given = {}) {
     // refused `SEAT_TAKEN` and had to guess. A seat asked for BY NUMBER is
     // still honoured, which is what lets somebody come back to their own.
     const asked = Number(hello.seat) || 0;
-    const at = Number.isFinite(hello.at) ? hello.at : Date.now();
+    // **A seat the room does not have** (CG2). `options.seats` is what the
+    // lobby offered and what the region was generated sectors for; a hello
+    // naming seat 9 of two was admitted and the city grew a player nobody had
+    // land for. `ROOM_FULL` rather than a refusal of its own: to the asker
+    // there is no such seat to sit in, and a new RESULT code is three files in
+    // three layers for a sentence that would say the same thing.
+    if (asked > state.options.seats) return refuse(REFUSAL.ROOM_FULL);
+    // **The room's clock, never the client's** (CG2). This read
+    // `hello.at` when the client sent one, so a hello carrying a time an hour
+    // from now made every held seat look expired and freed it — somebody
+    // else's seat, taken by saying what time it is. Nothing ever sent the
+    // field: a test drives holds through `heldForMs`, which is the room's own
+    // knob, so it was an attack surface and nothing else.
+    const at = now();
     const seat = asked > 0 ? asked : firstFreeSeat(at);
     // **`lateJoin: false` refuses a seat that has never played** (X2d). The
     // option has been declared and unread since Wave 0, and what it cannot
@@ -328,7 +350,7 @@ export function createRoom(given = {}) {
     // would move a hashed field for nothing (the same reason `game.js` skips it
     // for a restored save).
     if (!state.players.some((p) => p.seat === seat)) {
-      queue.push({ seat, command: { type: CMD_JOIN, actor: seat, seat, name: hello.name || `Mayor ${seat}` } });
+      issue(seat, { type: CMD_JOIN, actor: seat, seat, name: hello.name || `Mayor ${seat}` });
     }
     const token = nextToken();
     if (hostSeat === 0) hostSeat = seat;
@@ -365,19 +387,37 @@ export function createRoom(given = {}) {
   /** A command from a seat, queued for the next beat. Never applied here: the
    * order commands are applied in is the pump's, and it is the same order on
    * every machine (plan.md §3.2). */
+  /** **The room's own hand.** `join`, `leave` and `setStatus` are commands the
+   * room issues on a seat's behalf, in its own order, and a recorded history
+   * replayed by the fixture harness is that same list — neither is a socket
+   * speaking. `submit` is this with a player's vocabulary enforced in front of
+   * it, and `server/index.js` calls `submit` and nothing else, which
+   * `test/room-security.test.js` holds: a guard the door can route around is
+   * not a guard. */
+  function issue(seat, command) {
+    queue.push({ seat, command });
+  }
+
   function submit(seat, command) {
     // Seat 0 is nature, and a watcher's seat is 0 (X4e). The door in
     // `server/index.js` never lets a seatless connection this far; this is the
     // room's own guard, so a later caller cannot route around it.
     if (!(seat > 0)) return false;
+    // **Only a player's own vocabulary** (CG2). A socket could send `tick`,
+    // `join`, `leave` and `setStatus` — the clock's and the room's — and so run
+    // the simulation on, seat somebody who is not connected, or mark a
+    // neighbour gone. The allowlist is `engine/commands.js`'s `SEAT_COMMANDS`,
+    // beside the vocabulary itself rather than here, because the list that
+    // decides this has to be the one a reader of the engine sees.
+    if (!isSeatCommand(command?.type)) return false;
     if (queue.length >= LIMITS.CELLS_PER_COMMAND) return false;
-    queue.push({ seat, command });
+    issue(seat, command);
     return true;
   }
 
   /** One beat: drain, sequence, validate, advance, broadcast. `elapsedMs` is
    * the real gap the pump already measures for its jitter ring. */
-  function beat(elapsedMs = 0, at = Date.now()) {
+  function beat(elapsedMs = 0, at = now()) {
     const cmds = [];
     // **The regency, before anything else in the beat** (X4b). Deterministic
     // for every client because what it produces are COMMANDS: they are
@@ -393,8 +433,15 @@ export function createRoom(given = {}) {
       // Validated through the same reducer every client runs. A refusal rides
       // the frame too: a client that did not hear about it would be one command
       // ahead of the room for ever.
-      const outcome = apply(state, { ...command, actor: command.actor ?? seat });
-      cmds.push({ seq, seat, command: { ...command, actor: command.actor ?? seat }, result: outcome.result });
+      // **The actor is the seat that sent it** (CG2). This took `actor` from
+      // the client when the client named one: seat 2 sent
+      // `{type:'setTax', actor:1}` and the frame recorded it as seat 1's,
+      // result `ok` — so any seat could spend another's treasury, resolve their
+      // requests or set their tax, and every client replayed it as the truth.
+      // The room is the only thing that knows which socket this came from.
+      const owned = { ...command, actor: seat };
+      const outcome = apply(state, owned);
+      cmds.push({ seq, seat, command: owned, result: outcome.result });
     }
     // **A room nobody is in does not play** (X4d). The pump keeps beating —
     // "degrade the game clock, never the pump" — and the CITY stands still,
@@ -476,6 +523,11 @@ export function createRoom(given = {}) {
     broadcast,
     join,
     submit,
+    /** The room's own hand, for a caller that is not a socket: the fixture
+     * harness replaying a recorded history, which includes the `join` and
+     * `leave` the room itself issues. `test/room-security.test.js` asserts that
+     * `server/index.js` reaches `submit` and never this. */
+    issue,
     beat,
     resync,
     resyncs: () => resyncs,
@@ -555,7 +607,7 @@ export function createRoom(given = {}) {
      * @returns the kicked connection, so the caller can close the socket it is
      *   the only one holding — or `undefined` when nothing happened.
      */
-    kick(seat, by, at = Date.now()) {
+    kick(seat, by, at = now()) {
       if (!(by > 0) || by !== hostSeat) return undefined;
       if (seat === hostSeat) return undefined;
       const sitting = seats.get(seat);
@@ -566,11 +618,11 @@ export function createRoom(given = {}) {
       // The city hears about it as a command, in the frame, in order — the same
       // shape regency uses. A room that only closed the socket would leave
       // every other client's roster showing somebody who is not there.
-      queue.push({ seat, command: { type: CMD_LEAVE, actor: seat } });
+      issue(seat, { type: CMD_LEAVE, actor: seat });
       sitting.connection.send({ type: S2C.REFUSED, reason: REFUSAL.BANNED });
       return sitting.connection;
     },
-    leave(seat, at = Date.now()) {
+    leave(seat, at = now()) {
       const sitting = seats.get(seat);
       seats.delete(seat);
       // Readiness leaves with the seat (X2d), or the host waits on somebody

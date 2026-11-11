@@ -22,14 +22,14 @@ import { join } from "node:path";
 
 /** Declared ahead of the slice that will read it, on purpose. */
 const DECLARED_AHEAD = [
-  // Wave 5's commands: a constant and no handler, listed with their slices in
-  // `test/omissions.test.js` as well.
-  "engine/commands.js: CMD_TRANSFER_FUNDS",
-  "engine/commands.js: CMD_CLAIM_SECTOR",
-  "engine/commands.js: CMD_OPEN_BORDER",
-  "engine/commands.js: CMD_MUTUAL_AID",
-  "engine/commands.js: CMD_OFFER_CONTRACT",
-  "engine/commands.js: CMD_RESOLVE_CONTRACT",
+  // **Six of Wave 5's commands left this list on 2026-11-12** and are not
+  // pinned here any more: `SEAT_COMMANDS` (CG2's allowlist) names them, so they
+  // have a reader. They are still declared ahead of their mechanics — the
+  // reducer answers `invalid` to each — and that half is held where it belongs,
+  // by `test/omissions.test.js`'s "either wired to the reducer or listed as not
+  // built". Two censuses, two halves of one fact
+  // (`a-dead-field-and-a-dead-command`): this one asks whether anything reads
+  // the constant, that one whether anything does it.
   "engine/commands.js: isSystemCommand",
   // Tile flags and modes. These document the BIT LAYOUT as much as the feature:
   // deleting one frees a bit a later slice would quietly reuse.

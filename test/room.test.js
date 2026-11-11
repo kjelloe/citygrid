@@ -357,7 +357,11 @@ for (const name of names) {
     let at = 0;
     for (let i = 0; i < fixture.steps.length; i += 1) {
       const step = fixture.steps[i];
-      for (let n = 0; n < (step.repeat ?? 1); n += 1) room.submit(step.command.actor ?? 1, { ...step.command });
+      // `issue`, not `submit`: a fixture is a recorded HISTORY and its first
+      // step is the room's own `join`, which a socket may not send (CG2's
+      // allowlist). The harness is not a socket, and replaying the list
+      // verbatim is the whole of what these hashes pin.
+      for (let n = 0; n < (step.repeat ?? 1); n += 1) room.issue(step.command.actor ?? 1, { ...step.command });
       at += 100;
       pump.step(at);
       const hash = room.hash();
@@ -663,18 +667,31 @@ test("a held seat is let go when the grace runs out (X4a)", () => {
   // Held for ever would be a room that fills up with ghosts; let go at once
   // would be a player whose train went into a tunnel losing a city. The clock
   // is an argument for the same reason the pump's is.
-  const room = createRoom({ options: { ...OPTIONS, seats: 2 }, code: "ABC123", heldForMs: 1000 });
+  //
+  // **The clock is the ROOM's, injected** (CG2, 2026-11-12). This test used to
+  // drive time through `hello.at` — and so could a client, which is how a
+  // stranger could free a held seat by claiming it was an hour later. The seam
+  // the test needed was never the client's to provide: `createRoom({ now })`.
+  let clock = 0;
+  const room = createRoom({
+    options: { ...OPTIONS, seats: 2 }, code: "ABC123", heldForMs: 1000, now: () => clock,
+  });
   const hello = (over) => ({
     type: C2S.HELLO, version: PROTOCOL_VERSION, build: buildHash(), room: "ABC123", ...over,
   });
   assert.equal(room.join(wire("one"), hello({ seat: 1 })), "");
   room.leave(1, 0);
 
+  clock = 500;
   const early = wire("early");
-  assert.equal(room.join(early, hello({ seat: 1, at: 500 })), REFUSAL.SEAT_TAKEN,
+  assert.equal(room.join(early, hello({ seat: 1 })), REFUSAL.SEAT_TAKEN,
     "the seat was let go before its grace ran out");
+  // And a client saying it is later changes nothing, which is the point.
+  assert.equal(room.join(wire("liar"), hello({ seat: 1, at: 9999 })), REFUSAL.SEAT_TAKEN,
+    "a client's own `at` freed a held seat");
+  clock = 2000;
   const late = wire("late");
-  assert.equal(room.join(late, hello({ seat: 1, at: 2000 })), "",
+  assert.equal(room.join(late, hello({ seat: 1 })), "",
     "the seat was never let go");
   assert.equal(late.last(S2C.WELCOME)?.seat, 1);
 });

@@ -18,6 +18,10 @@ per-tier budgets in `data/cityviewer.json` or an amendment to ruling 040 with th
 fixture hash moves. **Detail goes where the eye is**: the street camera and `city 20t` first
 (D8's rows), silhouettes only at `city 80t`.
 
+**Status 2026-11-12 — 40 items, 32 built, 8 open.** S24 is new: fastengine's
+audit found every box in the L3 kits wound inside out, and the arithmetic is in
+the row below rather than in another repo.
+
 **Status 2026-10-14 — 39 items, 32 built, 7 open.** Everything the evening is played under is
 built: the kits, the ground, the streets, the water and the bridge, the windows and interiors, the
 density ladder, the movers, the bridge wall, the sun that moves (S22, S22b, S22c), the shadow you
@@ -31,6 +35,7 @@ can see and the shadow that is cooler (S22d, S22e), and the terrace (S23).
 | **S15b** | the lit response — a material raised by 60 arrives raised by 25 | v1.1 |
 | **S15c** | the road is the largest colour — road width and the grey unbuilt lot | v1.1 |
 | **S14** | the embankment's batter: tried and reverted (Q145), and the fix belongs to the picture layer, not the ground — **close it or re-scope it** | a decision, not a build |
+| **S24** | ~~*(new 2026-11-12)*~~ **every box from `client/render/solid.js` is wound inside out** — fastengine's CG90, and **confirmed here arithmetically**: `box()`'s top quad `p4,p5,p6,p7` gives a normal of **(0, −1, 0)** and the bottom quad **(0, +1, 0)**, where the comment says "outward normals". `tri()` takes the winding, so with front-side materials the faces towards the camera are culled and the far inside faces are drawn, lit as facing away. Every caller: the facades' floor bands, posts and fences, roofs, civic parts | the fix is reversing each quad's points, and **the test is pure** — `solid.js` imports no three, so node can build a box and assert all six normals point out. A picture change: `kits` and `shots`, looked at |
 | **S8** | the compare sheet row by row — the tool is built; the **judgement is Kjell's**, and the terrace row wants re-shooting now S23 draws terraces | Kjell |
 
 *How to read this file: a built item keeps two headings — the outcome first (**built `<date>` as
@@ -1398,6 +1403,43 @@ where the water meets the shore.**
 
 **Gate.** `bridge_shots` and `water_shots` re-taken; `embankment_shots` after beside before;
 `walkthrough` and `passability` unmoved.
+
+## S24 — Every box is wound inside out (S, renderer) — fastengine's CG90, 2026-11-12
+
+**Goal.** A box from `client/render/solid.js` shows the camera its outside.
+
+**What is wrong, confirmed here rather than taken on trust.** `box()`'s comment
+says "A box, closed, with outward normals". It is not: `tri()` derives the normal
+from the winding — deliberately, since E3 shipped a road that was lit correctly
+and backface-culled because only the normal was flipped — and every one of the
+six quads is wound inward. By hand, on the unit box: the top quad `p4,p5,p6,p7`
+gives **(0, −1, 0)**, and the bottom quad gives **(0, +1, 0)**. So with a
+front-side material the faces towards the camera are culled and the FAR INSIDE
+faces are drawn, lit as facing away.
+
+Found by fastengine's #222 — the floor band's inner bottom face, a 0.05 px sliver
+in front of a wall, sampled by one client's anti-aliasing and not the other's.
+Two clients drawing the same geometry is an instrument this project did not have.
+
+**Who draws through it:** the facades' floor bands, posts and fences
+(`props-l3.js`), roofs (`roof-kit.js`), the civic parts — every hand-rolled box
+in the L3 kits. This is the fourth winding defect in the lane
+(`a-flat-quad-has-a-winding`, `a-direction-is-not-a-side`, the yard), and the
+first one that is true of every box at once.
+
+**Tests first, and this one can be pure.** `solid.js` imports no three, so node
+can build a box and assert all six normals point away from its centre — which is
+the property, rather than six transcribed vectors. That test is what makes the
+other three defects' class visible for good: a sink that promises outward normals
+is a sink a test can hold to it.
+
+**Do.** Reverse each quad's points in `box()`, and check that nothing relied on
+the inside faces (the glass in S7/S21 picks its side deliberately; a kit that
+looked right because it was inside out is the thing to look for).
+
+**Gate.** `kits` and `shots`, **looked at** — a winding change is exactly the
+kind that a triangle count cannot see. The native client copies `box` triangle
+for triangle and follows this fix (CLAUDE.md 10).
 
 ## S19b — A station faces its TRACK, not its street (S) — found in S19, 2026-10-06
 

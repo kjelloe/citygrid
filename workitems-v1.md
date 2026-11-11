@@ -280,6 +280,9 @@ noticed in the rounds after 2026-10-10.
 | **The stall** | W6c the graph that is not rebuilt — only if V5 felt the hitch (A134) | worker | L |
 | **Modes** (Wave 6.1) | `data/modes.json`, district claiming, the commons band, open borders, supply contracts, shared civic projects, the multi-seat demand allocation | new lane | L |
 | **Rivals** (Wave 6.2) | per-seat scoring and per-seat rank (A129), season markers, the recap | new lane | L |
+| **The audit** | *(new 2026-11-12)* **fastengine's CG1** — undo is a module global shared by every room in a process; hashed state, `SAVE_VERSION` bump, fixture re-pin. CG2 and CG3 were fixed the same day | multiplayer | M |
+| | *(new 2026-11-12)* the audit's P2s — CG4 the 512 KB create cap, CG5 the room's hash never compared, CG6 a host who leaves, CG7 hardening, CG25, CG29, CG47, CG65, CG66 | multiplayer | M–L |
+| | *(new 2026-11-12)* **S24/CG90** — every box from `solid.js` is wound inside out, confirmed arithmetically | world | S |
 | **The instruments** | *(new 2026-10-15)* **M15** — City Grid's `ssh-deploy.sh` has no test suite, where the sibling's has 138 checks and its own mutations; everything past the first connection is asserted from source text | mainline | M |
 | | *(new)* the gate-set budgets after X8 split `room` from `wire` — `room` was at 97% before it, and every new browser row eats `quick`, `screens` and `access` | measurement | S |
 | | *(new)* `a-gate-run-is-exclusive` as a rule the runner enforces rather than a lesson: a set measured beside another reads 10–30% high | measurement | S |

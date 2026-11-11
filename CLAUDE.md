@@ -44,6 +44,19 @@ and label anything derived from it `era 0, untuned`.
 8. **Zero runtime dependencies** in the game itself. `three.js` is vendored and pinned; `ws` is
    the only server dependency; dev tools may have their own.
 9. **No build step.** Plain ES modules and an importmap.
+10. **A native client mirrors four things.** `~/GIT/fastengine` builds native
+   Linux and Windows clients against this **unchanged** server, so a browser and
+   a native player share one room. It copies `client/mirror.js`, `client/world/`,
+   `client/life/` and `worker/sim-host.js` — and it runs `sim-host.js` itself, in
+   a bundled node, the way the page runs it in a Worker. **A change in any of
+   those four is a change the native client must follow**, so say so in the
+   dev-log entry and the commit message; a change to hashed state or to the
+   `sim-host` message shape bumps `PROTOCOL_VERSION` or the build hash as these
+   rules already require. Their audit of this server is
+   `~/GIT/fastengine/specs/handoff/citygrid.md`, and a fixed item gets a status
+   row under "City Grid (fastengine)" in
+   `~/GIT/unityworks/specs/server_change_requests.md`.
+
 
 ## The slice ritual
 

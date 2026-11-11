@@ -17061,3 +17061,82 @@ pushed to `856b67c` without the v1.0 tag**; `RELEASE.md`'s line about it said
 page still belong to the commit it names, which is M7b's to re-measure.
 
 Suite **2,156 twice**.
+
+### slice-CG2-CG3: what the room believes a client about (2026-11-12)
+
+`~/GIT/fastengine` builds native clients against this server **unchanged**, so a
+browser and a native player share one room. Porting City Grid's client through
+every milestone made somebody read this server as a stranger, and the write-up is
+`~/GIT/fastengine/specs/handoff/citygrid.md`: CG1–CG51, CG60–CG78, CG90–CG94,
+each with `file:line`, how it was confirmed and a suggested fix. Three P1s. Two
+of them are fixed here; the third moves the hash and is its own slice.
+
+**Reproduced before anything was written.** The ally shipped the repro, so the
+first thing to do was run it rather than read it — `node
+citygrid-repro.mjs ~/GIT/citygrid`, which spawns the real server on a random port
+with a throwaway `ROOMS_DIR`:
+
+```
+CG2 sent by seat 2 applied as actor 1 result "ok"
+CG3 GET /%E0%A4%A -> error UND_ERR_SOCKET ; server exited: 1
+URIError: URI malformed
+```
+
+Seat 2 sent `{type:'setTax', actor:1, rate:13}` and **the frame recorded it as
+seat 1's**, which every client then replays as the truth: any seat could spend
+another's treasury, resolve their requests, set their tax. And one GET anybody
+can send **ended the process with every room in it**.
+
+**CG2, five parts, all of them the room believing the client about itself.**
+`actor` is now the seat the command came from — the room is the only thing that
+knows which socket this was. A socket's vocabulary is `SEAT_COMMANDS` in
+`engine/commands.js`, an **allowlist** beside the vocabulary itself, so `tick`,
+`join`, `leave` and `setStatus` — the clock's and the room's — are refused;
+the six Wave 5 commands declared ahead of their mechanics are on it on purpose,
+because the day one is built the room must not be the thing that silently refuses
+it. The room's own hand is now a named `issue()` that `join`, `leave` and the
+fixture harness use, and `submit` is that with the vocabulary enforced in front —
+`server/index.js` reaches `submit` and never `issue`, which a test holds, because
+a guard the door can route around is not a guard. The hold clock is
+`createRoom({ now })`: `hello.at` set it, so a hello claiming it was an hour
+later freed every held seat, and **the seam the tests needed was never the
+client's to provide** — the one test that used it drives the injected clock now
+and asserts beside it that a client's own `at` frees nothing. Tokens are 16 bytes
+from `randomBytes` instead of `seat-<counter>-<ms % 1e6>`. A seat past
+`options.seats` is `ROOM_FULL` rather than a player the region has no sector for.
+
+**CG3** is a `try`/`catch` around `decodeURIComponent` and a 400, with five
+shapes of malformed escape in the test — a truncated sequence, a lone `%`, a bad
+hex digit, one inside a path, an overlong encoding.
+
+**What the fix cost, and it is the interesting part.** The allowlist reddened the
+two fixture replays at **step 0**, which is a `join`: a fixture is a recorded
+history and the harness was replaying it through the socket's door. *A new
+refusal breaks every scripted city*, for the fourth time — and the answer was not
+to widen the allowlist but to notice that the harness is not a socket. The
+dead-export census then went red the other way: six Wave 5 commands stopped being
+orphans because `SEAT_COMMANDS` names them, so their pins came out of
+`DECLARED_AHEAD` with a line saying which census still holds their other half.
+
+**Also confirmed while reading: CG90 is real, and it is every box.**
+`client/render/solid.js`'s `box()` says "outward normals"; by hand on the unit
+box the top quad gives **(0, −1, 0)** and the bottom **(0, +1, 0)**. Every box in
+the L3 kits — floor bands, posts, fences, roofs, civic parts — shows the camera
+its inside. Filed as **S24** with the arithmetic in the item, because `solid.js`
+imports no three and so the test can be pure, which makes the whole class
+(`a-flat-quad-has-a-winding`, three times before this) visible for good. Not
+fixed here: it changes every picture and wants `kits` and `shots` looked at.
+
+**Measured.** Suite **2,164 twice** (eight new: six in
+`test/room-security.test.js`, the 400, the winding of the census's own lists).
+`wire` **107 s of 180**, both gates green on real sockets — unchanged from the
+reading before the fix, which is what says the guards cost nothing. The ally's
+repro now prints `applied as actor 2` and `400 ; server exited: null`.
+
+**Theirs, and ours.** CLAUDE.md gains **rule 10**: the native client mirrors
+`client/mirror.js`, `client/world/`, `client/life/` and `worker/sim-host.js`, so
+a change there is one it must follow — said in the dev-log and the commit, as they
+asked. Rules 8 and 9 keep their numbers on purpose: three files and a run of
+dev-log entries cite "CLAUDE.md 8" for the dependency rule. No wire change: the
+`actor` a client sends is ignored rather than refused, `PROTOCOL_VERSION` stands,
+and the build hash moved only because `engine/commands.js` did.
