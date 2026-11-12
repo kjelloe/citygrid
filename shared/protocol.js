@@ -29,6 +29,12 @@ export const C2S = Object.freeze({
   // it just made. **No version bump:** a message type that is only ever SENT by
   // a newer client is additive, unlike X2a's required field on an existing one.
   CREATE: "create",
+  /** One command from a seat. **The room decides two of its fields** (CG2,
+   * plan.md §3.2b): `actor` is the seat the socket is on whatever the command
+   * says — a client may still send one, and it is ignored, which is why this
+   * needed no version bump — and the TYPE has to be one of
+   * `engine/commands.js`'s `SEAT_COMMANDS`, the player's own vocabulary. `tick`
+   * and `join` are the clock's and the door's and are refused here. */
   COMMAND: "cmd",
   RESYNC_REQUEST: "resync",
   // `"latency"`, not `"ping"` (X3a). The engine gained a `ping` COMMAND — a

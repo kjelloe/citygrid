@@ -849,3 +849,21 @@ produced a change with a false reason attached to it. The budget half of the sam
 measure yourself, including your own from last week, and say which half was wrong.** Same shape as
 [[an-item-outlives-its-implementation]] from the other direction: there, the docs were stale about
 the code; here, a review was.
+
+**An outside audit's bugs travel; its taxonomy does not.** fastengine's native client read this
+server as a stranger and handed over CG1–CG94, each with `file:line` and a repro — three P1s nothing
+in 2,156 tests and sixteen gate sets had anything to say about, including a seat acting as another
+seat. **Run their repro first**: both of the ones fixed on 2026-11-12 were confirmed against a
+running server before a line was written, and the same script is what showed them gone. Then read
+the half of the item that is about THIS game with your own eyes. CG2 listed `tick`, `join`, `leave`
+and `setStatus` together as engine-internal; `setStatus` is the roster's away/back button and
+`leave` is Leave the room, so the allowlist silently broke a control and only `room_smoke`'s eight
+browsers noticed. **A command a player has a control for is a player's command** — and the
+partition test beside it passed happily, because it asked that two lists partition rather than that
+either was right. When a test passes, ask what it would have said about the wrong answer.
+
+**A security fix is a behaviour change, so run the gate that drives the behaviour.** `wire` (node
+clients) was green on the fix that broke the away button; the browser is what posts an `actor` and
+clicks a roster, and `room` is the only thing that drives it. Pick the gate by what the change can
+break, not by what is cheap — and remember the four paths the native client mirrors (CLAUDE.md 10):
+`client/mirror.js`, `client/world/`, `client/life/`, `worker/sim-host.js`.

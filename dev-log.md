@@ -17199,3 +17199,52 @@ caller, the fixture harness. Hibernated rooms keep working: an old
 
 Suite **2,167 twice**; `wire` **106 s of 180**; `room_smoke` green under load 33,
 so its 152 s is a pass and not a measurement.
+
+### The write-up round after CG2/CG3 (2026-11-12)
+
+**Tests.** One, and it is the one this round was missing: *every command the
+client issues is one a socket may send*. It walks `client/`, finds every
+`CMD_*` the page names, and asserts the room will accept it — **derived from the
+client's own source**, the way `test/omissions.test.js` reads it for the opposite
+question. Two are named local-only with their reasons (`tick`, the client's clock
+in singleplayer; `join`, which in a room the door queues). Driven against the
+mistake it exists for: take `CMD_LEAVE, CMD_SET_STATUS` back off the allowlist and
+it fails with *"the page issues leave, setStatus and a socket may not send it — a
+control the room cannot hear, which is how the away button broke"*. The partition
+test that passed on the wrong list is still there and still worth having; what it
+asks is that the two lists partition, and this is what asks that either is right.
+
+**Specs.** `specs/plan.md` gains **§3.2b, "What a socket says, and what the room
+decides"** — the four things a command relay must not trust, all four of which
+were wrong at once, with the general rule they come from: a check belongs with
+the state it protects, which is why the actor is decided in the room and why the
+door reaches `submit` and never `issue`. `specs/gamedesign.md` §34's multiplayer
+table gains the same as one as-built row, including the half the audit had wrong,
+because the table is where somebody reads what the game turned out to be.
+`shared/protocol.js`'s `C2S.COMMAND` now says that the room decides two of its
+fields and why that needed no version bump.
+
+**Skills.** `review-round` gains two paragraphs: an outside audit's bugs travel
+and its taxonomy does not — **run their repro first**, then read the half that is
+about this game — and *a security fix is a behaviour change, so run the gate that
+drives the behaviour*: `wire` was green on the tree where the away button was
+broken, because node clients do not click a roster.
+
+**Memories.** Two written yesterday (the audit relationship, a command with a
+control), and `a-gate-run-is-exclusive` gains the leak detector: it counted
+neighbours as its own.
+
+**Omissions.** The lane's own table said CG2 refused four command types — stale
+within a day of being written, so it now carries the correction beside the
+original claim rather than instead of it. And the 26 headless browsers alive
+while this was written are **1–3 seconds old with live parents**: somebody else's
+run, not orphans of the failed `room_smoke` earlier, whose six reported PIDs are
+long gone. Both of today's `LEAKED` messages were about a neighbour, which is the
+case the new two-sample detector is for — its first real use would have been
+right.
+
+**Checked and fine:** `reports/gates-*.json` is gitignored (the runner writes one
+per day); the client still sends `actor` and that is deliberate — singleplayer
+needs it and the room ignores it, so `PROTOCOL_VERSION` stands.
+
+Suite **2,168 twice**; `RELEASE.md` re-counted.

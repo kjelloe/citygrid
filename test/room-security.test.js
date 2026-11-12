@@ -22,7 +22,8 @@ import { buildHash } from "../shared/build-hash.js";
 import { loadSystems } from "../tools/fixtures.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, stripButKeepInterpolations } from "./helpers/sources.js";
+import { repoRoot, stripButKeepInterpolations, stripCommentsAndStrings } from "./helpers/sources.js";
+import * as COMMANDS from "../engine/commands.js";
 
 await loadSystems();
 
@@ -191,4 +192,55 @@ test("the door reaches `submit` and never the room's own hand", () => {
   assert.ok(submits > 0, "nothing under server/ submits — this scan is wrong");
   assert.deepEqual(offenders, [],
     `${offenders.join(", ")} reaches the room's own hand, which skips the seat-command allowlist`);
+});
+
+test("every command the client issues is one a socket may send", () => {
+  // **The test this round was missing**, and it is the regression from the other
+  // side. The allowlist refused `setStatus` and `leave`, and both are controls:
+  // the roster's away/back button and Leave the room. The partition test above
+  // passed anyway — it asks that the two lists partition, not that either is
+  // right — and only `room_smoke`'s eight browsers noticed.
+  //
+  // Derived rather than listed: the client's own source is what says which
+  // commands it issues (`test/omissions.test.js` reads it the same way, for the
+  // opposite question — a handler with no control). A command the page names and
+  // the room refuses is a control the room cannot hear.
+  const sources = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith(".js")) sources.push(readFileSync(path, "utf8"));
+    }
+  };
+  walk(join(repoRoot, "client"));
+  const text = stripCommentsAndStrings(sources.join("\n"));
+
+  /** The two the client names and applies only to its OWN simulation: the clock
+   * it runs in singleplayer, and the arrival — which in a ROOM the door queues,
+   * because a client that applied its own `CMD_JOIN` would move a hashed field
+   * nobody else moved (`client/game.js` says so where it guards on
+   * `sim.room === undefined`). */
+  const LOCAL_ONLY = {
+    tick: "the client's own clock in singleplayer; in a room the frame carries ticks",
+    join: "singleplayer only — in a room the DOOR queues it, and a client that applied its own would desync",
+  };
+
+  const unheard = [];
+  for (const [constant, type] of Object.entries(COMMANDS)) {
+    if (!constant.startsWith("CMD_") || typeof type !== "string") continue;
+    if (!text.includes(constant)) continue;              // the page never issues it
+    if (LOCAL_ONLY[type] !== undefined) {
+      assert.equal(isSeatCommand(type), false,
+        `${type} is local-only and on the socket's allowlist`);
+      continue;
+    }
+    if (!isSeatCommand(type)) unheard.push(type);
+  }
+  assert.deepEqual(unheard, [],
+    `the page issues ${unheard.join(", ")} and a socket may not send it — a control the room `
+    + "cannot hear, which is how the away button broke");
+  for (const [type, why] of Object.entries(LOCAL_ONLY)) {
+    assert.ok(why.length > 20, `${type}'s reason is too short to be one`);
+  }
 });

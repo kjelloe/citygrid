@@ -274,6 +274,32 @@ local and immediate.
 - Bandwidth: worst case at 128×128 a full snapshot is ~250 KB before compression; that is a join
   cost, not a per-tick cost.
 
+#### 3.2b What a socket says, and what the room decides (CG2, 2026-11-12)
+
+A command relay trusts its clients about ONE thing — which command they want — and about nothing
+else. Written down because all four of these were wrong at once, found by fastengine's audit
+reading this server as a stranger, and three of them had been wrong since X1:
+
+- **The actor is the seat the socket is on**, never the one the command names. It was
+  `actor: command.actor ?? seat`, so seat 2 could set seat 1's tax and the frame recorded it as seat
+  1's, which every client then replayed as the truth. A client may still SEND `actor` — the room
+  ignores it — so this is not a wire change.
+- **A socket's vocabulary is an allowlist** (`SEAT_COMMANDS`), not everything the reducer answers.
+  `tick` is the clock's and `join` is the arrival the door queues; a socket that could send either
+  could run the simulation on or seat a player who is not connected. **An allowlist, because an
+  exclude list fails open** — and it must be derived from what the client issues, because the first
+  version of it refused two of the game's own controls (the away button and Leave the room).
+- **Every clock in the room is the room's.** `hello.at` set the clock a seat-hold was measured
+  against, so a hello claiming it was an hour later freed every held seat. A test needed a seam and
+  took the one the client offered; the seam is `createRoom({ now })`.
+- **A token is unguessable or it is not a token.** `seat-<counter>-<ms % 1e6>` was two numbers
+  anybody can produce, and the token is the whole of what a held seat asks for.
+
+The general rule: **a check belongs with the state it protects** (§3.7.3's rate limit and the
+host-only clock are the same argument). The room is the only thing that knows which socket a
+command came from, so the room is where the actor is decided — and `server/index.js` reaches
+`submit`, never the room's own `issue`, because a guard the door can route around is not a guard.
+
 ### 3.3 Drop-in / drop-out
 
 - **Join** at any time: seat assignment (or spectator if full), full snapshot at a known tick,

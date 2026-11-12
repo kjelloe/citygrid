@@ -65,6 +65,9 @@ export var CMD_QUEST_CHOICE = "questChoice";
  * built the room must not be the thing that silently refuses it — a feature
  * with no way to reach it is this project's favourite defect. */
 export var SEAT_COMMANDS = [
+  // Both are controls, and refusing them broke one: `room_smoke` found the
+  // away button, and `test/room-security.test.js` now derives this from the
+  // client's own source so the next narrowing fails in the suite instead.
   CMD_LEAVE, CMD_SET_STATUS,
   CMD_PAINT_ZONE, CMD_DEZONE, CMD_PLACE_ROAD, CMD_PLACE_WIRE, CMD_PLACE_PIPE,
   CMD_PLACE_RAIL, CMD_PLACE_BUILDING, CMD_BULLDOZE, CMD_UNDO,
