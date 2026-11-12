@@ -459,13 +459,30 @@ async function othersRunning() {
   }
 }
 
-async function browsersAlive() {
+async function browserPids() {
   try {
-    const { stdout } = await run("pgrep", ["-fc", "chrome-headless-shell|headless_shell"]);
-    return Number(stdout.trim()) || 0;
+    const { stdout } = await run("pgrep", ["-f", "chrome-headless-shell|headless_shell"]);
+    return new Set(stdout.split("\n").map((line) => line.trim()).filter(Boolean));
   } catch {
-    return 0;   // pgrep exits 1 when nothing matches
+    return new Set();   // pgrep exits 1 when nothing matches
   }
+}
+
+/** Which browsers this run leaked: the ones that are NEW and STILL THERE.
+ *
+ * Pure, and a function of three samples, because the count this replaced could
+ * not tell a leak from a neighbour (2026-11-12). `release` runs node clients and
+ * opens no browser at all, and it printed **LEAKED 12**: twelve of somebody
+ * else's were alive for the few seconds around the `after` sample and gone
+ * twenty seconds later. A browser mid-teardown vanishes; a leak stays. It still
+ * cannot prove a persisting stranger is ours — nothing on a shared machine can —
+ * so the message says so rather than accusing a gate. */
+export function leakedFrom(before, after, later) {
+  const leaked = [];
+  for (const pid of after) {
+    if (!before.has(pid) && later.has(pid)) leaked.push(pid);
+  }
+  return leaked;
 }
 
 /** How many dev-log entries the working tree has that `HEAD` does not (X5
@@ -571,7 +588,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     console.log(`pointed at ${target.origin}: ${takers.join(", ")}`);
   }
-  const before = await browsersAlive();
+  const before = await browserPids();
   console.log(`gates: ${set} — ${names.length} of them, budget ${(BUDGET_MS[set] / 60000).toFixed(0)} min`);
   const others = await othersRunning();
   if (others > 0) {
@@ -620,15 +637,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       + `the gate that grew is a finding, not a fact of life`);
   }
 
-  const after = await browsersAlive();
-  if (after > before) {
-    console.log(`LEAKED ${after - before} headless browser(s) — some gate does not close its own on a failure path`);
+  const after = await browserPids();
+  await new Promise((done) => setTimeout(done, 3000));
+  const leaked = leakedFrom(before, after, await browserPids());
+  if (leaked.length > 0) {
+    console.log(`LEAKED ${leaked.length} headless browser(s) (${leaked.join(", ")}) — a gate that does not `
+      + "close its own on a failure path, or a neighbour's run on this machine");
   }
 
   await mkdir(join(root, "reports"), { recursive: true });
   const stamp = new Date().toISOString().slice(0, 10);
   await writeFile(join(root, "reports", `gates-${stamp}.json`), `${JSON.stringify({
-    set, total, budget: BUDGET_MS[set], leaked: Math.max(0, after - before),
+    set, total, budget: BUDGET_MS[set], leaked: leaked.length,
     gates: results.map(({ name, ok, ms }) => ({ name, ok, ms })),
   }, null, 2)}\n`);
 

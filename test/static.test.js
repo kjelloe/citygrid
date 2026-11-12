@@ -85,6 +85,24 @@ test("a path that is not valid percent-encoding is a 400, not the end of the ser
   assert.equal((await ask(serve, "/client/style.css")).status, 200);
 });
 
+test("a request line that names another host decides nothing", async () => {
+  // Found beside CG3, and it is **not** a defect — which took measuring rather
+  // than reading. `new URL("//evil/x", "http://localhost")` parses `evil` as the
+  // HOST, and node hands `//evil/x` over verbatim; but nothing here reads the
+  // host, and `normalize()` collapses the slashes, so the file served is the
+  // same one either way. The handler parses without a base now so the URL means
+  // what the request said, and what this pins is the property that made it
+  // harmless: same answer, and no climbing out.
+  const doubled = await ask(serve, "//client/style.css");
+  const plain = await ask(serve, "/client/style.css");
+  assert.equal(doubled.status, plain.status);
+  assert.equal(doubled.body, plain.body, "two spellings of one path served different bytes");
+  assert.equal(plain.status, 200);
+  const climb = await ask(serve, "//../../etc/passwd");
+  assert.ok(climb.status === 403 || climb.status === 404, `answered ${climb.status}`);
+  assert.doesNotMatch(climb.body, /root:/);
+});
+
 test("a file that is not there is a 404, and a query is not part of the path", async () => {
   assert.equal((await ask(serve, "/nothing-here.js")).status, 404);
   assert.equal((await ask(serve, "/index.html?seed=3&size=48")).status, 200);

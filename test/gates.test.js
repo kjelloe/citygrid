@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "./helpers/sources.js";
-import { SETS, GATES, BUDGET_MS, gatesIn, devLogEntriesIn, otherPidsIn } from "../tools/gates.mjs";
+import { leakedFrom,SETS, GATES, BUDGET_MS, gatesIn, devLogEntriesIn, otherPidsIn } from "../tools/gates.mjs";
 
 /**
  * Tools that are NOT gates: they produce something for a person to read or look
@@ -286,4 +286,23 @@ test("every set has a budget, and no gate is in two of them", () => {
   // And `all` is exactly the union, which is what makes one run of it a run of
   // everything.
   assert.deepEqual([...SETS.all].sort(), [...owner.keys()].sort());
+});
+
+test("a browser that vanishes was never a leak", () => {
+  // The `release` set runs node clients and opens no browser, and it printed
+  // **LEAKED 12** (2026-11-12): twelve of somebody else's were alive for the
+  // few seconds around the sample and gone twenty seconds later. A count cannot
+  // tell a leak from a neighbour, so the runner compares PIDS and asks for one
+  // more sample — mid-teardown vanishes, a leak stays.
+  const before = new Set(["100"]);
+  // 101 is new and goes; 102 is new and stays; 100 was there before and stays.
+  const after = new Set(["100", "101", "102"]);
+  const later = new Set(["100", "102"]);
+  assert.deepEqual(leakedFrom(before, after, later), ["102"]);
+  // Nothing new at all, and nothing is reported however many are alive.
+  assert.deepEqual(leakedFrom(new Set(["7", "8"]), new Set(["7", "8"]), new Set(["7", "8"])), []);
+  // A browser the run inherited and that then DIED is not a leak either — the
+  // count this replaced would have read that as a negative and hidden a real
+  // leak beside it.
+  assert.deepEqual(leakedFrom(new Set(["9"]), new Set(["9", "10"]), new Set(["10"])), ["10"]);
 });

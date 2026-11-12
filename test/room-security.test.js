@@ -17,9 +17,10 @@ import { createRoom } from "../server/room.js";
 import { CMD_SET_TAX, CMD_TICK, CMD_JOIN, CMD_LEAVE, CMD_SET_STATUS, CMD_PING,
   SEAT_COMMANDS, isSeatCommand } from "../engine/commands.js";
 import { C2S, PROTOCOL_VERSION } from "../shared/protocol.js";
+import { PLAYER_GONE } from "../engine/constants.js";
 import { buildHash } from "../shared/build-hash.js";
 import { loadSystems } from "../tools/fixtures.mjs";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot, stripButKeepInterpolations } from "./helpers/sources.js";
 
@@ -65,13 +66,22 @@ test("a command is applied as the seat that sent it, whatever it claims", () => 
 });
 
 test("the engine's own command types are refused from a seat", () => {
-  // `tick` is the clock's, and `join`, `leave` and `setStatus` are the ROOM's
-  // way of telling the city who is here — issued beside a socket's traffic, in
-  // the room's own order. A socket that could send them could advance the
-  // simulation, seat a player who is not connected, or mark a neighbour gone.
+  // `tick` is the clock's and `join` is the arrival the DOOR queues: a socket
+  // that could send either could advance the simulation, or seat a player who
+  // is not connected.
+  //
+  // **`leave` and `setStatus` are not on this list**, and the audit's version
+  // had them here. They are two of the game's own controls — the roster's
+  // away/back button and Leave the room — and refusing them broke the away
+  // button, which `room_smoke` caught and this file had not. They are safe
+  // because the actor is forced to the sender (the test above), so a seat can
+  // only mark itself away and only leave its own seat.
   const { room } = roomWithTwo();
-  for (const type of [CMD_TICK, CMD_JOIN, CMD_LEAVE, CMD_SET_STATUS]) {
+  for (const type of [CMD_TICK, CMD_JOIN]) {
     assert.equal(room.submit(1, { type }), false, `${type} was accepted from a seat`);
+  }
+  for (const type of [CMD_LEAVE, CMD_SET_STATUS]) {
+    assert.equal(room.submit(1, { type, status: 1 }), true, `${type} is a control and was refused`);
   }
   const frame = room.beat(0);
   assert.deepEqual(frame.cmds.map((c) => c.command.type).filter((t) => t === CMD_TICK), [],
@@ -83,13 +93,28 @@ test("the engine's own command types are refused from a seat", () => {
   assert.equal(room.submit(1, {}), false, "a command with no type was accepted");
 });
 
+test("a seat marks ITSELF away, and cannot mark anybody else", () => {
+  // The invariant the away button rests on, and the one that makes accepting
+  // `setStatus` from a socket safe at all: the actor is the sender, so the only
+  // status a seat can set is its own. `room_smoke` drives the button; this is
+  // the same claim in a millisecond, and it is what was missing when the
+  // allowlist refused the command outright.
+  const { room } = roomWithTwo();
+  assert.equal(room.submit(2, { type: CMD_SET_STATUS, actor: 1, status: PLAYER_GONE }), true);
+  const entry = room.beat(0).cmds.find((c) => c.command.type === CMD_SET_STATUS);
+  assert.equal(entry.command.actor, 2, "seat 2 set another seat's status");
+  const status = (seat) => room.state.players.find((p) => p.seat === seat)?.status;
+  assert.notEqual(status(1), PLAYER_GONE, "seat 1 was marked by somebody else");
+  assert.equal(status(2), PLAYER_GONE, "the sender's own status did not change");
+});
+
 test("every command the engine has is either a seat's or named as the room's", () => {
   // An allowlist fails CLOSED, which is why it is one — but it only stays right
   // if a command added later cannot be left off both lists in silence. The
   // engine's own constants are the subject; `isSeatCommand` is what the room
   // asks. (`test/omissions.test.js` holds the other direction: a command with a
   // handler and no control.)
-  const internal = [CMD_TICK, CMD_JOIN, CMD_LEAVE, CMD_SET_STATUS];
+  const internal = [CMD_TICK, CMD_JOIN];
   for (const type of SEAT_COMMANDS) {
     assert.equal(internal.includes(type), false, `${type} is on both lists`);
     assert.ok(isSeatCommand(type));
@@ -152,8 +177,18 @@ test("the door reaches `submit` and never the room's own hand", () => {
   // the fixture harness replaying a recorded history. A guard the door can
   // route around is not a guard — the same argument `submit` has carried since
   // X4e for seat 0, one layer along.
-  const source = stripButKeepInterpolations(readFileSync(join(repoRoot, "server/index.js"), "utf8"));
-  assert.match(source, /\.submit\(/, "the door submits nothing — this scan is wrong");
-  assert.equal(/\.issue\(/.test(source), false,
-    "server/index.js reaches the room's own hand, which skips the seat-command allowlist");
+  // Every file under `server/`, not only the door: `rooms.js` holds the registry
+  // and could reach a room the same way, and the reaper and the store are in
+  // there too. `room.js` itself is where `issue` lives and is excluded by name.
+  const offenders = [];
+  let submits = 0;
+  for (const name of readdirSync(join(repoRoot, "server"))) {
+    if (!name.endsWith(".js") || name === "room.js") continue;
+    const source = stripButKeepInterpolations(readFileSync(join(repoRoot, "server", name), "utf8"));
+    if (/\.submit\(/.test(source)) submits += 1;
+    if (/\.issue\(/.test(source)) offenders.push(name);
+  }
+  assert.ok(submits > 0, "nothing under server/ submits — this scan is wrong");
+  assert.deepEqual(offenders, [],
+    `${offenders.join(", ")} reaches the room's own hand, which skips the seat-command allowlist`);
 });

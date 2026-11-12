@@ -92,7 +92,17 @@ export async function contentPolicy(target) {
  */
 export function makeStatic({ health, root = repoRoot } = {}) {
   return function serveStatic(req, res) {
-    const url = new URL(req.url, "http://localhost");
+    // **Concatenated, not based** (the CG3 sweep, 2026-11-12). With
+    // `new URL(req.url, "http://localhost")` a request line of `//evil/x` —
+    // which any client may send and node hands over verbatim — parses `evil` as
+    // the HOST. **Nothing was being served wrongly**: nothing here reads the
+    // host, and `normalize()` collapses the slashes either way, so the same file
+    // comes back. What this buys is a URL that means what the request said, for
+    // the next reader who decides something on it — CG7's serve-allowlist will
+    // decide on the path. Measured rather than assumed: the slash-collapsing is
+    // why the first version of the test beside this asserted a 404 and was
+    // wrong.
+    const url = new URL(`http://localhost${req.url.startsWith("/") ? "" : "/"}${req.url}`);
     // **A path that is not valid percent-encoding is a 400** (CG3, fastengine's
     // audit 2026-11-12). `decodeURIComponent("/%E0%A4%A")` throws `URIError`,
     // and uncaught here that ended the PROCESS — every room in it — on one GET

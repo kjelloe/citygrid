@@ -17140,3 +17140,62 @@ asked. Rules 8 and 9 keep their numbers on purpose: three files and a run of
 dev-log entries cite "CLAUDE.md 8" for the dependency rule. No wire change: the
 `actor` a client sends is ignored rather than refused, `PROTOCOL_VERSION` stands,
 and the build hash moved only because `engine/commands.js` did.
+
+### The sweep on slice-CG2-CG3, and the control it broke (2026-11-12)
+
+**The fix broke a player control, and only the eight-browser gate could see it.**
+`room_smoke`: *away reaches the other client, because a status is hashed state* —
+FAIL, and the away button never became a back button. The allowlist refused
+`CMD_SET_STATUS` from a socket, and the roster's away/back button is exactly
+that command: `client/game.js`'s `onSetStatus`. `CMD_LEAVE` is the same story —
+Leave the room. The audit's item listed `tick`, `join`, `leave` and `setStatus`
+together as engine-internal, and **I verified the bugs with their repro and then
+took their taxonomy on trust**, which is the half of a report that is about this
+game rather than about the wire.
+
+So the split is `tick` and `join` — the clock's and the door's — and everything
+else is a seat's. `leave` and `setStatus` are safe to accept **because** the
+actor is forced to the sender: a seat can mark only itself away and leave only
+its own seat. A new test says that in a millisecond beside the gate that says it
+in eight browsers, and the one in between — *every command is a seat's or named
+as the room's* — had passed happily with the wrong list, because it only asks
+that the two lists partition, not that either is right. **A command a player has
+a control for is a player's command**; the no-control census exists to find a
+handler with no control, and this was a control with its handler taken away.
+
+`room_smoke` green again: eight browsers on one hash, 0 desyncs over 185 checks
+each, the phone's nine-button rail intact.
+
+**Three more, from reading around the fix.**
+
+- **`issue` is now scanned for across all of `server/`**, not only the door. The
+  first version of the census read `server/index.js` alone, and `rooms.js` holds
+  the registry and could reach a room the same way.
+- **The gate runner's leak detector could not tell a leak from a neighbour.**
+  `release` runs node clients and opens no browser, and it printed **LEAKED 12**:
+  `browsersAlive()` was a machine-wide `pgrep -fc`, and twelve of somebody
+  else's were alive for the seconds around the sample — gone twenty seconds
+  later, which is how it was caught rather than believed. It compares PID SETS
+  now and asks for one more sample: new and still there is a leak, new and gone
+  was a teardown. `leakedFrom(before, after, later)` is pure and tested, and the
+  message says "or a neighbour's run on this machine", because nothing on a
+  shared box can prove a persisting stranger is ours. The old count could also
+  go NEGATIVE and hide a real leak behind a neighbour's exit.
+- **A request line that names another host is not a defect**, which took
+  measuring. `new URL("//evil/x", "http://localhost")` parses `evil` as the host
+  — but nothing in the handler reads the host and `normalize()` collapses the
+  slashes, so the same bytes come back either way. The handler parses without a
+  base now so the URL means what the request said, and the test pins the
+  property that made it harmless rather than the 404 the first draft asserted
+  and was wrong about.
+
+**Checked and fine:** the browser client never sends an actor that is not its own
+seat (`client/input/controller.js`'s `actor` is the seat at boot), and
+`client/transport/socket.js`'s `isMine` has skipped `actor` since X1 with the
+words "`actor` is the room's to decide" — the page was already written for this
+fix. `decodeURIComponent` appears nowhere else under `server/`. `issue` has one
+caller, the fixture harness. Hibernated rooms keep working: an old
+`seat-<n>-<ms>` token is still compared as an opaque string.
+
+Suite **2,167 twice**; `wire` **106 s of 180**; `room_smoke` green under load 33,
+so its 152 s is a pass and not a measurement.

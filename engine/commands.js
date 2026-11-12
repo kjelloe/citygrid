@@ -38,11 +38,22 @@ export var CMD_PING = "ping";
 export var CMD_QUEST_CHOICE = "questChoice";
 
 /** Commands a SEATED PLAYER may issue, which is what a socket is allowed to
- * send (CG2, fastengine's audit 2026-11-12). Everything not on this list is the
- * room's own or the clock's: `tick` advances the simulation, and `join`, `leave`
- * and `setStatus` are how a room tells the city who is present — issued in the
- * room's order, beside a socket's traffic. A seat that could send those could
- * run the clock, seat somebody who is not connected, or mark a neighbour gone.
+ * send (CG2, fastengine's audit 2026-11-12). What is NOT on it is the clock's
+ * and the door's: `tick` advances the simulation, and `join` is the arrival the
+ * room queues on a player's behalf, in the room's order — a client that could
+ * send either could run the simulation on, or seat somebody who is not
+ * connected.
+ *
+ * **`leave` and `setStatus` ARE a seat's**, and the audit's list had them with
+ * `join` as the room's. They are two of this game's controls: the roster's
+ * away/back button and Leave the room (`client/game.js`'s `onSetStatus` and
+ * `onLeaveRoom`). Refusing them here silently broke the away button, which
+ * `room_smoke` caught — *an item can be wrong about the city*, and a command a
+ * player has a control for is a player's command. They are safe to accept
+ * because `actor` is now forced to the sender: a seat can set its own status
+ * and leave its own seat, and neither reaches anybody else's. The room's own
+ * use of them (`setStatusFor` for a regent, `leave()` for a dropped socket)
+ * never went through a socket's door anyway.
  *
  * **An allowlist, because an exclude list fails open**: the one in the deploy's
  * rsync is there for the same reason, and `test/room-security.test.js` asserts
@@ -54,6 +65,7 @@ export var CMD_QUEST_CHOICE = "questChoice";
  * built the room must not be the thing that silently refuses it — a feature
  * with no way to reach it is this project's favourite defect. */
 export var SEAT_COMMANDS = [
+  CMD_LEAVE, CMD_SET_STATUS,
   CMD_PAINT_ZONE, CMD_DEZONE, CMD_PLACE_ROAD, CMD_PLACE_WIRE, CMD_PLACE_PIPE,
   CMD_PLACE_RAIL, CMD_PLACE_BUILDING, CMD_BULLDOZE, CMD_UNDO,
   CMD_SET_TAX, CMD_SET_FUNDING, CMD_TAKE_LOAN, CMD_REPAY_LOAN, CMD_TRANSFER_FUNDS,
