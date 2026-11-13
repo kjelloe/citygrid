@@ -14,7 +14,27 @@ half — because it adds a directory and a dependency and changes nothing a sing
 touches. X1's client half, X2, X3 and X4 wait for the playtest.** W6's second half runs beside
 X1 and lands before X3 (A126).
 
-**Status 2026-10-14 — every item in this lane is built; nothing here is open.** X0–X4i, X5, X6, X7,
+**Status 2026-11-13 — every item this project wrote is built; the lane is open again because
+somebody else read the server.** fastengine's audit (below) is CG1–CG94: **CG2 and CG3 are fixed**
+(ruling 048), **CG1 is the next slice** and moves hashed state, and ten P2s and a long P3/P4 tail
+are filed. The status block below described the lane for a day after that stopped being true —
+which is what these blocks are for, so it is corrected rather than deleted.
+
+| Open | What it is | Waiting on |
+| --- | --- | --- |
+| **CG1** | undo is a module global shared by every room in a process: an undo in room B replayed room A's road. Hashed state — last action per seat, `SAVE_VERSION` bump, fixture re-pin | nothing; next after V5 unless the evening hosts two rooms |
+| **CG7** | hardening: the repo root is served, map size uncapped, `X-Forwarded-For` reads the client's first entry rather than nginx's last, `resync` unthrottled | **before the box is public** for the last two |
+| **CG5** | the browser stores `frame.hash` and never compares it, so a desync is invisible in play | v1.1 |
+
+One row per item is the rule these blocks keep, so the rest of the P2s are a sentence rather than a
+row: **CG4** (a grown city's save is over the 512 KB `create` cap), **CG6** (a host who leaves is
+never replaced), **CG8** (the `/native` downloads), **CG25** (a reloaded tab never gets its held
+seat back), **CG29** (a frame answering your own post drops its events), **CG47** (the controls card
+is unreadable), **CG65** (a city name cut at 24 bytes can end in a space, so its own save fails its
+hash) and **CG66** (Load or Import inside a room jams the socket until a reconnect) — each a line in
+the audit section below and a page in their doc.
+
+**What was true on 2026-10-14, and still is of this project's own items.** X0–X4i, X5, X6, X7,
 X2d and X8: a room a player can host and join by code or QR, ownership and territory on screen,
 requests both ways with an inbox and standing answers, regency and the abandonment sweep,
 spectators, hibernation to disk and the history that outlives the alert list, era 31's money and

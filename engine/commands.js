@@ -38,7 +38,7 @@ export var CMD_PING = "ping";
 export var CMD_QUEST_CHOICE = "questChoice";
 
 /** Commands a SEATED PLAYER may issue, which is what a socket is allowed to
- * send (CG2, fastengine's audit 2026-11-12). What is NOT on it is the clock's
+ * send (ruling 048, from fastengine's CG2). What is NOT on it is the clock's
  * and the door's: `tick` advances the simulation, and `join` is the arrival the
  * room queues on a player's behalf, in the room's order — a client that could
  * send either could run the simulation on, or seat somebody who is not

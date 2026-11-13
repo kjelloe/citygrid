@@ -274,7 +274,7 @@ local and immediate.
 - Bandwidth: worst case at 128×128 a full snapshot is ~250 KB before compression; that is a join
   cost, not a per-tick cost.
 
-#### 3.2b What a socket says, and what the room decides (CG2, 2026-11-12)
+#### 3.2b What a socket says, and what the room decides (CG2, ruling 048)
 
 A command relay trusts its clients about ONE thing — which command they want — and about nothing
 else. Written down because all four of these were wrong at once, found by fastengine's audit

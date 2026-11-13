@@ -324,6 +324,21 @@ If the slice changed any of these, update them in the same slice, not later:
   `test/omissions.test.js`'s silent list saying which slice will surface it. `pushAlerts` skips a
   kind it does not know, so an event the player can never see is silent rather than broken.
 
+- **The four paths a native client mirrors** (CLAUDE.md 10): `client/mirror.js`, `client/world/`,
+  `client/life/`, `worker/sim-host.js`. A slice that touches one says so in the dev-log entry and
+  the commit message, because fastengine copies them and follows this project's fix. Their audit is
+  `~/GIT/fastengine/specs/handoff/citygrid.md`; a fixed item of theirs gets a status row in
+  `~/GIT/unityworks/specs/server_change_requests.md` — **and the row names the commit that is
+  RIGHT**, which matters when a fix was corrected: #238 pinned `da22e0b`, the one version of CG2
+  whose allowlist refused two of this game's controls, twenty hours before `421fa30` fixed it.
+
 ## 8. Commit
 
 Prefix `slice-`, e.g. `slice-1.3 roads and the permission gate`. **Commit only when asked.**
+
+**Regenerate `client/precache.json` AFTER the last edit, not before the first.** Step 3 says it is
+part of green; the way it goes wrong is a round where the code is finished, the manifest is
+regenerated, and then one more comment is written in `engine/` — which moves the build hash and
+leaves a red suite for the next person, or a committed manifest that does not match its own tree
+(`3834113` fixed exactly that, and the same round-shape has produced it three times since). The
+sequence that works: last edit, `node tools/make_precache.mjs`, `./test.sh`, commit.

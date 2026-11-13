@@ -17248,3 +17248,59 @@ per day); the client still sends `actor` and that is deliberate — singleplayer
 needs it and the room ignores it, so `PROTOCOL_VERSION` stands.
 
 Suite **2,168 twice**; `RELEASE.md` re-counted.
+
+### The round after the audit's first two items (2026-11-13)
+
+**The ally mirrored the one version of CG2 that was wrong, and their own note is
+how I found out.** Their handoff doc gained a status line at 04:24 on the 12th —
+*"fixed by the game at `da22e0b`, all five parts; followed in the native client
+the same day (OPEN-ITEMS #238)"* — and `da22e0b` is 00:40, the version whose
+allowlist refused `leave` and `setStatus`. `421fa30` corrected it at 20:19,
+**twenty hours after they had followed it.** Their register row says the client
+sends "no command outside `SEAT_COMMANDS`", which is exactly the right way to
+mirror the rule — and their pin is `da22e0b`, so their copy of the list is the
+broken one: a native client that posts `setStatus` for its own away control will
+be refused by its own bundled server. The register now says so in the first line
+of the City Grid section, names `421fa30` as the commit to re-pin to, and points
+at ruling 048 for why `leave` and `setStatus` are safe to accept. **A status row
+has to name the commit that is RIGHT**, which is a thing to get right the first
+time when a fix is corrected hours later; `slice-workflow` says so now.
+
+**A ruling, which the round owed.** CLAUDE.md asks that a rule cite the ruling
+that made it, and §3.2b had none: **ruling 048 — the room decides the actor, and
+a socket's vocabulary is an allowlist**, with the six parts, the reason all four
+original defects failed together (each was a convenience that happened to be
+reachable from outside, and none was a decision about trust because nobody had
+written the trust down), and the enforcement list. `specs/plan.md` §3.2b and
+`engine/commands.js` cite it instead of the date.
+
+**Omissions.**
+
+- **`workitems-multiplayer.md`'s status block said "nothing here is open"** —
+  for one day after the audit re-opened the lane. Corrected rather than deleted,
+  with a table of what is open and a sentence for the P2 tail, because what the
+  block claimed is part of the record. The status-block test then refused the
+  `CG` ids for having no heading, so it learned the one exemption that is
+  honest: **an audit's items have their page in the audit**, and a lane that
+  lists one must name where to read it. Copying ninety-four items into a lane
+  file is how a copy goes stale.
+- **`RELEASE.md`'s "What is missing" said nothing about ninety-odd known items.**
+  It leads with them now, and with the sentence that matters: none of the three
+  P1s was visible from inside, because the suite asks whether the game does what
+  this project meant and a second implementation asks what the server promises
+  somebody who did not write it.
+- **`game-ops` has been RED for four weeks** — the fixture patch is still
+  unapplied, so the box helpers every game's deploy runs through have had no
+  green suite since 2026-10-15. Re-checked today: the patch applies and gives
+  314 + 138. `HANDOVER-M12b.md`'s own "still open" line was never committed
+  either, so it still said 2026-10-30; it says today and names the four weeks.
+- **Checked and found fine:** our client does not remember a seat NUMBER across a
+  reload (it carries a per-tab token), so the `ROOM_FULL`-for-a-remembered-seat
+  path the native client had to adapt to is not ours to fix — and the reload
+  case it does have is already filed as the audit's CG25.
+- **The precache went stale twice in this round**, both times because a comment
+  in `engine/` was written after the manifest was regenerated. `slice-workflow`
+  now carries the sequence rather than the rule: last edit, regenerate, suite,
+  commit.
+
+Suite **2,168 twice**.

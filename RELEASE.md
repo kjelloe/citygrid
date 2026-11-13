@@ -224,6 +224,20 @@ flatten is counted as terrain and a lot the walker stands on top of is a buildin
 
 ## What is missing, and known to be
 
+**Ninety-odd items somebody else found, and the three that mattered** (2026-11-13). fastengine
+builds native clients against this server **unchanged**, and porting City Grid's client made
+somebody read it as a stranger: `~/GIT/fastengine/specs/handoff/citygrid.md` is CG1–CG94, each with
+`file:line` and a repro. Three were P1. **CG2** — the room took `actor` off the wire, so one seat
+could act as another, and four more things it believed a client about — and **CG3** — one malformed
+GET ended the process with every room in it — are **fixed** (ruling 048, `da22e0b` and `421fa30`).
+**CG1 is open and is the only one that can desync a live room**: the undo record is a module global
+shared by all 64 rooms in a process. The P2s and the P3/P4 tail are filed in
+`workitems-multiplayer.md`'s status block and audit section.
+
+None of the three was visible from inside: 2,156 tests, sixteen gate sets and a 200-game sweep ask
+whether the game does what this project meant, and a second implementation asks what the server
+promises somebody who did not write it.
+
 **0 open questions** are on the list (`dev-questions.md`, bottom section). The last one was raised
 and answered inside two days: **Q171** asked whether to keep the soft light or re-balance it for
 A145's 25% shadow, and **A148** (2026-10-12) keeps the soft rig — the cast shadow reads **14%

@@ -443,8 +443,19 @@ test("every lane file says where it stands, and names open items it actually has
     if (lane === "workitems-v1.md") continue;
     const rows = block[2].split("\n").filter((line) => line.startsWith("| **"));
     for (const row of rows) {
-      const id = /^\| \*\*([A-Z]\d+[a-z]?)\*\*/.exec(row);
+      const id = /^\| \*\*([A-Z]{1,2}\d+[a-z]?)\*\*/.exec(row);
       assert.ok(id, `${lane}: an open row does not start with an item id: ${row.slice(0, 60)}`);
+      // **An audit's items have their page in the audit** (2026-11-13).
+      // `CG1`–`CG94` are fastengine's, each with `file:line`, a repro and a
+      // suggested fix in their own doc; this project points at that doc rather
+      // than copying ninety-four items into a lane file, so what is asserted
+      // for a `CG` id is that the lane says where to read it. Anything else —
+      // every id this project wrote — keeps the heading rule.
+      if (/^CG\d+$/.test(id[1])) {
+        assert.match(text, /fastengine\/specs\/handoff\/citygrid\.md/,
+          `${lane} lists ${id[1]} as open and never says where the audit's page is`);
+        continue;
+      }
       assert.match(text, new RegExp(`^#+ ~{0,2}${id[1]}[~ ]`, "m"),
         `${lane} lists ${id[1]} as open and has no heading for it`);
     }
