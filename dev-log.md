@@ -17378,3 +17378,70 @@ reached — runs at 1280×800 only.** The phone row is 390×844, tall and narrow
 CG95 lives in. CLAUDE.md's own rule — a gate that drives one configuration proves
 one configuration — and the gate was blind in the direction of its own promise.
 The short-window row is the durable half of CG95 and the next thing in the lane.
+
+### slice-CG95-CG101: the gate that could not see a short window (2026-11-13)
+
+Two reachability defects somebody else found, and the instrument's own gap
+underneath them. `reach_smoke` is the gate whose whole claim is that **every
+control can be reached** — and it ran at **1280×800 and nowhere else**: the
+phone row lives in `play_smoke` at 390×844 (tall and narrow), and `a11y_smoke`'s
+640×400 context is a shoot page, not the HUD. Nothing drove the HUD in a SHORT
+window, which is the one configuration both of today's findings live in.
+
+**CG101 — four camera keys dead on arrival.** `startHeldCamera` asked
+`event.target !== canvas`: only the map may pan. Nothing is focused at load, so
+the arrows, `PageUp`, `PageDown` and `Home` that `help-model.js` advertises did
+nothing at all until somebody clicked the city — and clicking any HUD button
+turned them off again. For the life of K2, and ruling 042 §1 says in so many
+words that "a button that does something a key cannot, or the reverse, is a
+defect". The test was one operator too wide: what ruling 028 protects is a widget
+that **uses** the arrows — a toolbar is one tab stop whose arrows move between
+its buttons, a list pages with `PageUp` — so that is the question now, and
+`Home`'s own `=== canvas` had the same bug one branch down.
+
+`editing()` and the new `ownsArrows()` moved into **`client/input/focus.js`**,
+pure of the DOM (both take anything with a `tagName` and a `closest`), so
+`test/input.test.js` drives them with fakes rather than the suite reading the
+controller's source for a line. Six cases, including the one that was broken:
+nothing focused at all.
+
+**CG95 — a room's rail runs off the bottom of a short window, and it took a room
+to see it.** Singleplayer at 800×480 is green: the rail holds **seven** buttons
+and ends at 423 px. A room's rail carries **nine** — the roster, the inbox and
+the history as well — and at 800×480 **Settings sat at 522 px, forty-two below a
+480 px window**, reachable by nothing, because `.hud-rail` had no overflow rule
+while the strip around it is bounded top and bottom. The audit shot a room, which
+is why it reproduced for them and not for this gate's first pass:
+`a-fixture-the-gate-cannot-see-it-in`. The fix is the one the phone's row already
+uses a media query down — it scrolls, because icons instead of words are an art
+decision and v1.1's.
+
+**And the first version of the new check was wrong in the other direction.** It
+reported three toolbar buttons as 87–228 px off the right edge at 1024 wide —
+which is a row a player scrolls, not a control they cannot reach. The walk above
+it had said so for a year where it calls `scrollIntoViewIfNeeded`: **scroll
+first, then judge.** A false defect filed against our own CSS was two minutes
+away.
+
+**What the gate asks now**, all three red before the fixes and green after: no
+control is outside a short window once its container has scrolled to it; an arrow
+key moves the camera before anything has been clicked, and still does once a HUD
+button has the focus; and a room's rail at 800×480 either fits or scrolls.
+
+**Measured.** Suite **2,172 twice**; `access` **138 s of 210** (reach_smoke 78 s,
+a11y_smoke 61 s) at load 14. `client/input/focus.js` is new and `client/style.css`
+moved, so **the native client mirrors neither** (CLAUDE.md 10 names
+`client/mirror.js`, `client/world/`, `client/life/`, `worker/sim-host.js`) — but
+both defects are theirs to copy, which is how they found them.
+
+**An omission of my own, found by checking rather than by trusting.** The round
+on 2026-11-13 ran a three-replacement script against
+`workitems-multiplayer.md`; the FIRST assertion failed, python exited, and
+**nothing in that file was written** — so the CG7 table row, the whole
+CG95–CG100 filing and the sweep's paragraph were never there, while the dev-log
+entry beside them said they were. The follow-up edit that "fixed" it only
+touched a prose line further down, which is why it looked done. A script that
+writes several edits in one pass either writes all of them or none, and the one
+that reports "ok" for a later line is not evidence about an earlier one: `grep`
+for what you claimed to write. All of it is in now, with CG95, CG101 and CG7's
+two halves marked built and CG96–CG100, CG102 open.

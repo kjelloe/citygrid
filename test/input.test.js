@@ -9,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { tileIndex, lineTiles, rectTiles, toRuns, runsLength } from "../client/input/runs.js";
 import { createGestures, down, move, up, cancel } from "../client/input/gestures.js";
+import { editing, ownsArrows } from "../client/input/focus.js";
 import { TOOLS, toolCommand, isAreaTool, buildCommand } from "../client/input/tools.js";
 import { createState } from "../engine/state.js";
 import { defaultOptions } from "../engine/options.js";
@@ -568,4 +569,36 @@ test("the avenue tool sends the same command with a kind, and the reducer widens
   const quote = price(state, { type: command.type, actor: 1, runs: fresh }, TOOLS.avenue.priceKind);
   assert.equal(quote.cost, 3 * buildCost(state, "avenue"));
   assert.ok(quote.cost > 3 * buildCost(state, "road"), "an avenue quoted at a road's price");
+});
+
+// --- who owns the keyboard (CG101) ------------------------------------------
+
+test("the camera keys are the map's unless the focus uses the arrows itself", () => {
+  // The defect this closes was one operator: `event.target !== canvas`, so
+  // "only the map may pan" — and nothing is focused at load, so the arrows,
+  // `PageUp`, `PageDown` and `Home` the help card advertises did nothing until
+  // the city was clicked, and clicking any HUD button turned them off again.
+  // Found by fastengine porting the keyboard, and `reach_smoke` asks it in a
+  // browser now; this is the same question in a millisecond.
+  //
+  // What ruling 028 protects is a widget that USES those keys, so that is what
+  // these fakes stand for — anything with a `closest`.
+  const inside = (hit) => ({ tagName: "BUTTON", closest: () => hit });
+  assert.equal(ownsArrows(inside({ role: "toolbar" })), true, "a toolbar's arrows were stolen");
+  assert.equal(ownsArrows(inside(null)), false, "a plain button blocked the camera");
+  // At load there is no focus at all, which is the case that was broken.
+  assert.equal(ownsArrows(undefined), false, "nothing focused meant no camera keys");
+  assert.equal(ownsArrows(null), false);
+  // The document and the body have no `closest` worth asking; neither owns them.
+  assert.equal(ownsArrows({ tagName: "BODY" }), false);
+});
+
+test("a player who is typing keeps every key", () => {
+  for (const tagName of ["INPUT", "TEXTAREA", "SELECT"]) {
+    assert.equal(editing({ tagName }), true, `${tagName} lost the keyboard`);
+  }
+  assert.equal(editing({ tagName: "DIV", isContentEditable: true }), true);
+  assert.equal(editing({ tagName: "BUTTON" }), false);
+  assert.equal(editing(undefined), false);
+  assert.equal(editing({}), false, "something with no tag name is not a field");
 });

@@ -18,6 +18,7 @@
 //   node tools/reach_smoke.mjs
 
 import { chromium } from "playwright";
+import { settle } from "./lib/settle.mjs";
 import { spawn } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -328,6 +329,88 @@ try {
   check("no page errors", problems.length === 0, problems.join(" | "));
   await context.close();
 
+  // --- 7. a SHORT window, and the keys before anything is clicked ------------
+  //
+  // **This gate ran at 1280x800 and nowhere else** (found 2026-11-13, sweeping
+  // fastengine's CG95): the phone row lives in `play_smoke` at 390x844 — tall and
+  // narrow — and `a11y_smoke`'s 640x400 context is a shoot page, not the HUD. So
+  // the one claim this gate makes, that every control can be reached, had never
+  // been asked of a SHORT window: a laptop with two toolbars, or a browser at
+  // 800x480. CLAUDE.md's own rule, in the direction of the gate's own promise.
+  //
+  // Two questions, both of which the walk above would answer at this size if it
+  // ran here — running the whole walk at a second viewport is the bigger version
+  // of this and wants the gate restructured around a loop; this is the pass that
+  // answers today's two findings.
+  const shortCtx = await browser.newContext({ viewport: { width: 1024, height: 480 } });
+  const shortPage = await shortCtx.newPage();
+  const shortProblems = [];
+  shortPage.on("pageerror", (e) => shortProblems.push(`short window page error — ${e.message}`));
+  await shortPage.goto(`${base}?seed=1003&size=48&lock=0&funds=900000`);
+  await shortPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
+  await shortPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await settle(shortPage);
+
+  // CG95: the rail is a column of ten 44 px buttons and the window is 480 tall.
+  const offscreen = await shortPage.evaluate(() => {
+    const out = [];
+    for (const el of document.querySelectorAll("#hud button")) {
+      const r0 = el.getBoundingClientRect();
+      if (r0.width === 0 || r0.height === 0) continue;          // hidden is not off-screen
+      // **Scroll first, then judge** — the toolbars and the rail scroll on
+      // purpose, and the walk above says so where it uses
+      // `scrollIntoViewIfNeeded`. The first version of this check skipped that
+      // and reported three toolbar buttons as 87-228 px off the right edge at
+      // 1024 wide, which is a row a player scrolls, not a control they cannot
+      // reach. A container that CANNOT scroll to it is the defect.
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const r = el.getBoundingClientRect();
+      const below = Math.round(r.bottom - window.innerHeight);
+      const right = Math.round(r.right - window.innerWidth);
+      if (below > 1 || right > 1 || r.top < -1 || r.left < -1) {
+        const name = el.id || el.getAttribute("data-overlay") || el.title || el.textContent.trim().slice(0, 18);
+        out.push(`${name}${below > 1 ? ` ${below}px below` : ""}${right > 1 ? ` ${right}px right` : ""}`
+          + `${r.top < -1 ? ` ${Math.round(-r.top)}px above` : ""}`);
+      }
+    }
+    return out;
+  });
+  check("no control is outside a short window, or its container scrolls to it",
+    offscreen.length === 0, offscreen.slice(0, 6).join(", "));
+
+  // CG101: nothing is focused at load, and the arrows listen on the canvas, so
+  // the camera keys the help card advertises did nothing until the map was
+  // clicked — and clicking any HUD button turned them off again.
+  const keys = await shortPage.evaluate(async () => {
+    const view = globalThis.CITY.renderer.view;
+    const where = () => ({ x: Math.round(view.targetX), z: Math.round(view.targetZ) });
+    const before = where();
+    const press = async (key) => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      await new Promise((done) => setTimeout(done, 220));
+      document.dispatchEvent(new KeyboardEvent("keyup", { key, bubbles: true }));
+      await new Promise((done) => setTimeout(done, 60));
+    };
+    await press("ArrowRight");
+    const moved = where();
+    // And again after a HUD button has taken the focus, which is the half that
+    // broke the keys a second time.
+    document.querySelector("#rail-overlays")?.click();
+    document.querySelector("#rail-overlays")?.focus();
+    await press("ArrowLeft");
+    const after = where();
+    return { before, moved, after };
+  });
+  const movedAtLoad = keys.before.x !== keys.moved.x || keys.before.z !== keys.moved.z;
+  const movedWithFocusElsewhere = keys.moved.x !== keys.after.x || keys.moved.z !== keys.after.z;
+  check("an arrow key moves the camera before anything has been clicked",
+    movedAtLoad, JSON.stringify(keys));
+  check("and still moves it once a HUD button has the focus",
+    movedWithFocusElsewhere, JSON.stringify(keys));
+  check("the short window reported no page errors", shortProblems.length === 0,
+    shortProblems.slice(0, 3).join(" | "));
+  await shortCtx.close();
+
   // --- 7. and the same questions IN A ROOM (X7) -----------------------------
   //
   // Everything above opens singleplayer, which has no roster, no inbox, no
@@ -383,6 +466,36 @@ try {
         }).map((el) => el.id || el.textContent.trim()));
       check("no control in a room is removed from the keyboard's reach",
         unreachable.length === 0, unreachable.join(", "));
+
+      // **A short window, with the rail a ROOM fills** (CG95, 2026-11-13). The
+      // singleplayer pass above is green at 480 px high because the rail holds
+      // SEVEN buttons there and ends at 423. A room's rail carries ten — the
+      // roster, the inbox and the history as well — and the audit's shots were
+      // of a room, which is why the item reproduces for them and not for the
+      // first pass of this gate. `a-fixture-the-gate-cannot-see-it-in`: the
+      // subject needs the city that has it.
+      await roomPage.setViewportSize({ width: 800, height: 480 });
+      await settle(roomPage);
+      const tall = await roomPage.evaluate(() => {
+        const rail = document.querySelector(".hud-rail");
+        const out = { count: 0, below: [], scrolls: false };
+        if (!rail) return out;
+        out.scrolls = rail.scrollHeight > rail.clientHeight + 1;
+        for (const el of rail.querySelectorAll("button")) {
+          const r0 = el.getBoundingClientRect();
+          if (r0.width === 0 || r0.height === 0) continue;
+          out.count += 1;
+          el.scrollIntoView({ block: "nearest" });
+          const r = el.getBoundingClientRect();
+          if (r.bottom - window.innerHeight > 1 || r.top < -1) {
+            out.below.push(`${el.id || el.textContent.trim().slice(0, 12)} @${Math.round(r.bottom)}`);
+          }
+        }
+        return out;
+      });
+      check("a room's rail fits a short window, or scrolls to what it cannot show",
+        tall.below.length === 0,
+        `${tall.count} buttons, scrolls=${tall.scrolls}, out: ${tall.below.join(", ")}`);
       check("the room reported no page errors", roomProblems.length === 0,
         roomProblems.slice(0, 3).join(" | "));
     }

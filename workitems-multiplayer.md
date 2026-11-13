@@ -14,20 +14,22 @@ half — because it adds a directory and a dependency and changes nothing a sing
 touches. X1's client half, X2, X3 and X4 wait for the playtest.** W6's second half runs beside
 X1 and lands before X3 (A126).
 
-**Status 2026-11-13 — every item this project wrote is built; the lane is open again because
-somebody else read the server.** fastengine's audit (below) is CG1–CG94: **CG2 and CG3 are fixed**
-(ruling 048), **CG1 is the next slice** and moves hashed state, and ten P2s and a long P3/P4 tail
-are filed. The status block below described the lane for a day after that stopped being true —
+**Status 2026-11-13 (evening) — every item this project wrote is built; the lane is open because
+somebody else read the server.** fastengine's audit is CG1–CG102 and still growing: **CG2 and CG3**
+(ruling 048), **CG7's two live halves**, **CG95** and **CG101** are fixed; **CG1 is the next slice**
+and moves hashed state; the P2s and a long P3/P4 tail are filed. The status block below described the lane for a day after that stopped being true —
 which is what these blocks are for, so it is corrected rather than deleted.
 
 | Open | What it is | Waiting on |
 | --- | --- | --- |
 | **CG1** | undo is a module global shared by every room in a process: an undo in room B replayed room A's road. Hashed state — last action per seat, `SAVE_VERSION` bump, fixture re-pin | nothing; next after V5 unless the evening hosts two rooms |
-| **CG7** | hardening: the repo root is served, map size uncapped, `X-Forwarded-For` reads the client's first entry rather than nginx's last, `resync` unthrottled | **before the box is public** for the last two |
+| **CG7** | hardening, **two halves built 2026-11-13** (the forwarded address is nginx's appended entry; a room's size is clamped at the registry's door — measured 777 ms at 1024² and **13.9 s at 4096²** on the thread every room shares). **Open:** the repo root is served (wants the deploy's own allowlist) and `resync` is unthrottled | v1.1 |
+| **CG102** | Enter and Space do nothing on a focused camera-cluster button — it holds on `pointerdown` only | v1.1, XS |
 | **CG5** | the browser stores `frame.hash` and never compares it, so a desync is invisible in play | v1.1 |
 
-One row per item is the rule these blocks keep, so the rest of the P2s are a sentence rather than a
-row: **CG4** (a grown city's save is over the 512 KB `create` cap), **CG6** (a host who leaves is
+**CG95 and CG101 were built on 2026-11-13** and are the reason `reach_smoke` now drives a short
+window at all — see the audit section below. One row per item is the rule these blocks keep, so the
+rest of the P2s are a sentence rather than a row: **CG4** (a grown city's save is over the 512 KB `create` cap), **CG6** (a host who leaves is
 never replaced), **CG8** (the `/native` downloads), **CG25** (a reloaded tab never gets its held
 seat back), **CG29** (a frame answering your own post drops its events), **CG47** (the controls card
 is unreadable), **CG65** (a city name cut at 24 bytes can end in a space, so its own save fails its
@@ -1058,6 +1060,33 @@ frame answering your own post drops its events, alerts included; CG47 the
 controls card is unreadable; CG65 a city name cut at 24 bytes can end in a space,
 so its own save fails its hash; CG66 Load or Import inside a room jams the socket
 until a reconnect.
+
+**CG95–CG100, the menus** (handed over 2026-11-13, from native shots at 1280×720 and 800×480 beside
+the browser's own — *"the shot pairs agree to within glyph anti-aliasing"*, so they are ours and
+confirmed by two renderings). ~~**CG95**~~ is **built**: the rail had no overflow rule, and it took
+a ROOM to see — singleplayer's rail is seven buttons ending at 423 px of a 480 px window, a room's
+is nine and **Settings sat at 522**. It scrolls now, the way the phone's row does one media query
+down. Open: **CG96** (the inbox, history, roster, chat and photo panels have no CSS rule at all, so
+they are Chromium's grey defaults), **CG97** (the camera cluster draws over the advisor and the
+inspector), **CG98** (no `color-scheme: dark`, so scrollbars and selects stay light on a dark
+panel), **CG99** (`.budget-books` is `nowrap` in a 280 px drawer), **CG100** (Settings is 13
+ungrouped rows, about 20% visible at 800×480).
+
+**CG101–CG102, the keyboard** (handed over 2026-11-13). ~~**CG101**~~ is **built**: the camera keys
+asked `event.target !== canvas`, and nothing is focused at load, so the arrows, `PageUp`, `PageDown`
+and `Home` — four keys `help-model.js` advertises — did nothing until the city was clicked, and
+clicking any HUD button turned them off again. `client/input/focus.js` asks ruling 028's real
+question instead (does the focus OWN the arrows: a toolbar, a listbox, a menu), and it is pure of
+the DOM so `test/input.test.js` drives it. **CG102** is open: Enter and Space do nothing on a
+focused cluster button.
+
+**And the instrument's own gap, which is why neither could be seen here.** `reach_smoke` — the gate
+whose whole claim is that every control can be reached — **ran at 1280×800 and nowhere else**: the
+phone row is `play_smoke`'s 390×844, tall and narrow, and `a11y_smoke`'s 640×400 context is a shoot
+page rather than the HUD. It drives a short window now (every control inside it once its container
+has scrolled, the camera keys before anything is clicked, and a room's rail at 800×480), and the
+first version of that check **reported three toolbar buttons as off the right edge** — a row a
+player scrolls. Scroll first, then judge, which the walk above it had said for a year.
 
 **The rest** (CG9–CG24, CG26–CG28, CG30–CG46, CG48–CG51, CG60–CG64, CG67–CG78,
 CG91–CG94) are P3/P4: renderer details, HUD styling, the alerts, statistics

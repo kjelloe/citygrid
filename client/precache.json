@@ -1,5 +1,5 @@
 {
- "version": "77fa0737674f",
+ "version": "0543e6fe49f8",
  "build": "7b24fe31e257",
  "generated": "2026-11-13",
  "files": [
@@ -19,6 +19,7 @@
   "./client/input/buttons.js",
   "./client/input/controller.js",
   "./client/input/edge.js",
+  "./client/input/focus.js",
   "./client/input/gestures.js",
   "./client/input/held.js",
   "./client/input/runs.js",

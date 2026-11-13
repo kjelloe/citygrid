@@ -22,6 +22,7 @@ import { CAMERA_BUTTONS } from "../ui/camera-model.js";
 import { buttonsToIntent, looksNow, INTENT } from "./buttons.js";
 import { edgeScroll, isBorderPull, EDGE_SECONDS } from "./edge.js";
 import { heldFor, panStep, turnStep, zoomFactor, turnMode, nearestYawStep, TAP_SECONDS } from "./held.js";
+import { editing, ownsArrows } from "./focus.js";
 import { fitBounds, sameView } from "../world/fit.js";
 import { createGestures, down, move, up, cancel } from "./gestures.js";
 import { lineTiles, rectTiles, toRuns, tileIndex, runsLength } from "./runs.js";
@@ -860,10 +861,6 @@ export function createController(canvas, session, renderer, options = {}) {
 
   /** Typing somewhere that wants the key. There are no text fields yet, but the
    * tax slider is a range input and the arrows belong to it. */
-  function editing(target) {
-    if (!target || !target.tagName) return false;
-    return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable;
-  }
 
   /** A camera key going down (K2, ruling 042 §3).
    *
@@ -880,10 +877,11 @@ export function createController(canvas, session, renderer, options = {}) {
     if (freeLook() && walkKey(event.key)) return false;
     const button = CAMERA_BUTTONS.find((b) => b.id === spec.id);
     if (!button?.modes.includes(renderer.view.mode)) return false;
-    // The pad and the tilt come from the MAP. Inside a toolbar the arrows move
-    // between controls and `PageUp` pages a list, and stealing either would
-    // break what `role="toolbar"` promises (ruling 028).
-    if ((spec.axis || button.intent === "tilt") && event.target !== canvas) return false;
+    // The pad and the tilt are the MAP's unless the focus owns the arrows:
+    // inside a toolbar they move between controls and `PageUp` pages a list,
+    // and stealing either would break what `role="toolbar"` promises (ruling
+    // 028). `ownsArrows` says why this is not `=== canvas` (CG101).
+    if ((spec.axis || button.intent === "tilt") && ownsArrows(event.target)) return false;
     // The operating system's key repeat is not a second press: the rate is
     // ours, and honouring the repeat would add a second one on top of it.
     if (event.repeat) return true;
@@ -913,7 +911,7 @@ export function createController(canvas, session, renderer, options = {}) {
     // (`CAMERA_BUTTONS`), and the street's branch owns the keyboard from here
     // down — so leaving it below meant Home did nothing at all in the street,
     // which is the one place a player most needs a way out (K4).
-    if (!modified && event.key === "Home" && event.target === canvas) {
+    if (!modified && event.key === "Home" && !ownsArrows(event.target)) {
       event.preventDefault();
       fitCity();
       return;

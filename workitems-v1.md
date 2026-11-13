@@ -282,7 +282,8 @@ noticed in the rounds after 2026-10-10.
 | **Rivals** (Wave 6.2) | per-seat scoring and per-seat rank (A129), season markers, the recap | new lane | L |
 | **The audit** | *(new 2026-11-12)* **fastengine's CG1** — undo is a module global shared by every room in a process; hashed state, `SAVE_VERSION` bump, fixture re-pin. CG2 and CG3 were fixed the same day | multiplayer | M |
 | | *(new 2026-11-12)* the audit's P2s — CG4 the 512 KB create cap, CG5 the room's hash never compared, CG6 a host who leaves, CG7's **remaining** two halves (the served root, the `resync` throttle), CG25, CG29, CG47, CG65, CG66 | multiplayer | M–L |
-| | *(new 2026-11-13)* **CG95** — at 800×480 the rail's lower buttons draw over the tool row and Settings and Statistics are off-screen, and `reach_smoke` runs at one viewport, so the gate that claims every control is reachable cannot see it. The short-window row is the durable half | multiplayer / navigation | S |
+| | ~~*(new 2026-11-13)* **CG95** and **CG101**~~ — **both built 2026-11-13** with the short-window pass in `reach_smoke` that neither could be seen without | multiplayer / navigation | — |
+| | *(new 2026-11-13)* **CG102** — Enter and Space do nothing on a focused cluster button (it holds on `pointerdown` only) | navigation | XS |
 | | *(new 2026-11-13)* CG96–CG100 — the panels with no CSS rule, the cluster over the advisor, `color-scheme: dark`, the clipped budget row, Settings' 13 ungrouped rows | navigation | M |
 | | *(new 2026-11-12)* **S24/CG90** — every box from `solid.js` is wound inside out, confirmed arithmetically | world | S |
 | **The instruments** | *(new 2026-10-15)* **M15** — City Grid's `ssh-deploy.sh` has no test suite, where the sibling's has 138 checks and its own mutations; everything past the first connection is asserted from source text | mainline | M |

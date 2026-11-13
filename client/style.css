@@ -259,7 +259,21 @@ button, [role="button"] {
   flex-direction: column;
   gap: 0.35rem;
   flex: 0 0 auto;
+  /* **A column that scrolls when the window is short** (CG95, 2026-11-13). The
+     strip is bounded (`.hud-side` sets top and bottom), the rail inside it was
+     not: in a ROOM the rail carries nine buttons — the roster, the inbox and the
+     history as well as the five every city has — and at 800x480 Settings sat at
+     522 px, forty-two below the window and reachable by nothing. Singleplayer's
+     seven fit, which is why only a room's gate could see it. The answer is the
+     one the phone's row already uses one media query down: it scrolls, because
+     icons instead of words are an art decision and v1.1's. */
+  max-height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
 }
+.hud-rail::-webkit-scrollbar { display: none; }
 /* The dialog openers, under a rule: they open a modal rather than a drawer. */
 .rail-extras {
   display: flex;
