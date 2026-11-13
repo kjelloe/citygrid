@@ -17304,3 +17304,77 @@ written the trust down), and the enforcement list. `specs/plan.md` §3.2b and
   commit.
 
 Suite **2,168 twice**.
+
+### slice-CG7a: a header the client writes, and a size the box cannot afford (2026-11-13)
+
+The two halves of CG7 that are live the moment the box is public. Both were
+**measured here rather than taken from the item**, and one of them is worse than
+it was filed as.
+
+**The forwarded address was the one the client chose.** `X-Forwarded-For` is a
+chain and nginx APPENDS, so the last entry is the only one this box put there;
+`clientAddress` read the FIRST, which is whatever the client typed. One line of
+curl per request and the per-address socket cap counts a new client every time —
+the cap that exists so eight players behind one NAT can play and a ninth stranger
+cannot flood. It reads the last entry now, and the cost of that is named in the
+comment: behind two proxies it is the inner one's address, so everybody behind it
+shares a cap. This box has one, which `TRUST_PROXY=1` is the statement of.
+
+**The test that asserted the old behaviour said why in its own name** — *"a
+forwarded chain gives the client, not the last proxy"* — and the intent was right
+while the trust was wrong: the client is also who writes that entry. It is one
+test still, reversed, with its old fallback cases intact and the reversal written
+into it, because a decision that is overturned is worth more than a decision
+quietly replaced.
+
+**A size the process cannot afford, and the number is the finding.** The item
+said a 1024×1024 room took 464 ms. Measured on this machine: **777 ms at 1024,
+and 13.9 SECONDS at 4096** — on the one thread every room in the process shares,
+so one `create` message freezes every city for fourteen seconds; and 4096's
+memory is thousands of megabytes against a unit capped at `MemoryMax=512M`, which
+is the OOM reaper ending the process with every room in it. **That is CG3's
+severity by another route**, and the item had it as a P2.
+
+**Where the cap goes was the interesting part.** The first version put it in
+`defaultOptions` — and two of `test/lanes.test.js`'s assertions went red, because
+the lane fixture builds a **10×10** ramp on purpose and the floor rounded it to
+16. The tests were right: a tiny synthetic world is legitimate in a probe, and
+`defaultOptions` is the engine's pure constructor. The cap belongs at the DOOR —
+`server/rooms.js`'s `add`, which every `create` and every boot goes through — and
+the ceiling is the lobby's own ladder (`SIZE_SEATS`'s last rung) so it cannot
+drift from what a player can ask for. Same seam as `submit` against the room's own
+`issue` (ruling 048): the door guards, the library does not. Clamped rather than
+refused, because the only clients that ask for 4096 are not players and a refusal
+would tell them so.
+
+**Checked while there:** a hostile `create` with `width: 3` or `-5` makes
+`generateWorld` throw — and `rooms.add` has caught that since X2d and answers a
+refusal, so it is not CG3 again. The refusal code is `BAD_SAVE`, which is the
+wrong word for a bad size; the clamp makes it unreachable for sizes, so it is
+left alone rather than given a new RESULT code in three layers.
+
+**Also in the round.** `server/room.js` cites **ruling 048** at all five guards —
+the ruling was written yesterday and the file where the guards live did not name
+it. A stray `server.log` (one line, from a picture tool's own output) is deleted
+and `*.log` is gitignored, which is the `tmp/` class from 2026-10-30 once more.
+
+**Measured.** Suite **2,170 twice**; `wire` **111 s of 180** at load 38, both
+gates green on real sockets.
+
+### CG95–CG100 filed, and the instrument's own gap (2026-11-13)
+
+The audit added six menu items today from native shots at 1280×720 and 800×480,
+**beside the browser's own** — *"the shot pairs agree to within glyph
+anti-aliasing"*, so they are ours and confirmed by two renderings. **CG95 is a
+P2 and a reachability defect**: the rail is one column of ten 44 px buttons with
+no overflow rule, so at 800×480 the lower buttons draw over the tool row and
+**Settings and Statistics are below the window**.
+
+And the sweep for it found the gap that matters more than the CSS:
+**`reach_smoke` — the gate whose whole claim is that every control can be
+reached — runs at 1280×800 only.** The phone row is 390×844, tall and narrow;
+`a11y_smoke`'s 640×400 context is a shoot page for pixel washes, not the HUD. So
+**nothing drives the HUD in a short window**, which is the one configuration
+CG95 lives in. CLAUDE.md's own rule — a gate that drives one configuration proves
+one configuration — and the gate was blind in the direction of its own promise.
+The short-window row is the durable half of CG95 and the next thing in the lane.

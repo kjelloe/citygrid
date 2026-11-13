@@ -21,6 +21,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { serverConfig, originAllowed, clientAddress } from "../server/config.js";
+import { defaultOptions, SIZE_SEATS } from "../engine/options.js";
+import { createRooms } from "../server/rooms.js";
+import { loadSystems } from "../tools/fixtures.mjs";
 
 test("the defaults are a development machine", () => {
   const config = serverConfig({});
@@ -128,11 +131,18 @@ test("the forwarded address is read only when a proxy is trusted", () => {
   assert.equal(clientAddress(direct, serverConfig({ TRUST_PROXY: "1" })), "1.2.3.4");
 });
 
-test("a forwarded chain gives the client, not the last proxy, and nonsense falls back", () => {
+test("a forwarded chain gives the entry the proxy appended, and nonsense falls back", () => {
+  // **This test asserted the first entry until 2026-11-12**, and said why in its
+  // own name: the chain's first entry is the CLIENT, and a per-client cap wants
+  // the client. The intent was right and the trust was wrong — the client is
+  // also who writes that entry, so the cap could be fed a new address per
+  // request (CG7). The last entry is the one nginx appended. Kept as one test
+  // with its old cases, because the fallbacks it pinned are unchanged and the
+  // reversal is the point.
   const trusted = serverConfig({ TRUST_PROXY: "1" });
   const chain = (value) => clientAddress(
     { socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": value } }, trusted);
-  assert.equal(chain("1.2.3.4, 10.0.0.1, 10.0.0.2"), "1.2.3.4");
+  assert.equal(chain("1.2.3.4, 10.0.0.1, 10.0.0.2"), "10.0.0.2");
   assert.equal(chain("  1.2.3.4  "), "1.2.3.4");
   // An empty or absurd header is not an address, and the socket still knows one.
   assert.equal(chain(""), "127.0.0.1");
@@ -140,4 +150,67 @@ test("a forwarded chain gives the client, not the last proxy, and nonsense falls
   assert.equal(chain("x".repeat(200)), "127.0.0.1", "an unbounded header became a Map key");
   assert.equal(clientAddress({ socket: {}, headers: {} }, trusted), "?",
     "a socket with no address must still give a usable key");
+});
+
+// --- CG7: what a header may decide, and how big a room may be ---------------
+
+test("the forwarded address is the one the proxy appended, not the one the client sent", () => {
+  // CG7 (fastengine, 2026-11-12). `X-Forwarded-For` is a chain, and the FIRST
+  // entry is whatever the client typed: nginx APPENDS, so the last entry is the
+  // only one on it this box put there. Reading the first handed the per-address
+  // socket cap to anybody who can set a header — one line of curl and the cap
+  // counts you as a new client every time.
+  //
+  // The cost of the last entry is real and smaller: behind a chain of two
+  // proxies it is the inner proxy's address, so everybody behind it shares a
+  // cap. This box has exactly one (nginx), which `TRUST_PROXY=1` is the
+  // statement of, and the cap is per-address rather than per-identity anyway.
+  const config = serverConfig({ TRUST_PROXY: "1" });
+  const forged = {
+    socket: { remoteAddress: "127.0.0.1" },
+    headers: { "x-forwarded-for": "1.2.3.4, 203.0.113.7" },
+  };
+  assert.equal(clientAddress(forged, config), "203.0.113.7",
+    "the cap read the entry the client chose");
+  // One proxy, one entry: the ordinary case is unchanged.
+  assert.equal(clientAddress({
+    socket: { remoteAddress: "127.0.0.1" },
+    headers: { "x-forwarded-for": "203.0.113.7" },
+  }, config), "203.0.113.7");
+  // A client that sends nonsense gets the socket's own address, as before.
+  assert.equal(clientAddress({
+    socket: { remoteAddress: "127.0.0.1" },
+    headers: { "x-forwarded-for": `${"x".repeat(200)}, ${"y".repeat(200)}` },
+  }, config), "127.0.0.1");
+  assert.equal(clientAddress({ socket: { remoteAddress: "127.0.0.1" }, headers: { "x-forwarded-for": " , " } },
+    config), "127.0.0.1", "a chain of empties is not an address");
+});
+
+test("a room is no bigger than the largest size the lobby offers", async () => {
+  // CG7's second half, and the cap is at the DOOR (`server/rooms.js`) rather
+  // than in `defaultOptions`: a 10x10 world is legitimate in a test or a probe
+  // — `test/lanes.test.js` builds one, and capping the engine's constructor
+  // broke two of its assertions — while a 1024 room over a wire is not.
+  //
+  // Measured rather than quoted: **1024x1024 takes 777 ms to generate and
+  // 4096x4096 takes 13.9 seconds**, on the one thread every room in the process
+  // shares, and 4096's memory is thousands of megabytes against a unit capped at
+  // 512 MB. The item said 464 ms; the shape is the same and worse.
+  await loadSystems();
+  const rooms = createRooms({ tickMs: 100 });
+  const largest = SIZE_SEATS[SIZE_SEATS.length - 1].size;
+  const huge = rooms.add({ options: { seed: 1, width: 1024, height: 1024, seats: 2 } });
+  assert.equal(huge.ok, true, `a big room was refused: ${huge.reason}`);
+  assert.equal(huge.room.state.width, largest, "a 1024 region reached the generator");
+  assert.equal(huge.room.state.height, largest);
+
+  // Every size the lobby offers is untouched, and so is the default.
+  for (const { size } of SIZE_SEATS) {
+    const made = rooms.add({ options: { seed: 2, width: size, height: size, seats: 2 } });
+    assert.equal(made.ok, true, `${size} was refused: ${made.reason}`);
+    assert.equal(made.room.state.width, size);
+  }
+  // And the engine's own constructor still makes what a probe asks for.
+  assert.equal(defaultOptions({ width: 10, height: 10 }).width, 10,
+    "the cap leaked into the engine, where a 10x10 world is legitimate");
 });

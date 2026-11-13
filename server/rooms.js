@@ -22,6 +22,7 @@
 // clock to degrade.
 
 import { createRoom } from "./room.js";
+import { SIZE_SEATS } from "../engine/options.js";
 import { createPump } from "./pump.js";
 import { REFUSAL } from "../shared/protocol.js";
 import { makeRoomCode, normaliseRoomCode } from "../shared/roomcode.js";
@@ -96,6 +97,28 @@ export function createRooms({
       // is not an abandoned one and the reaper leaves it alone.
       let room;
       try {
+        // **A size this box can afford** (CG7). `create` carried any
+        // `width`/`height` straight into `generateWorld`, on the one thread
+        // every room in the process shares. Measured here, not taken from the
+        // item: **1024x1024 is 777 ms and 4096x4096 is 13.9 SECONDS**, and the
+        // memory at 4096 is thousands of megabytes against a unit capped at 512
+        // — so one message either froze every city for fourteen seconds or had
+        // the OOM reaper end the process with all of them in it, which is CG3's
+        // severity by another route.
+        //
+        // The ceiling is the lobby's own ladder (`SIZE_SEATS`'s last rung), so
+        // it cannot drift from what a player can ask for, and it is clamped
+        // rather than refused: the only clients that ask for more are not
+        // players, and a refusal would tell them so. **Here and not in
+        // `defaultOptions`**: a 10x10 world is legitimate in a test or a probe
+        // (`test/lanes.test.js` builds one, and capping the engine's
+        // constructor broke it), and this is the DOOR — the same seam as
+        // `submit` against the room's own `issue` (ruling 048).
+        if (given.options !== undefined) {
+          const largest = SIZE_SEATS[SIZE_SEATS.length - 1].size;
+          const fit = (value) => (Number(value) > largest ? largest : value);
+          given = { ...given, options: { ...given.options, width: fit(given.options.width), height: fit(given.options.height) } };
+        }
         // The registry's own windows, unless the caller named one: a gate that
         // wants a seat handed over in seconds rather than a quarter of an hour
         // passes them to `startServer` and they arrive here.

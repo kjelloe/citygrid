@@ -103,8 +103,18 @@ const ADDRESS_MAX = 64;
 /**
  * The address to count a connection against.
  *
- * `X-Forwarded-For` is a comma-separated chain whose FIRST entry is the client
- * and whose later ones are proxies, so the first is what a per-client cap wants.
+ * `X-Forwarded-For` is a comma-separated chain, and **the LAST entry is the only
+ * one this box put there** (CG7, 2026-11-12): nginx appends the address it saw,
+ * and everything before it is whatever the client typed. This read the FIRST
+ * entry — the client's own choice — which handed the per-address socket cap to
+ * anybody who can set a header: a new "address" per request, and the cap counts
+ * nothing.
+ *
+ * The last entry costs something smaller and real: behind two proxies it is the
+ * inner one's address, so everybody behind it shares a cap. This box has exactly
+ * one, which `TRUST_PROXY=1` is the statement of — and the cap has always been
+ * per address rather than per person anyway.
+ *
  * Only read when `TRUST_PROXY` says a proxy put it there; otherwise the socket's
  * own address, which nobody can forge.
  */
@@ -113,7 +123,8 @@ export function clientAddress(request, config) {
   if (!config.trustProxy) return direct;
   const header = request.headers?.["x-forwarded-for"];
   if (typeof header !== "string") return direct;
-  const first = header.split(",")[0].trim();
-  if (first.length === 0 || first.length > ADDRESS_MAX) return direct;
-  return first;
+  const chain = header.split(",").map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0 && entry.length <= ADDRESS_MAX);
+  if (chain.length === 0) return direct;
+  return chain[chain.length - 1];
 }

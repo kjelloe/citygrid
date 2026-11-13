@@ -56,7 +56,7 @@ import "../engine/requests.js";
  * 1.2 seconds. Singleplayer is the tie-breaker: a room is the same game. */
 export const TICKS_PER_SECOND = [0, 2, 6, 16];
 
-/** The token that proves a returning player is the one who left (X4a, CG2).
+/** The token that proves a returning player is the one who left (X4a, ruling 048).
  * It was `seat-<counter>-<ms % 1e6>` — a counter and a millisecond, which
  * anybody can produce, and the token is the whole of what a held seat asks for.
  * 16 random bytes, from the same source the room code uses. */
@@ -302,14 +302,14 @@ export function createRoom(given = {}) {
     // refused `SEAT_TAKEN` and had to guess. A seat asked for BY NUMBER is
     // still honoured, which is what lets somebody come back to their own.
     const asked = Number(hello.seat) || 0;
-    // **A seat the room does not have** (CG2). `options.seats` is what the
+    // **A seat the room does not have** (ruling 048). `options.seats` is what the
     // lobby offered and what the region was generated sectors for; a hello
     // naming seat 9 of two was admitted and the city grew a player nobody had
     // land for. `ROOM_FULL` rather than a refusal of its own: to the asker
     // there is no such seat to sit in, and a new RESULT code is three files in
     // three layers for a sentence that would say the same thing.
     if (asked > state.options.seats) return refuse(REFUSAL.ROOM_FULL);
-    // **The room's clock, never the client's** (CG2). This read
+    // **The room's clock, never the client's** (ruling 048). This read
     // `hello.at` when the client sent one, so a hello carrying a time an hour
     // from now made every held seat look expired and freed it — somebody
     // else's seat, taken by saying what time it is. Nothing ever sent the
@@ -403,7 +403,7 @@ export function createRoom(given = {}) {
     // `server/index.js` never lets a seatless connection this far; this is the
     // room's own guard, so a later caller cannot route around it.
     if (!(seat > 0)) return false;
-    // **Only a player's own vocabulary** (CG2). A socket could send `tick`,
+    // **Only a player's own vocabulary** (ruling 048). A socket could send `tick`,
     // `join`, `leave` and `setStatus` — the clock's and the room's — and so run
     // the simulation on, seat somebody who is not connected, or mark a
     // neighbour gone. The allowlist is `engine/commands.js`'s `SEAT_COMMANDS`,
@@ -433,7 +433,7 @@ export function createRoom(given = {}) {
       // Validated through the same reducer every client runs. A refusal rides
       // the frame too: a client that did not hear about it would be one command
       // ahead of the room for ever.
-      // **The actor is the seat that sent it** (CG2). This took `actor` from
+      // **The actor is the seat that sent it** (ruling 048, CG2). This took `actor` from
       // the client when the client named one: seat 2 sent
       // `{type:'setTax', actor:1}` and the frame recorded it as seat 1's,
       // result `ok` — so any seat could spend another's treasury, resolve their

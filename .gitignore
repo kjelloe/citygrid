@@ -15,6 +15,11 @@ reports/smoke-*.png
 # while somebody is looking at a bug. Seven logs and four PNGs reached `main`
 # through one `git add -A` (M5). The artefacts a slice DELIVERS are not here.
 reports/review*.log
+# A server a tool or a hand started with its output redirected here. The picture
+# tools print their own port and room code, which is how `server.log` turned up
+# in the root with one line in it (2026-11-13). Nothing reads it.
+server.log
+*.log
 reports/tmp/
 # And the same scratch one directory up: four PNGs a probe wrote during S20 were
 # committed here and tracked for eleven days, because the guard named the place

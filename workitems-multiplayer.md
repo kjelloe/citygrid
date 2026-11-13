@@ -1049,9 +1049,10 @@ room's hash.
 **The P2s, as the ally ranked them** — each one a line here and a page there:
 CG4 a grown city's save is over the 512 KB `create` cap (640 KB at 128×128, four
 seats, 20 years); CG5 the browser stores `frame.hash` and never compares it, so a
-desync is invisible in play; CG6 a host who leaves is never replaced; CG7
-hardening (the repo root is served, map size uncapped, `X-Forwarded-For` takes the
-client's first entry rather than nginx's last, `resync` unthrottled); CG8 the
+desync is invisible in play; CG6 a host who leaves is never replaced; ~~CG7's two
+live halves~~ (**built 2026-11-13**: the forwarded address is nginx's appended
+entry, and a room's size is clamped at the registry's door — the repo root and
+the `resync` throttle are what is left of the item); CG8 the
 `/native` downloads; CG25 a reloaded tab never gets its held seat back; CG29 a
 frame answering your own post drops its events, alerts included; CG47 the
 controls card is unreadable; CG65 a city name cut at 24 bytes can end in a space,
