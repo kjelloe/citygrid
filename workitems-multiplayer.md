@@ -1073,8 +1073,11 @@ shape, the retro skin's own selector list extended with the five, and `reach_smo
 every visible HUD button has the page's font and a corner radius — twice, once in singleplayer and
 once with a room's panels open, because that is where the five live. The shots said two things the
 item did not: the roster read "Mayor 1playing", and the first fix ellipsised my own seat to "M…".
-Open: **CG97** (the camera cluster draws over the advisor and the
-inspector), **CG98** (no `color-scheme: dark`, so scrollbars and selects stay light on a dark
+~~**CG97**~~ is **built 2026-11-14** — measured first (33,792 px² at 1280×720), the card moved out
+of the cluster's column, and `reach_smoke` gained *no panel is drawn on top of another*, which the
+old covered-CONTROL check could never have seen. It then found a second overlap in the other corner
+(the rail over the minimap, 17,367 px²), fixed the same way: one value published by the page, two
+readers. Open: **CG98** (no `color-scheme: dark`, so scrollbars and selects stay light on a dark
 panel), **CG99** (`.budget-books` is `nowrap` in a 280 px drawer), **CG100** (Settings is 13
 ungrouped rows, about 20% visible at 800×480).
 
