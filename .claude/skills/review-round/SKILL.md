@@ -130,6 +130,15 @@ Before this, every picture this project argued art direction from was served by 
 harness with its own type table and no CSP. `test/tools.test.js` pins it — a tool that calls
 `createServer` without `makeStatic` is a red suite.
 
+**A gate that walks a container walks that container.** `reach_smoke` is the gate whose claim is
+that every control can be reached, and every selector in it is `#hud …` — so the three `<dialog>`
+screens, which `settings.js`, `help.js` and `statistics.js` each append to `document.body`, had
+never been under it (CG100, 2026-11-14). Thirteen rows of preferences and thirty help rows,
+outside the reachability gate for the life of the project. When a gate's claim is universal, ask
+what its selector actually covers: a container, a viewport (CG95: it ran at 1280×800 and nowhere
+else), a theme (CG98: it matched the OS, so neither explicit theme was ever read), one projection
+or one quality tier.
+
 **Reachability runs in two directions.** `test/reachability.test.js` asks whether every function
 has a control; `tools/reach_smoke.mjs` asks whether every control can actually be clicked, and
 whether anything invisible is eating clicks meant for the map. The second one found two containers

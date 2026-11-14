@@ -20,6 +20,11 @@ somebody else read the server.** fastengine's audit is CG1–CG102 and still gro
 and moves hashed state; the P2s and a long P3/P4 tail are filed. The status block below described the lane for a day after that stopped being true —
 which is what these blocks are for, so it is corrected rather than deleted.
 
+**Status 2026-11-14 (evening).** CG1, CG5, CG7b, CG96–CG100 and CG102 are built on top of that:
+every P1 is closed, the whole menu-and-keyboard review is closed, and what is left of the audit in
+this lane is **CG7's last half** (the repo root is served, which wants the deploy's own allowlist),
+the seven remaining P2s and the P3/P4 tail.
+
 | Open | What it is | Waiting on |
 | --- | --- | --- |
 | ~~**CG1**~~ | ~~undo is a module global shared by every room in a process~~ — **built 2026-11-14**: `state.undo`, one record per seat, hashed, saved at `SAVE_VERSION` 9, bounded by `LIMITS.UNDO_WRITES` (2,048 writes; a 40-tile road is 158). Both of the audit's accept criteria are tests, the fixtures were re-pinned, and the record FILLS in them — 14 of founding's 15 steps hold one | — |
@@ -27,8 +32,10 @@ which is what these blocks are for, so it is corrected rather than deleted.
 | ~~**CG102**~~ | ~~Enter and Space do nothing on a focused camera-cluster button~~ — **built 2026-11-14**: `keydown`/`keyup` hold and release, `blur` releases, and `ui_smoke` asserts both that it moves and that it stops | — |
 | ~~**CG5**~~ | ~~the browser stores `frame.hash` and never compares it~~ — **built 2026-11-14**: `client/session.js` compares the room's hash with its own simulation's every sim-month, asks for a resync at most once in ten seconds, and counts both the disagreements and the resyncs the gap swallowed. `room_smoke` reads `roomDesyncs` beside `desyncs` — two questions, and the second is the one a room exists for | — |
 
-**CG95 and CG101 were built on 2026-11-13** and are the reason `reach_smoke` now drives a short
-window at all — see the audit section below. One row per item is the rule these blocks keep, so the
+**CG95–CG102 — the menu and keyboard review — are all built**, CG100 last (2026-11-14), and they
+are the reason `reach_smoke` drives a short window and opens a dialog at all. The gate's own find on
+the way: **statistics scrolled worse than either dialog the item named** (1,684 px of content, 24%
+of it visible at 1024×480) and nobody had filed it — see the audit section below. One row per item is the rule these blocks keep, so the
 rest of the P2s are a sentence rather than a row: **CG4** (a grown city's save is over the 512 KB `create` cap), **CG6** (a host who leaves is
 never replaced), **CG8** (the `/native` downloads), **CG25** (a reloaded tab never gets its held
 seat back), **CG29** (a frame answering your own post drops its events), **CG47** (the controls card
@@ -1082,8 +1089,15 @@ readers. ~~**CG98**~~ and ~~**CG99**~~ are **built 2026-11-14**: both explicit t
 in the drawer — 310 px in a 286 px block, which took four readings to measure and is written up in
 the dev-log as *a check that measures the wrong box is a check that passes*. The same round caught a
 phone regression CG97 had shipped: the explicit `--cluster-width` turned the phone's one-button
-compass into 52% of the screen. Open: **CG100** (Settings is 13 ungrouped rows, about 20% visible at
-800×480).
+compass into 52% of the screen. ~~**CG100**~~ is **built 2026-11-14**, and it closes the review:
+Settings is four groups (Look, Play, Sound, Language) and all three dialogs take two columns where
+there is width for two — 1,304 → 817 px of content for settings, 1,287 → 831 for help, and
+**1,684 → 979 for statistics, which the item never named and which was the worst of the three**.
+Two things only a measurement says: `max-width` does nothing to a `<dialog>` (it is
+`width: fit-content`, and a shrink-to-fit multi-column box uses ONE column — the panel stayed 553 px
+wide until the rule said `width`), and the bar cannot be a percentage, because no CSS shows 60% of
+thirty help rows in a 480 px window. The gate asserts *a dialog that has to scroll uses the window
+first* and prints the percentages at both sizes.
 
 **CG101–CG102, the keyboard** (handed over 2026-11-13). ~~**CG101**~~ is **built**: the camera keys
 asked `event.target !== canvas`, and nothing is focused at load, so the arrows, `PageUp`, `PageDown`
