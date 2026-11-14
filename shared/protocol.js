@@ -162,21 +162,55 @@ export const LIMITS = Object.freeze({
    * back, which is honest and visible, where an unbounded record is a save
    * nobody can host. */
   UNDO_WRITES: 2048,
-  /** The biggest frame the door will read, in bytes (X2d).
+  /** The biggest ORDINARY message the door will read, in bytes (X2d, CG4).
    *
-   * It was `CELLS_PER_COMMAND * 8` — the biggest COMMAND there is — and that
-   * was right until one message type began carrying a city: a `CREATE` that
-   * hosts a saved city sends the save, and a save is **14 KB on a 48x48 and
-   * 89 KB on a 128x128** (measured 2026-10-09). The old ceiling was 32 KB, so
-   * hosting from a save was refused by the transport before the server saw it.
+   * It was `CELLS_PER_COMMAND * 8` — the biggest COMMAND there is, 32 KB — and
+   * then became 512 KB for the one message type that carries a city. One cap
+   * for two different things is how both were wrong: **the 2026-10-09
+   * measurement behind it (14 KB on a 48x48, 89 KB on a 128x128) was taken on
+   * cities that had barely been played, and that era is void.** Re-measured
+   * 2026-11-14 on `saturatedCity`, twenty to eighty years in:
    *
-   * Half a megabyte is six times the biggest city this project generates, and
-   * still far below anything a client sends by accident. **It is a ceiling, not
-   * a budget**: `ws` closes the socket at 1009 and `server/index.js` has to
-   * survive that, which is its own rule — a client must not be able to end a
-   * room by sending something large.
+   *     48x48    1 seat  20 y    149 KB
+   *     128x128  1 seat  20 y    402 KB
+   *     128x128  4 seats 20 y    565 KB
+   *     128x128  8 seats 40 y    925 KB
+   *     128x128 16 seats 40 y  1,022 KB
+   *     128x128 16 seats 80 y  1,035 KB   (the city saturates; +13 KB for 40 more years)
+   *
+   * So hosting a grown city was refused by the transport before the server saw
+   * it — CG4, and worse than the item says: a FOUR-seat city is over the cap
+   * and a one-seat 128 is within 20% of it.
+   *
+   * Two caps now. This one is **the biggest command with headroom, derived**:
+   * a drag-paint of `CELLS_PER_COMMAND` tiles that run-length encodes to
+   * nothing — every other tile, so every cell is its own run of one — with the
+   * two longest strings a player can author beside it, is **37,283 bytes**
+   * (`test/protocol.test.js` builds it, so a bigger `CELLS_PER_COMMAND` fails
+   * a test instead of quietly eating the headroom). 128 KB is 3.5 times that,
+   * and a quarter of what this cap used to be. It applies to everything a
+   * seated socket sends; `SAVE_BYTES` is the exception, and `messageCap` is the
+   * rule that picks between them.
+   *
+   * **It is a ceiling, not a budget**: `ws` closes the socket at 1009 and
+   * `server/index.js` has to survive that, which is its own rule — a client
+   * must not be able to end a room by sending something large.
    */
-  MESSAGE_BYTES: 512 * 1024,
+  MESSAGE_BYTES: 128 * 1024,
+  /** And the message that carries a city (CG4, 2026-11-14).
+   *
+   * Four megabytes: four times the biggest save measured above, and about
+   * twice the worst case that cap allows — a 128x128 saturated to its last
+   * tile with sixteen seats' undo records in it (`UNDO_WRITES` is 2,048 tile
+   * writes a seat, and a seat's record is in every save).
+   *
+   * A socket may send ONE message this big and only before it has a seat,
+   * because there is exactly one such message in the protocol: the `CREATE`
+   * that hosts a saved city, which is the first thing a hosting client says.
+   * The alternative — one 4 MB cap for every message — is 20 messages a second
+   * per socket of `JSON.parse` on the thread every room in the process shares.
+   */
+  SAVE_BYTES: 4 * 1024 * 1024,
   PENDING_REQUESTS_PER_PAIR: 3,
   TITLE_BYTES: 64,
   REASON_BYTES: 240,
@@ -184,6 +218,18 @@ export const LIMITS = Object.freeze({
   CHAT_BYTES: 240,
   SEATS_MAX: 16,
 });
+
+/** How big a message this socket may send next (CG4, 2026-11-14).
+ *
+ * One cap for a command and another for a city, because they are not the same
+ * question: a seated socket sends commands, chat lines and resync requests, and
+ * the one message that carries a save is a `CREATE` from a socket that has no
+ * seat yet. Pure, and beside the limits themselves, so the door has one line
+ * and a second client can copy the rule rather than the number.
+ */
+export function messageCap(seated) {
+  return seated ? LIMITS.MESSAGE_BYTES : LIMITS.SAVE_BYTES;
+}
 
 export function compatible(clientVersion, clientBuild, serverBuild) {
   if (clientVersion !== PROTOCOL_VERSION) return REFUSAL.VERSION_MISMATCH;

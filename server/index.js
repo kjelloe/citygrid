@@ -28,7 +28,7 @@ import { loadServerContent } from "./content.js";
 import { chatFrom, CHATS_PER_SECOND } from "./chat.js";
 import { formatRoomCode } from "../shared/roomcode.js";
 import { createStore } from "./store.js";
-import { C2S, S2C, REFUSAL, LIMITS } from "../shared/protocol.js";
+import { C2S, S2C, REFUSAL, LIMITS, messageCap } from "../shared/protocol.js";
 import { setBuildHash, buildHash } from "../shared/build-hash.js";
 import { serverConfig, originAllowed, clientAddress } from "./config.js";
 import { makeStatic } from "./static.js";
@@ -133,11 +133,14 @@ export async function startServer({
   const sockets = new WebSocketServer({
     server: http,
     path: "/ws",
-    // Big enough for the biggest MESSAGE, which since X2d is a `CREATE`
-    // carrying a saved city — not the biggest command. See `LIMITS` for the
-    // measurement; the old ceiling was 32 KB and a 48x48 save is 14, a 128x128
-    // is 89.
-    maxPayload: LIMITS.MESSAGE_BYTES,
+    // Big enough for the biggest message there is, which is a `CREATE` carrying
+    // a saved city (X2d) — four times the biggest save this project can make
+    // (`LIMITS.SAVE_BYTES` has the ladder). This is the pre-parse ceiling `ws`
+    // itself enforces, and it has to be the LARGEST legal message; the smaller
+    // cap that applies to everything after the handshake is the door's own, in
+    // the message handler, because only the door knows whether this socket has
+    // a seat (CG4).
+    maxPayload: LIMITS.SAVE_BYTES,
     /**
      * **The Origin check** (M12). The browser's same-origin policy does NOT
      * apply to `new WebSocket(...)`: without this, a page the player merely
@@ -231,6 +234,26 @@ export async function startServer({
     }
 
     socket.on("message", (raw) => {
+      // **Before the parse** (CG4, 2026-11-14). `maxPayload` is the save's cap
+      // now, because hosting a grown city has to get through — a 128x128
+      // sixteen-seat save is 1,022 KB — and that is the wrong ceiling for the
+      // twenty messages a second a seated socket may send: 4 MB of
+      // `JSON.parse`, on the thread every room in this process shares, is a
+      // denial of service with no attacker required. `messageCap` is the rule
+      // (`shared/protocol.js`): a city's cap before this socket has a seat,
+      // because the one message that carries one is the `CREATE` a hosting
+      // client sends first, and a command's cap ever after.
+      const bytes = raw.length ?? Buffer.byteLength(String(raw));
+      if (bytes > messageCap(seat !== undefined || entering || watching)) {
+        // Told, not dropped: a client that cannot know why its message vanished
+        // retries it (§3.5's rule about refusals having words). `MALFORMED`
+        // rather than a code of its own — a new REFUSAL is three files in three
+        // layers, and to the sender a message the door will not read is the
+        // same news.
+        connection.send({ type: S2C.REFUSED, reason: REFUSAL.MALFORMED });
+        socket.close();
+        return;
+      }
       let message;
       try { message = JSON.parse(raw.toString()); } catch { return; }
       // An allowlist, before the queue: a frame whose type is not one of these

@@ -312,6 +312,14 @@ reading this server as a stranger, and three of them had been wrong since X1:
 - **A token is unguessable or it is not a token.** `seat-<counter>-<ms % 1e6>` was two numbers
   anybody can produce, and the token is the whole of what a held seat asks for.
 
+- **A cap for a command, and a cap for a city** (CG4). One ceiling served both, so it was either
+  too small for a save — hosting a grown city was refused by the transport before the server saw it
+  — or far too large for the twenty messages a second a seated socket may send, which is
+  `JSON.parse` on the thread every room in the process shares. The transport's `maxPayload` is the
+  largest legal message (a save), and the door enforces the smaller cap itself, because only the
+  door knows whether this socket has a seat: `messageCap(seated)` in `shared/protocol.js`. The one
+  message that carries a city is the `CREATE` a hosting client sends first, before it has one.
+
 The general rule: **a check belongs with the state it protects** (§3.7.3's rate limit and the
 host-only clock are the same argument). The room is the only thing that knows which socket a
 command came from, so the room is where the actor is decided — and `server/index.js` reaches

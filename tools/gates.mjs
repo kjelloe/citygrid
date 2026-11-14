@@ -298,6 +298,8 @@ SETS.all = [...new Set([...SETS.quick, ...SETS.screens, ...SETS.access, ...SETS.
  *   sweep         1    628 s      -     780    sim_sweep alone; 586 s on a second run, so the spread is real
  *   film          1    116 s     480    180    291 s at F2 - the city is smaller since B14
  *   room          3    187 s     600    300    room_soak 48, room_churn 58, room_smoke 82
+ *   room          1    292 s     240    360    room_smoke alone, 2026-11-14: 228 s before CG6 and CG25
+ *   wire          2    113 s     180    180    room_soak 51, room_churn 62
  *
  * **Most of these come DOWN**, which is the instrument getting tighter: `kits`
  * by half, `film` to a third, `room` to a half. Two go up and both say why.
@@ -387,7 +389,29 @@ export const BUDGET_MS = {
   // `room` 167 s, `wire` 106 s — and 305 s together in the run that tripped
   // the budget, which is `a-gate-run-is-exclusive` showing up inside a set for
   // the second time this week (M14 saw it in `access`).
-  room: 4 * 60 * 1000,
+  //
+  // **Restated 2026-11-14, from a measured pair: 228 s → 292 s.** `OVER BUDGET
+  // by 11s` is what the runner printed on the CG4 round, and the first guess
+  // was that CG6's and CG25's new blocks cost about 25 s. They cost **64**:
+  // timed back to back, directly, the file before this round is 228 s and the
+  // file after it is 292 s. Three more page loads is what that is — the
+  // handover block boots two browsers in a room of its own (the handover waits
+  // for a seat's HOLD, and this gate's room holds for the real two minutes),
+  // and the reload row boots a third.
+  //
+  // **It was already at 95% before the round**, which is why it tripped at all,
+  // and the same code read 224 s and 251 s through the runner twenty minutes
+  // apart — so a 240 s budget was inside the spread of its own gate. 360 s is
+  // 1.23x the measurement, which is the ratio `sweep` carries, and 23% of
+  // headroom over a gate whose own spread is 12%. This is a restatement from
+  // the contents and not a raise to fit (M2): the set is ONE gate, and that
+  // gate is now twelve browser contexts — two clients in a room, eight in one
+  // region, a phone, a reload, and two in a second room — a hibernation and a
+  // wake, a stale build, a kick, a speed, a desync pair and a host handed on.
+  // If it grows again, the cheap end is the three new page loads: they need a
+  // HUD and not a city, and nothing has measured what `&quality=low` would
+  // save them.
+  room: 6 * 60 * 1000,
   wire: 3 * 60 * 1000,
   // Measured at T4b: quick 411 s, render 62, budget 274, sim 628, shots 210,
   // transport 187 — which is where 35 minutes came from, and `kits` (365 s) was

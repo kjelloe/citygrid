@@ -17923,3 +17923,89 @@ the hold, a reload is inside it, so a host who reloads is the host again with
 nothing handed anywhere.
 
 **Measured.** Suite **2,191 twice** (+3); `room_smoke` green with two new rows.
+
+### slice-CG4: a cap for a command, and a cap for a city (2026-11-14)
+
+**The era behind the old number was void.** `LIMITS.MESSAGE_BYTES` was half a
+megabyte, and its comment said why: *a save is 14 KB on a 48x48 and 89 KB on a
+128x128, measured 2026-10-09*. Those were cities nobody had played. Re-measured
+on `saturatedCity`, twenty to eighty years in:
+
+| city | save |
+| --- | --- |
+| 48² · 1 seat · 20 y | **149 KB** |
+| 128² · 1 seat · 20 y | **402 KB** |
+| 128² · 4 seats · 20 y | **565 KB** |
+| 128² · 8 seats · 40 y | **925 KB** |
+| 128² · 16 seats · 40 y | **1,022 KB** |
+| 128² · 16 seats · 80 y | **1,035 KB** |
+
+Eighty years adds 13 KB over forty — the city saturates, so **1 MB is the
+measured ceiling** rather than a point on a curve. CG4 says a grown four-seat
+city is over the cap; it is worse than that. A **one-seat** 128² at twenty years
+is within 20% of it, and the figure in the comment was off by 4.5×.
+
+**Two caps, because a command and a city are not one question.** One ceiling
+could only be wrong in one direction or the other: too small for a save, or far
+too large for the twenty messages a second a seated socket may send — 4 MB of
+`JSON.parse`, on the thread every room in the process shares, is a denial of
+service with no attacker required.
+
+- `SAVE_BYTES` is 4 MB: four times the measured ceiling, about twice the worst
+  case the map-size cap allows (a 128² saturated to its last tile with sixteen
+  seats' undo records in it — `UNDO_WRITES` is 2,048 tile writes a seat and a
+  seat's record is in every save). It is the transport's `maxPayload`, because
+  that is the pre-parse ceiling and it has to be the largest LEGAL message.
+- `MESSAGE_BYTES` is 128 KB, **derived rather than chosen**: the biggest command
+  a client can send is a drag-paint of `CELLS_PER_COMMAND` tiles that
+  run-length encodes to nothing — every other tile, so every cell is its own run
+  of one — with the two longest strings a player can author beside it, and that
+  is **37,283 bytes**. `test/protocol.test.js` builds it, so a bigger
+  `CELLS_PER_COMMAND` fails a test instead of quietly eating the headroom. A
+  quarter of what the cap used to be.
+- `messageCap(seated)` picks, at the door, before the parse — because only the
+  door knows whether this socket has a seat, and there is exactly one message in
+  the protocol that carries a city: the `CREATE` a hosting client sends first.
+
+**Refused in words.** A message the door will not read gets `REFUSED malformed`
+and the socket is closed, rather than being dropped — a client that cannot know
+why its message vanished retries it. `MALFORMED` rather than a code of its own:
+a new REFUSAL is three files in three layers, and to the sender it is the same
+news.
+
+**Gated over a real socket**, in `room_soak`, because `maxPayload`, the
+pre-parse close and the door's own refusal are three mechanisms and only a
+socket has all three: a seated client sends 129 KB, is told `malformed`, is
+closed — *and the room keeps beating for everybody else*, which is X2d's rule
+and how the 32 KB ceiling was found in the first place (141 frames after the big
+message). The instrument proved itself on the way: its first run read `FAIL …
+(seatTaken)`, because it named a seat the refusal checks above had just let go
+of, so the row is reading a real refusal reason rather than defaulting to the
+one it wants.
+
+**The build hash moves** (`shared/protocol.js` is in it), so every client
+re-pins — which is the right outcome: a client with the old 512 KB cap would
+reject a WELCOME carrying a grown city, and the WELCOME and the SNAPSHOT carry
+one too. A browser `WebSocket` has no inbound limit; a native client may.
+
+**Measured.** Suite **2,194 twice** (+3); `wire` green, **113 s of a 180 s
+budget** (room_soak 51, room_churn 62).
+
+**And the `room` budget, restated from a measured pair.** The runner printed
+`OVER BUDGET by 11s` (251 s of 240) on this round's first full `room` run, which
+is the rule working: *the gate that grew is a finding, not a fact of life*. The
+first guess was that CG6's and CG25's new blocks cost about 25 s. **They cost
+64**: timed back to back, directly, the file before this round is **228 s** and
+the file after it is **292 s** — three more page loads, two for the handover
+room (which has to be a room of its own, because the handover waits for a seat's
+HOLD and this gate's room holds for the real two minutes) and one for the
+reload.
+
+The accident on the way is worth as much as the number: the FIRST attempt at a
+baseline stashed `tools/room_smoke.mjs` and measured 224 s — and the stash was
+empty, because both blocks were already committed. So that run was the same code
+as the 251 s one, twenty minutes apart. **A 240 s budget was inside the spread of
+its own gate**, and the set was already at 95% before this round. 360 s is 1.23×
+the measurement, the ratio `sweep` carries, and 23% of headroom over a 12%
+spread. The contents are in the comment, because a restatement without them is a
+raise to fit.

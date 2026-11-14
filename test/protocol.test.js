@@ -10,7 +10,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as COMMANDS from "../engine/commands.js";
-import { compatible, PROTOCOL_VERSION, REFUSAL, C2S, S2C } from "../shared/protocol.js";
+import { compatible, PROTOCOL_VERSION, REFUSAL, C2S, S2C, LIMITS, messageCap } from "../shared/protocol.js";
+import { encodeRuns } from "../shared/grid.js";
+import { CMD_PLACE_ROAD, CMD_REQUEST_DEMOLITION } from "../engine/commands.js";
+import { saturatedCity } from "../tools/lib/saturated.mjs";
+import { toSave } from "../engine/save.js";
+import { TICKS_PER_YEAR } from "../engine/constants.js";
 import { buildHash, setBuildHash } from "../shared/build-hash.js";
 
 test("a client and server on the same version and build are compatible", () => {
@@ -98,4 +103,59 @@ test("no message type is also a command type (X3a)", () => {
   const collisions = commands.filter((type) => messages.has(type));
   assert.deepEqual(collisions, [],
     `command types that are also message types: ${collisions.join(", ")}`);
+});
+
+// --- CG4: two caps, because a command and a city are not one question --------
+
+test("a message's cap depends on whether the socket has a seat", () => {
+  // The one message that carries a city is the `CREATE` a hosting client sends
+  // first, before it has a seat; everything a seated socket sends is a command,
+  // a chat line or a resync request. One cap for both was 4 MB of `JSON.parse`
+  // twenty times a second per socket, or a save that could not get through.
+  assert.ok(LIMITS.MESSAGE_BYTES < LIMITS.SAVE_BYTES, "the two caps are one number");
+  assert.equal(messageCap(true), LIMITS.MESSAGE_BYTES);
+  assert.equal(messageCap(false), LIMITS.SAVE_BYTES);
+});
+
+test("the biggest command a client can send fits in a message, with room", () => {
+  // Which is where `MESSAGE_BYTES` comes from — derived here rather than
+  // asserted as a number, so a bigger `CELLS_PER_COMMAND` or a longer title
+  // fails this test instead of silently eating the headroom.
+  //
+  // The worst case is a drag-paint of `CELLS_PER_COMMAND` tiles that run-length
+  // encodes to NOTHING: every other tile, so each cell is its own run of one,
+  // and every index is six digits on a 128x128 map.
+  const alternating = [];
+  for (let n = 0; n < LIMITS.CELLS_PER_COMMAND; n += 1) alternating.push(100000 + n * 2);
+  const worst = {
+    type: C2S.COMMAND,
+    command: {
+      type: CMD_PLACE_ROAD, actor: 16, runs: encodeRuns(alternating),
+      // A request carries the two longest strings a player can author.
+      kind: CMD_REQUEST_DEMOLITION,
+      title: "t".repeat(LIMITS.TITLE_BYTES),
+      reason: "r".repeat(LIMITS.REASON_BYTES),
+    },
+  };
+  const bytes = Buffer.byteLength(JSON.stringify(worst));
+  assert.ok(bytes < LIMITS.MESSAGE_BYTES,
+    `the biggest command is ${bytes} bytes and the cap is ${LIMITS.MESSAGE_BYTES}`);
+  // Headroom, not a fit: the cap is a ceiling nothing legitimate approaches.
+  assert.ok(bytes * 2 < LIMITS.MESSAGE_BYTES,
+    `only ${(LIMITS.MESSAGE_BYTES / bytes).toFixed(1)}x headroom over the biggest command`);
+});
+
+test("a grown city's save needs the other cap, and fits inside it", () => {
+  // **A real city, which costs a second**, because this is the measurement the
+  // caps exist for and the era this project pays for is the one where the
+  // numbers were taken on cities nobody had played: 14 KB on a 48 and 89 KB on
+  // a 128, written in 2026-10 and quoted in `LIMITS` until CG4. A 96 at twenty
+  // years is the fixture four gates measure on, and the 128s are in the
+  // `SAVE_BYTES` ladder.
+  const { state } = saturatedCity({ size: 96, ticks: 20 * TICKS_PER_YEAR });
+  const bytes = Buffer.byteLength(JSON.stringify(toSave(state)));
+  assert.ok(bytes > LIMITS.MESSAGE_BYTES,
+    `a grown 96 save is ${(bytes / 1024).toFixed(0)} KB, which a message's cap would carry`);
+  assert.ok(bytes * 2 < LIMITS.SAVE_BYTES,
+    `a grown 96 save is ${(bytes / 1024).toFixed(0)} KB against a ${(LIMITS.SAVE_BYTES / 1024).toFixed(0)} KB cap`);
 });

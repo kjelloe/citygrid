@@ -33,7 +33,7 @@ import { createMirror, applyPatch } from "../client/mirror.js";
 import { hashState } from "../engine/state.js";
 import { CMD_PLACE_ROAD, CMD_REQUEST_DEMOLITION, CMD_RESOLVE_REQUEST } from "../engine/commands.js";
 import { encodeRuns } from "../shared/grid.js";
-import { C2S, S2C, PROTOCOL_VERSION } from "../shared/protocol.js";
+import { C2S, S2C, PROTOCOL_VERSION, REFUSAL, LIMITS } from "../shared/protocol.js";
 import { buildHash } from "../shared/build-hash.js";
 
 // The first argument that is a NUMBER: `--churn` is a flag and
@@ -617,6 +617,48 @@ try {
   check("the grouped, lower-case code opens the same door",
     typed?.type === S2C.WELCOME && typed.room === code,
     `${typed?.type ?? "nothing"} / ${typed?.room ?? "no room"}`);
+
+  // **An oversized message from a SEATED socket** (CG4, 2026-11-14). The
+  // transport's ceiling is the save's now — a 128x128 sixteen-seat city is
+  // 1,022 KB and hosting one has to get through — so the cap that protects the
+  // shared thread from 4 MB of `JSON.parse` twenty times a second is the door's
+  // own, and it is the door that knows this socket already has a seat. Driven
+  // over a real `ws` because `maxPayload`, the pre-parse close and the door's
+  // own refusal are three different mechanisms and only a socket has all three.
+  const oversized = await new Promise((resolve) => {
+    const socket = new WebSocket(url);
+    const seen = { refusal: undefined, closed: false };
+    socket.on("open", () => socket.send(JSON.stringify({
+      // Any free seat (X2b): naming one picks a fight with the seat the
+      // refusal checks above just let go of, which is a hold and not this
+      // block's subject.
+      type: C2S.HELLO, version: PROTOCOL_VERSION, build: buildHash(), seat: 0, name: "Big", room: code,
+    })));
+    socket.on("message", (raw) => {
+      const message = JSON.parse(raw.toString());
+      if (message.type === S2C.WELCOME) {
+        // Seated, and now a message no seated socket may send. A chat line,
+        // because it is the cheapest type to make large and the door refuses
+        // on SIZE before it looks at the type at all.
+        socket.send(JSON.stringify({ type: C2S.CHAT, text: "x".repeat(LIMITS.MESSAGE_BYTES + 1000) }));
+        return;
+      }
+      if (message.type === S2C.REFUSED) seen.refusal = message.reason;
+    });
+    socket.on("error", () => { seen.closed = true; });
+    socket.on("close", () => { seen.closed = true; resolve(seen); });
+  });
+  check("a seated socket's oversized message is refused in words, not dropped",
+    oversized.refusal === REFUSAL.MALFORMED, `${oversized.refusal ?? "nothing said"}`);
+  check("and the socket is closed rather than left to retry",
+    oversized.closed === true, JSON.stringify(oversized));
+  // The half that matters more: ONE client sending something large must not
+  // end anybody else's city (X2d's rule, which is how the 32 KB ceiling was
+  // found in the first place).
+  const framesBefore = a.frames;
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  check("and the room kept beating for everybody else",
+    a.frames > framesBefore, `${a.frames - framesBefore} frame(s) after the big message`);
 
   // **Churn** (X4b): seat two leaves, the deputy takes its city over, and seat
   // two comes back to it. The claim is that nothing diverges while a seat is
