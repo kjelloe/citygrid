@@ -93,6 +93,9 @@ const HASHED_FIELDS = [
   "quests",
   "requests",
   "derelicts",
+  // CG1, 2026-11-14: the undo record is one per seat, in the state, hashed and
+  // saved. It was a module global that one process shared between 64 rooms.
+  "undo",
   "rng",
   "scanCursor",
   "tax",

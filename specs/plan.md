@@ -264,6 +264,15 @@ local and immediate.
   `undoLast(state, actor)` changed the city and was not a command, so it could not cross a wire.
   **`CMD_UNDO` since W4** (A123): validated and ordered like any other, which also makes it fair —
   your own last action, refused once somebody else owns the ground it would rewind.
+- **And what a command undoes is STATE** (CG1, 2026-11-14). The record of each seat's last
+  undoable action was a module global in `engine/build-commands.js`, which one process shares
+  between all 64 rooms it can host: an undo in one room rewound another's road. Nothing carried it
+  either, so a restart, a resync or a late join left a seat and its room disagreeing about what
+  undo does — a hash divergence, not a lost convenience. It is `state.undo` now: one record per
+  seat, sorted, hashed, saved (`SAVE_VERSION` 9) and bounded by `LIMITS.UNDO_WRITES`, because a
+  4,096-cell drag's record would be a quarter of a megabyte per seat in every save. Over the bound
+  the build stands and there is no way back, which is visible; an unbounded record is a save
+  nobody can host.
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
 - Desync: a hash mismatch triggers a resync — the server sends the city and the client

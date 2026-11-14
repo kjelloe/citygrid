@@ -1,6 +1,6 @@
 {
  "name": "founding",
- "why": "A142 (Q166): the treasury option loses the value that was a second name for another one. Era 31 measured shared and split-on-equal as the same arithmetic - the whole difference over 200 four-seat games was +416, the rounding remainder and nothing else - so three values stood for two behaviours and the lobby row asked a question with no answer. The default is split with an equal rule now, which is what shared always was plus the coin that used to go to nobody; an unknown value reads as split rather than being passed through to a branch that matched neither, which is how a typo used to become a separate treasury. SAVE_VERSION 7 to 8 with a migration mapping shared to split and setting splitRule to equal explicitly, because a save from before era 31 never had one. The option string is hashed state, so every fixture hash moves and no events change.",
+ "why": "CG1: state.undo is a new hashed field — the undo record moved out of a module global into the state, so a room no longer shares it with the other 63 in the process (SAVE_VERSION 9)",
  "options": {
   "seed": 1003,
   "width": 48,
@@ -34,7 +34,7 @@
     "name": "Mayor"
    },
    "result": "ok",
-   "hash": "e2d1ff9b9b0dd56e",
+   "hash": "aa4bf98938e5cd5e",
    "events": [
     "seatJoined"
    ]
@@ -49,7 +49,7 @@
     ]
    },
    "result": "ok",
-   "hash": "cdee5a5b220de009",
+   "hash": "1f87334a56c9ac8e",
    "events": [
     "built"
    ]
@@ -64,7 +64,7 @@
     ]
    },
    "result": "ok",
-   "hash": "1929556947613cb8",
+   "hash": "9e0a52464722885f",
    "events": [
     "built"
    ]
@@ -84,7 +84,7 @@
     ]
    },
    "result": "ok",
-   "hash": "adff7247f2dfe01b",
+   "hash": "d7174c09d62e5b0c",
    "events": [
     "zoned"
    ]
@@ -104,7 +104,7 @@
     ]
    },
    "result": "ok",
-   "hash": "a386dd4c9f1b17c6",
+   "hash": "8d49f3f2f0a88ac1",
    "events": [
     "zoned"
    ]
@@ -122,7 +122,7 @@
     ]
    },
    "result": "ok",
-   "hash": "474188fe6b7d2248",
+   "hash": "7e2ff56219ad6dbf",
    "events": [
     "zoned"
    ]
@@ -136,7 +136,7 @@
     "y": 8
    },
    "result": "ok",
-   "hash": "cf029c14a12a5c84",
+   "hash": "275a7661ef263de3",
    "events": [
     "placed"
    ]
@@ -150,7 +150,7 @@
     "y": 8
    },
    "result": "ok",
-   "hash": "ce6cd96127d146ca",
+   "hash": "e10e1aaa0c3e628d",
    "events": [
     "placed"
    ]
@@ -187,7 +187,7 @@
     ]
    },
    "result": "ok",
-   "hash": "f9bf3b8bb65f1e4c",
+   "hash": "62368ec21655344a",
    "events": [
     "built"
    ]
@@ -224,7 +224,7 @@
     ]
    },
    "result": "ok",
-   "hash": "b12901a6f1b33943",
+   "hash": "e36917c6954e2e43",
    "events": [
     "built"
    ]
@@ -236,7 +236,7 @@
     "rate": 9
    },
    "result": "ok",
-   "hash": "7c6efc45adb3b291",
+   "hash": "e1ab3ef99e787b05",
    "events": [
     "taxSet"
    ]
@@ -247,7 +247,7 @@
    },
    "repeat": 12,
    "result": "ok",
-   "hash": "ea86bfe9c585e9e4",
+   "hash": "f84e18f758401804",
    "events": [
     "budget",
     "highCrime",
@@ -260,7 +260,7 @@
    },
    "repeat": 132,
    "result": "ok",
-   "hash": "44d850145883b7e4",
+   "hash": "583ab953b0fdb664",
    "events": [
     "budget",
     "developed",
@@ -275,7 +275,7 @@
    },
    "repeat": 144,
    "result": "ok",
-   "hash": "3eb6d1cd9e45c6c5",
+   "hash": "bd4277b54a4cb9c9",
    "events": [
     "abandoned",
     "budget",
@@ -289,7 +289,7 @@
    },
    "repeat": 288,
    "result": "ok",
-   "hash": "5654eb71a8b6d117",
+   "hash": "76404264a3efb717",
    "events": [
     "abandoned",
     "budget",
@@ -303,5 +303,5 @@
   }
  ],
  "era": 31,
- "repinnedAt": "2026-10-09"
+ "repinnedAt": "2026-11-14"
 }

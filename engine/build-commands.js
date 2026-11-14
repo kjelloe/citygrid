@@ -14,23 +14,64 @@ import { buildCost } from "./rules.js";
 import { isWater } from "./terrain.js";
 import { TERRAIN_FOREST, TERRAIN_GRASS, OWNER_NATURE, OWNER_COMMONS, FLAG_RUINED } from "./constants.js";
 import { isIntArray } from "./validate.js";
+import { TILE_LAYERS } from "./state.js";
 import { forgetClearedRuins } from "./requests.js";
 
 /** Undo is one deep, per player, and only for their own last action. Deeper
  * undo would need the whole world's history, and in a shared region another
- * player may already have built on top of what you are trying to rewind. */
-var LAST = {};
-
-export function lastUndoFor(actor) {
-  return Object.hasOwn(LAST, actor) ? LAST[actor] : undefined;
+ * player may already have built on top of what you are trying to rewind.
+ *
+ * **It lives in the STATE** (CG1, 2026-11-14). It was `var LAST = {}` here — a
+ * module global, which one server process shares between all 64 rooms it can
+ * host: fastengine's audit reproduced an undo in room B replaying room A's
+ * road. And nothing carried it, so a restart, a resync or a late join left a
+ * seat disagreeing with the room about what undo does, which is a desync and
+ * not merely a lost convenience. State is hashed, saved and replayed, which is
+ * the whole of the fix; `LIMITS.UNDO_WRITES` is what keeps it affordable. */
+export function lastUndoFor(state, actor) {
+  for (var i = 0; i < state.undo.length; i += 1) {
+    if (state.undo[i].seat === actor) return state.undo[i];
+  }
+  return undefined;
 }
 
-export function clearUndo(actor) {
-  if (Object.hasOwn(LAST, actor)) delete LAST[actor];
+export function clearUndo(state, actor) {
+  for (var i = 0; i < state.undo.length; i += 1) {
+    if (state.undo[i].seat === actor) {
+      state.undo.splice(i, 1);
+      return;
+    }
+  }
 }
 
-export function resetUndoHistory() {
-  LAST = {};
+/** The layer a write belongs to, as the integer `TILE_LAYERS` orders it: the
+ * record is hashed state, and a layer NAME in it would be a string in a field
+ * list of integers. Appending to `TILE_LAYERS` is safe and reordering it is
+ * not, which the table says of itself. */
+function layerId(name) {
+  for (var i = 0; i < TILE_LAYERS.length; i += 1) {
+    if (TILE_LAYERS[i].name === name) return i;
+  }
+  return -1;
+}
+
+/** Keeps `outcome.undo` as the one record this seat may rewind, or keeps none
+ * at all when the action is too big to carry (`LIMITS.UNDO_WRITES`). Sorted by
+ * seat, because a hash reads a list in order. */
+function rememberUndo(state, actor, record) {
+  clearUndo(state, actor);
+  if (!record || record.indices.length > LIMITS.UNDO_WRITES) return;
+  var kept = { seat: actor, indices: [], layers: [], previous: [], refund: record.refund };
+  for (var i = 0; i < record.indices.length; i += 1) {
+    var id = layerId(record.layers[i]);
+    if (id < 0) return;                        // a layer the table does not know
+    kept.indices.push(record.indices[i]);
+    kept.layers.push(id);
+    kept.previous.push(record.previous[i]);
+  }
+  var at = 0;
+  while (at < state.undo.length && state.undo[at].seat < actor) at += 1;
+  state.undo.splice(at, 0, kept);
 }
 
 function runArea(state, command, body) {
@@ -45,7 +86,7 @@ function runArea(state, command, body) {
   // than staged during the edit, because a transaction that is rejected after
   // staging must leave the list exactly as it found it.
   forgetClearedRuins(state, indices);
-  LAST[command.actor] = outcome.undo;
+  rememberUndo(state, command.actor, outcome.undo);
   return ok([{ kind: "built", actor: command.actor, tiles: outcome.tiles, cost: outcome.cost }]);
 }
 
@@ -152,14 +193,19 @@ register(CMD_UNDO, function undo(state, command) {
  * silently reverting someone else's work would be the very thing ownership
  * exists to prevent. */
 export function undoLast(state, actor) {
-  var record = lastUndoFor(actor);
+  var record = lastUndoFor(state, actor);
   if (!record) return RESULT.INVALID;
   for (var i = 0; i < record.indices.length; i += 1) {
     var index = record.indices[i];
     var owner = state.tiles.owner[index];
     if (owner !== actor && owner !== OWNER_NATURE && owner !== OWNER_COMMONS) return RESULT.NOT_OWNER;
   }
-  var result = undoTransaction(state, record);
-  clearUndo(actor);
+  // The transaction's own rewind takes layer NAMES; the record keeps ids
+  // because it is hashed. One translation, here, rather than two shapes of
+  // record in two modules.
+  var named = { actor: actor, indices: record.indices, layers: [], previous: record.previous, refund: record.refund };
+  for (var n = 0; n < record.layers.length; n += 1) named.layers.push(TILE_LAYERS[record.layers[n]].name);
+  var result = undoTransaction(state, named);
+  clearUndo(state, actor);
   return result;
 }

@@ -17445,3 +17445,67 @@ writes several edits in one pass either writes all of them or none, and the one
 that reports "ok" for a later line is not evidence about an earlier one: `grep`
 for what you claimed to write. All of it is in now, with CG95, CG101 and CG7's
 two halves marked built and CG96–CG100, CG102 open.
+
+### slice-CG1: undo belongs to the city, not to the process (2026-11-14)
+
+The audit's last P1, and the only one that could desync a live room.
+`engine/build-commands.js` kept each seat's last undoable action in `var LAST =
+{}` — a **module global**, which one server process shares between all 64 rooms
+it can host. fastengine reproduced the consequence with two rooms on one local
+server: **an undo in room B replayed room A's road in room B.** And nothing
+carried the record, so a restart, a resync or a late join left a seat and its
+room disagreeing about what undo does, which is a hash divergence rather than a
+lost convenience.
+
+**It is `state.undo` now**: one record per seat, sorted by seat, hashed, saved.
+The five places, every one of them:
+
+- `createState` grows the field; `copyState` deep-copies it through
+  `copyUndoRecords` (arrays of integers, copied one by one — a shared array
+  would let an undo in a mirror rewind the simulation's own record).
+- `writeState` hashes it, **appended after the derelicts** rather than woven in:
+  a hash is an ordered field list, and a field inserted in the middle moves
+  every number after it for no reason a reader can see.
+- `HASHED_FIELDS` in `test/fixture.test.js` — the deliberate second list.
+- `toSave`/`fromSave` carry it, with migration **8 → 9**: a version-8 save gets
+  an empty list, which is the honest migration, because the record it would have
+  held was never written down anywhere.
+- **The snapshot projection needed nothing**, and that is worth saying rather
+  than skipping: `worker/patch.js` builds its `rest` from `copyState(state)`
+  minus the tiles and `client/mirror.js` adopts every key it finds, so the
+  mirror got the field the moment `copyState` did — which is why
+  "the mirror hashes to the same twelve characters" still holds.
+
+**A bound, because the record is in every save.** `CELLS_PER_COMMAND` is 4,096
+and a tile stages two to four writes, so an unbounded record is a quarter of a
+megabyte per seat in a save that CG4 already says is over the `create` cap.
+Measured: a 40-tile road is **158 writes and 2.3 KB of JSON**, and founding's
+fixture ends with a **1,099-write** record. `LIMITS.UNDO_WRITES` is 2,048 — about
+a five-hundred-tile drag — and past it the build stands with no way back, which
+is visible and honest. The test measures the record rather than predicting it,
+because how many writes a tile stages is the network code's business.
+
+**Two findings on the way.**
+
+- **`canUndo` had no reader.** `client/input/controller.js` exported it and
+  imported `lastUndoFor` from the engine to answer it, and **nothing in the
+  project called it** — so the undo button was never disabled, and the only
+  reason the input layer reached into `engine/build-commands.js` was a dead
+  member. Deleted, with the import. The dead-export census could not see it: it
+  scans module exports, and this was a property of a returned object
+  (`a-dead-field-and-a-dead-command`, from the third side).
+- **The fixture field FILLS**, which the re-pin skill makes you check before
+  pinning: 14 of founding's 15 steps hold a record and two_player ends with one
+  for each seat (46 and 58 writes). X4h pinned three cities with a `chronicle`
+  they could never fill; this one was printed and looked at first.
+
+**Re-pinned** through `/fixture-repin` with the reason *"CG1: state.undo is a new
+hashed field — the undo record moved out of a module global into the state, so a
+room no longer shares it with the other 63 in the process (SAVE_VERSION 9)"*.
+All three fixtures, every step; no event drift, so the tool did not have to be
+told any events were meant to change.
+
+**Measured.** Suite **2,177 twice**; `wire` **108 s of 180** at load 8 —
+`room_soak` and `room_churn` are the gates that compare a room's hash with its
+clients' on a real socket, which is CG1's whole subject. Era 31 stands: the
+deputy does not undo, so no sweep number moves.

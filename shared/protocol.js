@@ -18,7 +18,7 @@ export const PROTOCOL_VERSION = 3;
  * only ever compare two identical strings. `shared/build-hash.js` holds it. */
 export { buildHash, setBuildHash } from "./build-hash.js";
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 /** Client → server. */
 export const C2S = Object.freeze({
@@ -151,6 +151,17 @@ export const RESULT = Object.freeze({
 export const LIMITS = Object.freeze({
   COMMANDS_PER_SECOND: 20,
   CELLS_PER_COMMAND: 4096,
+  /** How many tile writes one seat's undo record may hold (CG1, 2026-11-14).
+   *
+   * The record is hashed state and every save carries it, so it cannot be the
+   * size of the biggest command there is: a 4,096-cell drag stages two to four
+   * writes a tile, which is a quarter of a megabyte per seat in every save —
+   * and CG4 is already open about saves being over the `create` cap. Measured:
+   * a 40-tile road is **158 writes and 2.3 KB of JSON**, so this covers a drag
+   * of about five hundred tiles. Beyond it the build stands and there is no way
+   * back, which is honest and visible, where an unbounded record is a save
+   * nobody can host. */
+  UNDO_WRITES: 2048,
   /** The biggest frame the door will read, in bytes (X2d).
    *
    * It was `CELLS_PER_COMMAND * 8` — the biggest COMMAND there is — and that

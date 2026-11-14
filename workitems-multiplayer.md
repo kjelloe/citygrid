@@ -22,7 +22,7 @@ which is what these blocks are for, so it is corrected rather than deleted.
 
 | Open | What it is | Waiting on |
 | --- | --- | --- |
-| **CG1** | undo is a module global shared by every room in a process: an undo in room B replayed room A's road. Hashed state — last action per seat, `SAVE_VERSION` bump, fixture re-pin | nothing; next after V5 unless the evening hosts two rooms |
+| ~~**CG1**~~ | ~~undo is a module global shared by every room in a process~~ — **built 2026-11-14**: `state.undo`, one record per seat, hashed, saved at `SAVE_VERSION` 9, bounded by `LIMITS.UNDO_WRITES` (2,048 writes; a 40-tile road is 158). Both of the audit's accept criteria are tests, the fixtures were re-pinned, and the record FILLS in them — 14 of founding's 15 steps hold one | — |
 | **CG7** | hardening, **two halves built 2026-11-13** (the forwarded address is nginx's appended entry; a room's size is clamped at the registry's door — measured 777 ms at 1024² and **13.9 s at 4096²** on the thread every room shares). **Open:** the repo root is served (wants the deploy's own allowlist) and `resync` is unthrottled | v1.1 |
 | **CG102** | Enter and Space do nothing on a focused camera-cluster button — it holds on `pointerdown` only | v1.1, XS |
 | **CG5** | the browser stores `frame.hash` and never compares it, so a desync is invisible in play | v1.1 |
@@ -1035,7 +1035,8 @@ is what shows them gone:
 | | **and the item was half wrong about two of them** (`421fa30`, the same day): `leave` and `setStatus` are **a seat's**, not the room's — the roster's away/back button and Leave the room. Refusing them broke the away button and `room_smoke` is what caught it, after `wire` had been green on the same tree. They are safe to accept because the actor is forced to the sender. `test/room-security.test.js` derives the allowlist's lower bound from the client's own source now, so the next narrowing fails in the suite | the split is `tick` and `join`; everything else is a seat's |
 | **CG3** (P1) | `GET /%E0%A4%A` threw `URIError` out of `decodeURIComponent`, uncaught — **the process exited with every room in it**, on one request anybody can send | a 400, with five shapes of malformed escape in `test/static.test.js` |
 
-**Next, and it is a slice of its own: CG1 — undo is shared across rooms** (P1,
+~~**Next, and it is a slice of its own: CG1 — undo is shared across rooms**~~ — **built
+2026-11-14**, and the write-up is below. As filed (P1,
 desync). `engine/build-commands.js:22`'s `var LAST = {}` is a module global, so
 all 64 rooms in a process share it: an undo in room B replayed room A's road in
 room B. It is also lost on a restart, a resync and a late join, so a seat that

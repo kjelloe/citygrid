@@ -91,6 +91,10 @@ export function toSave(state) {
     requests: copy.requests,
     contracts: copy.contracts,
     derelicts: copy.derelicts,
+    // **The undo records** (CG1, SAVE_VERSION 9). A save that did not carry
+    // them is a resync that leaves one seat able to undo and the room unable —
+    // which is a hash divergence, not a lost convenience.
+    undo: copy.undo,
     tiles: tiles,
     // The hash the save believed in when it was written. On load it is
     // recomputed and compared: a mismatch means the file was edited, or a
@@ -304,6 +308,26 @@ registerMigration(7, function oneTreasuryPerBehaviour(data) {
   return out;
 });
 
+/**
+ * 8 → 9: CG1 moved the undo record out of a module global and into the state.
+ *
+ * A version-8 save has none, and an empty list is the honest migration: the
+ * record it would have carried was never written down anywhere, so a city
+ * restored from an older save simply has nothing to undo — which is what every
+ * restart already did, except that now the room and its clients agree about it.
+ * The stored checksum goes, because the hash is taken over a longer field list
+ * than the one it was written with.
+ */
+registerMigration(8, function undoBelongsToTheCity(data) {
+  var out = {};
+  for (var key in data) {
+    if (Object.hasOwn(data, key) && key !== "hash") out[key] = data[key];
+  }
+  out.undo = [];
+  out.v = 9;
+  return out;
+});
+
 export function migrate(data) {
   var working = data;
   var guard = 0;
@@ -408,6 +432,7 @@ export function fromSave(data) {
   state.buildings = save.buildings;
   state.requests = save.requests;
   state.derelicts = save.derelicts;
+  state.undo = save.undo;
   state.contracts = save.contracts;
 
   for (var i = 0; i < TILE_LAYERS.length; i += 1) {

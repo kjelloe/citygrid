@@ -11,7 +11,7 @@
 //   - a drag becomes ONE command with run-length encoded tiles, never one per
 //     tile crossed.
 
-import { price, lastUndoFor } from "../../engine/build-commands.js";
+import { price } from "../../engine/build-commands.js";
 import { CMD_UNDO } from "../../engine/commands.js";
 import { buildingCost } from "../../engine/utilities.js";
 import { footprintAt, isOrientable } from "../ui/build-model.js";
@@ -1146,7 +1146,6 @@ export function createController(canvas, session, renderer, options = {}) {
       const both = pointerWalk.run && forward === 0 ? 1 : forward;
       return { forward: both, strafe, run: running, fast: running };
     },
-    canUndo: () => lastUndoFor(actor) !== undefined,
     get tool() { return ui.tool; },
     /** Which building the building tool is holding. The toolbar needs it to
      * tell two pressed buttons apart. */

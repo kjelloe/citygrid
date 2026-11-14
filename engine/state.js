@@ -113,6 +113,13 @@ export function createState(options) {
     // SORTED BY TILE, so canonical order never depends on the order things
     // burned down.
     derelicts: [],
+    /** One undoable action per seat, sorted by seat (CG1). It was a module
+     * global in `engine/build-commands.js`, which one server process shared
+     * between every room it hosted — an undo in one room rewound another's
+     * road — and which no save, resync or late join carried, so a seat that
+     * came back disagreed with the room about what undo does. State, so it is
+     * hashed, saved and replayed like everything else that decides the city. */
+    undo: [],
     nextId: 1,
     scanCursor: 0,
     treasury: options.startingTreasury,
@@ -183,6 +190,7 @@ export function copyState(state) {
     requests: copyRequests(state.requests),
     contracts: copyContracts(state.contracts),
     derelicts: copyDerelicts(state.derelicts),
+    undo: copyUndoRecords(state.undo),
     nextId: state.nextId,
     scanCursor: state.scanCursor,
     treasury: state.treasury,
@@ -356,6 +364,23 @@ export function copyRequests(requests) {
   return out;
 }
 
+/** A deep copy of the undo records. Arrays of integers, so a copy is a copy of
+ * each — the first cut shared the arrays and an undo in a mirror rewound the
+ * simulation's own record. */
+export function copyUndoRecords(records) {
+  var out = [];
+  for (var i = 0; i < records.length; i += 1) {
+    out.push({
+      seat: records[i].seat,
+      indices: records[i].indices.slice(),
+      layers: records[i].layers.slice(),
+      previous: records[i].previous.slice(),
+      refund: records[i].refund,
+    });
+  }
+  return out;
+}
+
 export function copyDerelicts(derelicts) {
   var out = [];
   for (var i = 0; i < derelicts.length; i += 1) {
@@ -518,6 +543,22 @@ export function writeState(sink, state) {
   for (var d = 0; d < state.derelicts.length; d += 1) {
     writeI32(sink, state.derelicts[d].tile);
     writeI64(sink, state.derelicts[d].sinceTick);
+  }
+
+  // **The undo records, after the derelicts** (CG1). Appended rather than
+  // woven in: a hash is an ordered field list, and a field inserted in the
+  // middle moves every number after it for no reason anybody can read.
+  writeI32(sink, state.undo.length);
+  for (var u = 0; u < state.undo.length; u += 1) {
+    var record = state.undo[u];
+    writeI32(sink, record.seat);
+    writeI32(sink, record.refund);
+    writeI32(sink, record.indices.length);
+    for (var w = 0; w < record.indices.length; w += 1) {
+      writeI32(sink, record.indices[w]);
+      writeI32(sink, record.layers[w]);
+      writeI32(sink, record.previous[w]);
+    }
   }
 
   writeI32(sink, state.contracts.length);

@@ -11,7 +11,7 @@ import { createState, hashState } from "../engine/state.js";
 import { defaultOptions } from "../engine/options.js";
 import { apply } from "../engine/reducer.js";
 import "../engine/build-commands.js";
-import { price, undoLast, resetUndoHistory } from "../engine/build-commands.js";
+import { price, undoLast } from "../engine/build-commands.js";
 import { rules, buildCost } from "../engine/rules.js";
 import { hasNet, maskOf, NET_PRESENT } from "../engine/network.js";
 import {
@@ -33,7 +33,6 @@ import { ownershipPartitions } from "../engine/permissions.js";
 
 const W = 16;
 function world(over) {
-  resetUndoHistory();
   const state = createState(defaultOptions({ width: W, height: W, seed: 5, seats: 4, ...over }));
   apply(state, { type: CMD_JOIN, actor: 1, seat: 1, name: "One" });
   apply(state, { type: CMD_JOIN, actor: 2, seat: 2, name: "Two" });
