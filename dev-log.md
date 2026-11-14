@@ -17590,3 +17590,45 @@ comment has said since K1.
 
 **Measured.** Suite **2,181 twice**; `wire` **112 s of 180**; `ui_smoke` 227
 checks green.
+
+### slice-CG96: five panels with no rule at all (2026-11-14)
+
+The inbox, the roster, the history, the chat and the photo-save — **the five
+panels a room spends its evening in** — had not one rule in `client/style.css`.
+fastengine found it by shooting every menu in their native client beside ours;
+nothing here had looked, because every gate asked whether a control could be
+reached and none asked what it looked like when it was.
+
+**Shot first, and the shots said more than the item.** The roster drew
+*"Mayor 1playing"* — a name span and a status span with no spacing between them
+are one word — with Chromium's grey default buttons jammed against the text and
+"Leave the room" sitting between two players. The history was twenty-four
+sentences in a wall. The markup already carried every hook (`.roster-row`,
+`.roster-name`, `.chronicle-row`), so the whole slice is CSS: the button shape
+is `.drawer-close`'s, minus its `align-self`/`margin-top`, because a second idea
+of what a button looks like three panels along is how a HUD stops being one
+thing.
+
+**And the retro skin's own list**, which is the part a CSS slice forgets: the
+skin squares every button by naming them one by one (`[data-skin="retro"] .rail-button,
+… .hud-overlays button`), so five new panels of buttons would have stayed round
+in the square skin. They are in the list.
+
+**The first version made the name the casualty.** With `flex: 1 1 auto` and an
+ellipsis, my own seat read **"M…"** — because that row carries two buttons (I'm
+away *and* Leave the room) and the name was the only thing that could give way.
+A name is the most important thing in a row: the row wraps now and the name
+keeps a 6rem floor. Found by looking at the second shot, which is the whole
+reason the project says to look at the shot.
+
+**A gate that can see it**, since a style has no test by default:
+`reach_smoke` asks whether every visible HUD button has the page's own font and
+a corner radius — the shape of the defect rather than a colour, because a UA
+default button does not inherit the font and has square corners. It asks twice,
+once in singleplayer and **once with a room's panels open**, which is where the
+five live: with `client/style.css` stashed the room pass reads *FAIL (inbox:
+policy-choice, roster: roster-copy, roster: roster-away, roster: roster-leave,
+roster: roster-remove)*, and green with it back.
+
+**Measured.** Suite **2,181 twice**; `reach_smoke` green including both new
+checks. CG97–CG100 are the rest of that review and are still open.

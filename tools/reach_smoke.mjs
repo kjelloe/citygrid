@@ -326,6 +326,30 @@ try {
   check("no visible control is removed from the keyboard's reach",
     tabbable.length === 0, tabbable.join(", "));
 
+  // **Every control in a drawer has a rule** (CG96, 2026-11-14). The inbox, the
+  // roster, the history, the chat and the photo-save had no rule in
+  // `style.css` at all, so they drew as Chromium's grey default buttons butted
+  // together — found by somebody shooting the menus, not by any gate here.
+  // What is asserted is the shape of the defect rather than a colour: a UA
+  // default button does not inherit the page's font and has square corners, so
+  // a control with the body's font and a radius is one this project styled.
+  const unstyled = await page.evaluate(() => {
+    const body = getComputedStyle(document.body).fontFamily;
+    const out = [];
+    for (const el of document.querySelectorAll("#hud button")) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const style = getComputedStyle(el);
+      if (style.fontFamily === body && parseFloat(style.borderTopLeftRadius) > 0) continue;
+      out.push(`${el.id || el.className || el.textContent.trim().slice(0, 14)}`
+        + ` (font ${style.fontFamily === body ? "ok" : "default"},`
+        + ` radius ${Math.round(parseFloat(style.borderTopLeftRadius))})`);
+    }
+    return out;
+  });
+  check("every control the HUD shows has a style of its own",
+    unstyled.length === 0, unstyled.slice(0, 6).join(", "));
+
   check("no page errors", problems.length === 0, problems.join(" | "));
   await context.close();
 
@@ -493,6 +517,30 @@ try {
         }
         return out;
       });
+      // The five panels CG96 is about are a ROOM's — the roster, the inbox and
+      // the history — so the question has to be asked with them open, where
+      // the singleplayer pass above cannot see them.
+      const roomUnstyled = [];
+      for (const key of drawers) {
+        await roomPage.click(`#rail-${key}`);
+        await settle(roomPage);
+        for (const one of await roomPage.evaluate(() => {
+          const body = getComputedStyle(document.body).fontFamily;
+          const out = [];
+          for (const el of document.querySelectorAll(".hud-drawer button")) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            const style = getComputedStyle(el);
+            if (style.fontFamily === body && parseFloat(style.borderTopLeftRadius) > 0) continue;
+            out.push(el.className || el.textContent.trim().slice(0, 14));
+          }
+          return out;
+        })) roomUnstyled.push(`${key}: ${one}`);
+        await roomPage.click(`#rail-${key}`);
+      }
+      check("every control in a room's panels has a style of its own",
+        roomUnstyled.length === 0, [...new Set(roomUnstyled)].slice(0, 6).join(", "));
+
       check("a room's rail fits a short window, or scrolls to what it cannot show",
         tall.below.length === 0,
         `${tall.count} buttons, scrolls=${tall.scrolls}, out: ${tall.below.join(", ")}`);

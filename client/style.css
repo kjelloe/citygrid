@@ -187,6 +187,13 @@ button, [role="button"] {
 :root[data-skin="retro"] .hud-build,
 :root[data-skin="retro"] .hud-toolbar button,
 :root[data-skin="retro"] .hud-overlays button,
+/* CG96's five panels take the skin too, or they are the one place that stays
+   round when a player picks the square one. */
+:root[data-skin="retro"] .hud-inbox button,
+:root[data-skin="retro"] .hud-roster button,
+:root[data-skin="retro"] .hud-chronicle button,
+:root[data-skin="retro"] .hud-chat button,
+:root[data-skin="retro"] .hud-photosave button,
 :root[data-skin="retro"] .hud-saves .slot,
 :root[data-skin="retro"] .hud-top button,
 :root[data-skin="retro"] .rail-button {
@@ -337,6 +344,81 @@ button, [role="button"] {
   font-size: 0.85rem;
   cursor: pointer;
 }
+
+/* **The room's five panels** (CG96, fastengine's menu review, 2026-11-14).
+   The inbox, the roster, the history, the chat and the photo-save had **no rule
+   in this file at all**: Chromium's grey default buttons butted together with
+   no gap, and a roster row that read "Mayor 1playing" because a name span and a
+   status span with no spacing between them are one word. The markup already
+   carried every hook — `.roster-row`, `.roster-name`, `.chronicle-row` — so
+   this is CSS and nothing else, which is why it can be one slice.
+
+   The button shape is `.drawer-close`'s, minus its `align-self`/`margin-top`:
+   one shape for every control in a drawer, rather than a second idea of what a
+   button looks like three panels along. The retro skin's own list has them too
+   (`[data-skin="retro"]` above), or this is the one place that stays round when
+   a player picks the square skin. */
+.hud-inbox, .hud-roster, .hud-chronicle, .hud-chat, .hud-photosave {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.hud-inbox button, .hud-roster button, .hud-chronicle button,
+.hud-chat button, .hud-photosave button {
+  min-height: 40px;
+  padding: 0 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--fg) 28%, transparent);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.hud-inbox button:hover, .hud-roster button:hover, .hud-chronicle button:hover,
+.hud-chat button:hover, .hud-photosave button:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+/* A choice row wraps rather than squeezing three answers into one line. */
+.inbox-choices, .policy-choices { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.policy-choice[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent, var(--fg)) 18%, transparent);
+  font-weight: 600;
+}
+/* A seat is a row: swatch, name, status, and the action at the far end — the
+   name takes the slack, which is what stops "Mayor 1" and "playing" touching. */
+.roster-row {
+  display: flex;
+  align-items: center;
+  /* **Wrapping, and the name keeps a floor** — the first cut of this rule gave
+     the name `flex: 1 1 auto` with an ellipsis, and the shot showed my own seat
+     as "M…" because that row carries TWO buttons (I'm away and Leave the room)
+     and the name was the only thing that could give way. A name is the most
+     important thing in the row. */
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+  min-height: 34px;
+}
+.roster-row .swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 3px;
+  flex: 0 0 auto;
+}
+.roster-name { flex: 1 1 6rem; min-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roster-status { opacity: 0.65; font-size: 0.78rem; flex: 0 0 auto; }
+.roster-row.you .roster-name { font-weight: 600; }
+/* The history is rows, not a wall: twenty-four sentences with nothing between
+   them is what the shot showed. */
+.chronicle-row {
+  padding: 0.3rem 0.45rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+.hud-inbox p, .hud-chronicle p, .hud-roster p { margin: 0; font-size: 0.85rem; opacity: 0.8; }
 
 /* In the drawer the overlay list is a column, not a scrolling strip of eleven. */
 .hud-drawer .hud-overlays {
