@@ -471,6 +471,25 @@ test("a guest is not the host, and follows the dial off the frames", async () =>
   assert.equal(transport.roomSpeed, 3, "the guest's dial did not follow the host's");
 });
 
+test("a guest who is handed the room learns it from a frame (CG6)", async () => {
+  // `host` rode the WELCOME only, which was right while it could not change.
+  // A host who closes their tab is replaced two minutes later, and a guest who
+  // is never told is a guest holding a room they do not know they can start.
+  const { room, socket, transport } = roomAndTransport({ seat: 2 });
+  welcomeFrom(room, 1);
+  const ready = transport.post({ type: "init" });
+  socket.open();
+  socket.push(welcomeFrom(room, 2));
+  await ready;
+  assert.equal(transport.isHost, false, "a guest thinks it is the host");
+  socket.push({ type: S2C.FRAME, tick: 1, seq: 1, cmds: [], ticks: 1, at: 0, speed: 1, host: 2 });
+  assert.equal(transport.isHost, true, "the frame said the room was theirs and the page missed it");
+  // And it goes the other way: the one who left came back before the hold ran
+  // out, so the room is theirs again.
+  socket.push({ type: S2C.FRAME, tick: 2, seq: 2, cmds: [], ticks: 1, at: 0, speed: 1, host: 1 });
+  assert.equal(transport.isHost, false, "the page kept a room it had been given back");
+});
+
 test("asking for a speed is a message and nothing else", async () => {
   // Nothing happens locally: the answer comes back as the `speed` on the next
   // frame, so a host whose message is refused sees the dial stay where it was

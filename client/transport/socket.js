@@ -245,6 +245,11 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
     if (typeof frame.speed === "number") roomSpeed = frame.speed;
     if (typeof frame.started === "boolean") started = frame.started;
     if (Array.isArray(frame.ready)) readySeats = frame.ready;
+    // **And who the room belongs to** (CG6, 2026-11-14). This rode the WELCOME
+    // alone, which was right while `hostSeat` could not change: a host who
+    // leaves is replaced when their hold runs out, and a guest who is not told
+    // is holding a room they do not know they can start.
+    if (typeof frame.host === "number") hostSeat = frame.host;
     const answered = [];
     let next = 0;                     // how far down `waiting` the frame has got
     const events = [];

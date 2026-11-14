@@ -927,6 +927,79 @@ test("the room has one speed more than a player has words for, and it is the gat
 
 // --- the host removes a seat (X2d) -------------------------------------------
 
+// --- CG6: a host who leaves ---------------------------------------------------
+
+test("a host whose socket drops is still the host while the seat is held (CG6)", () => {
+  // The hold is X4a's two minutes — a train in a tunnel, a reloaded tab — and
+  // the token gives the seat back. Taking the room off them inside that window
+  // would hand it to a guest for ninety seconds and then not give it back.
+  let clock = 0;
+  const room = createRoom({
+    options: { ...OPTIONS, seats: 3 }, heldForMs: 1000, regencyAfterMs: 60_000, now: () => clock,
+  });
+  joined(room, "host", 1);
+  joined(room, "guest", 2);
+  assert.equal(room.host(), 1);
+  room.leave(1, 0);
+  clock = 500;
+  room.beat(500, 500);
+  assert.equal(room.host(), 1, "the room was taken off a host who may be reloading");
+});
+
+test("and the room is handed on when that hold runs out (CG6)", () => {
+  // `hostSeat` was set once, by whoever got here first, and nothing ever moved
+  // it: only the host may Start the room or turn its speed, so a host who
+  // closed their tab left a room that could do neither, for ever.
+  let clock = 0;
+  const room = createRoom({
+    options: { ...OPTIONS, seats: 3 }, heldForMs: 1000, regencyAfterMs: 60_000, now: () => clock,
+  });
+  joined(room, "host", 1);
+  const guest = joined(room, "guest", 2);
+  joined(room, "third", 3);
+  room.leave(1, 0);
+  clock = 2000;
+  room.beat(1500, 2000);
+  assert.equal(room.host(), 2, "the room was left with a host nobody is sitting in");
+  // Lowest seated, not next: a room whose seat 2 is sitting there is not handed
+  // to seat 3 because 3 joined later.
+  assert.equal(guest.connection.last(S2C.FRAME).host, 2,
+    "the frame does not say who the host is, so no client could learn this");
+  // And it does not come back. The room has a host again, and taking it off
+  // them because the old one returned is the same stop one beat later.
+  assert.equal(room.join(wire("back"), {
+    type: C2S.HELLO, version: PROTOCOL_VERSION, build: buildHash(), room: room.code(), seat: 1,
+  }), "");
+  assert.equal(room.host(), 2, "the returning player took the room back");
+});
+
+test("a room everybody left is hosted by whoever comes back first (CG6)", () => {
+  let clock = 0;
+  const room = createRoom({
+    options: { ...OPTIONS, seats: 3 }, heldForMs: 1000, regencyAfterMs: 60_000, now: () => clock,
+  });
+  joined(room, "host", 1);
+  room.leave(1, 0);
+  clock = 2000;
+  room.beat(1500, 2000);
+  assert.equal(room.host(), 0, "an empty room kept a host who is not in it");
+  joined(room, "later", 2);
+  assert.equal(room.host(), 2, "the first one back is not the host");
+});
+
+test("a kicked host — which cannot happen — leaves no room without one (CG6)", () => {
+  // `kick` refuses the host's own seat, so this is the path nobody can reach
+  // today. It is asserted because the handover is written where the seats are
+  // read rather than inside `leave`: one answer for every way a seat empties,
+  // including the next one somebody adds.
+  const room = createRoom({ options: { ...OPTIONS, seats: 3 } });
+  joined(room, "host", 1);
+  joined(room, "guest", 2);
+  room.kick(2, 1);
+  room.beat(1000, 1000);
+  assert.equal(room.host(), 1, "removing a guest moved the room");
+});
+
 test("only the host may remove a seat, and never their own", () => {
   const room = createRoom({ options: OPTIONS });
   const host = joined(room, "host", 1);

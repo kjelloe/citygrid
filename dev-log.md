@@ -17834,3 +17834,53 @@ detector was reporting its own gates' browsers mid-exit — a false alarm from t
 instrument written to stop a false alarm. It polls until the candidates are gone
 now, up to 20 seconds, and costs nothing on the common path where `after` holds
 nothing new.
+
+### slice-CG6: a host who leaves, and the room that could not be started (2026-11-14)
+
+**`hostSeat` was set once and nothing ever moved it.** Only the host may Start a
+room or turn its clock (X2d, ruling 029), and `leave` never touched the field —
+so a host who closed their tab left a room that could do neither, for ever. In
+an un-started room that is the whole room: everybody sits in the lobby looking
+at a Start button nobody has.
+
+**Two clocks again, the same two as the regency.** While the seat is HELD the
+host is still the host — two minutes in which a reloaded tab comes back with its
+token, and the room with it. When the hold expires the room goes to the **lowest
+seat somebody is sitting in**, and to 0 when that is nobody, so a room everybody
+left is hosted by whoever types the code next. It does not come back: the room
+has a host again, and taking it off them because the first one returned is the
+same stop one beat later. `handOverHost` is called from the BEAT rather than from
+`leave`, so every way a seat empties reaches it — a drop, a kick, a hold that
+expired, and the next one somebody adds.
+
+**And the client half, which is the half that is easy to miss.** `host` was the
+one of the room's four live facts that rode the WELCOME alone (`speed`,
+`started` and `ready` are on every frame), which was right only while it could
+not change. It is on the frame now. Worse: in `client/game.js`, `canSetSpeed`
+and `host` were read ONCE, when `hudOptions` was built — `canSetSpeed` decides
+whether the speed button is in the DOM at all and `host` is what puts Start and
+the kick buttons on the roster. Both are getters now, and `followRoomHost()`
+rebuilds the HUD when the answer changes, which is the same rebuild a language
+change does and for the same reason. Without that, a guest handed the room would
+hold a page that still could not start it — CG6 one layer up, hiding behind the
+fix for CG6.
+
+**One thing found in the path.** `relocalise()` read `SPEEDS[speed].labelKey`
+with no guard, and the room's speed table has a fourth rung this page has no
+word for (`followRoomSpeed` says so and guards it). Nothing had ever reached it,
+because the only caller was a language change; a host handover at the gate's
+speed would have thrown. The rebuild is one function now, with the guard.
+
+**And one of the new gate's own lines lied on a pass.** `check(name, ok,
+detail)` prints the detail either way, and the speed row's was *"the label never
+moved"* — a sentence that only makes sense on a failure, printed beside `ok`. It
+prints `Play → Fast` now. A green line somebody will misread is worth the two
+minutes.
+
+**Measured.** Suite **2,188 twice** (+5). `room_churn` over a real socket:
+*`a host who leaves hands the room to the seat that stayed (host 1 → 2)`* and
+*`the new host hears it on a frame, not on a reconnect`*. `room_smoke` gained a
+room of its own — the handover waits for a 1,200 ms hold rather than this gate's
+two minutes — with two browsers: a guest with no speed button, the host's tab
+closed, and the guest's page rebuilt with one it can press. The client half was
+confirmed red before the fix by removing the one line that reads `frame.host`.

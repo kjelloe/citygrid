@@ -247,6 +247,32 @@ export function createRoom(given = {}) {
     return 0;
   }
 
+  /** **A host who leaves leaves a room nobody can start** (CG6, 2026-11-14).
+   *
+   * `hostSeat` is set once, by whoever got here first, and nothing moved it:
+   * only the host may Start a room or turn its clock, so a host who closed
+   * their tab left a room that could do neither, for ever — and before Start
+   * that is the whole room.
+   *
+   * Two clocks again, the same two as the regency. While the seat is HELD the
+   * host is still the host: a reloaded tab comes back with the token and the
+   * room with it. When the hold runs out the room goes to the lowest seat
+   * somebody is sitting in, and to 0 when that is nobody, so a room everybody
+   * left is hosted by whoever types the code next. It does not come back — the
+   * room has a host again, and taking it off them because the first one
+   * returned is the same stop one beat later.
+   *
+   * Called from the beat rather than from `leave`, so every way a seat empties
+   * reaches it: a drop, a kick, a hold that expired, and the next one somebody
+   * adds.
+   */
+  function handOverHost(at) {
+    if (hostSeat === 0) return;
+    if (seats.has(hostSeat) || isHeld(hostSeat, at)) return;
+    const seated = [...seats.keys()].sort((a2, b2) => a2 - b2);
+    hostSeat = seated.length > 0 ? seated[0] : 0;
+  }
+
   /** Is this seat still its last player's? The clock is an argument for the
    * same reason the pump's is: a hold that read the clock itself could not be
    * tested in a millisecond. */
@@ -428,6 +454,7 @@ export function createRoom(given = {}) {
       seq += 1;
       cmds.push({ seq, seat: entry.seat, command: entry.command, result: entry.result });
     }
+    handOverHost(at);
     for (const { seat, command } of queue.splice(0)) {
       seq += 1;
       // Validated through the same reducer every client runs. A refusal rides
@@ -469,8 +496,10 @@ export function createRoom(given = {}) {
     const frame = {
       type: S2C.FRAME, tick: state.tick, seq, cmds, ticks, at: playedMs, speed,
       // The same path `speed` and `host` take (X2d): a client that had to ask
-      // would be a client whose lobby is a frame behind.
-      started, ready: [...readySeats].sort((a, b) => a - b),
+      // would be a client whose lobby is a frame behind. **`host` was the one
+      // of the four that rode the WELCOME only** (CG6): it could not change,
+      // until it could.
+      started, host: hostSeat, ready: [...readySeats].sort((a, b) => a - b),
     };
     // The hash rides the frame once a sim-month (plan.md §3.7.9): often enough
     // that a drift cannot reach a save, rare enough that it is not the cost the

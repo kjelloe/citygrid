@@ -112,7 +112,7 @@ export const GATES = {
   // at month two found at year five does not say which command caused it.
   sun_shots: { args: ["tools/sun_shots.mjs"], what: "the sun crosses the sky: three hours from one camera, the light's azimuth read out of the page, and a frozen hour still frozen (S22)" },
   room_soak: { args: ["tools/room_soak.mjs", "5"], what: "two clients, one room, five city years: one order, one hash, and the pump's jitter beside it" },
-  room_churn: { args: ["tools/room_soak.mjs", "5", "--churn"], what: "a seat left to the deputy and taken back, with nobody diverging (X4b)" },
+  room_churn: { args: ["tools/room_soak.mjs", "5", "--churn"], what: "a seat left to the deputy and taken back, and a HOST who leaves handed on (X4b, CG6)" },
   // **The release gate at eight** (X7, v1.0's V4). Eight scripted clients on
   // one region for five city years, each running the real `worker/sim-host.js`
   // — one hash, requests both ways round the ring, and plan §3.8's second

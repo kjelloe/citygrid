@@ -89,7 +89,7 @@ function connect(url, seat, code, create) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(url);
     const client = {
-      seat, socket, host: createSimHost(), mirror: undefined,
+      seat, socket, host: createSimHost(), mirror: undefined, hostSeat: 0,
       frames: 0, bytes: 0, commands: 0, checks: 0, divergences: [], resyncs: 0, asked: 0, answered: 0,
       accepted: 0, refused: [],
       hash: () => (client.mirror ? hashState(client.mirror) : ""),
@@ -146,6 +146,7 @@ function connect(url, seat, code, create) {
         // answered" with every inbox full.
         client.seat = message.seat ?? seat;
         client.room = message.room;
+        if (typeof message.host === "number") client.hostSeat = message.host;
         // A hosted room has not started (X2d): the clock waits for its host.
         if (create) client.send({ type: C2S.START });
         resolve(client);
@@ -163,6 +164,11 @@ function connect(url, seat, code, create) {
       }
       if (message.type !== S2C.FRAME) return;
       client.frames += 1;
+      // Who the room says it belongs to (CG6). On the WELCOME and, since the
+      // host can be handed on, on every frame — this is the client-side half,
+      // and a client that never reads it is a player holding a room they do
+      // not know they can start.
+      if (typeof message.host === "number") client.hostSeat = message.host;
       for (const entry of message.cmds) {
         const { reply } = client.host.handle({ type: "apply", id: 1, command: entry.command });
         applyPatch(client.mirror, reply.patch);
@@ -643,10 +649,27 @@ try {
     check("a returning player takes their city back", back === 0, `status ${back}`);
     check("and the client that stayed never diverged through any of it",
       a.divergences.length === 0, JSON.stringify(a.divergences.slice(0, 2)));
+
+    // **And now the HOST leaves** (CG6, 2026-11-14). `hostSeat` was set once,
+    // by whoever got here first, and nothing ever moved it: only the host may
+    // Start a room or turn its clock, so a host who closed their tab left a
+    // room that could do neither, for ever. Driven here rather than in
+    // `test/room.test.js` alone because the client half is the half a unit
+    // test cannot see — the new host learns it from a FRAME, over a real
+    // socket, and `heldForMs` is 500 in this arm so the wait is a second.
+    const hostWas = server.room.host();
+    a.close();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    check("a host who leaves hands the room to the seat that stayed",
+      hostWas === 1 && server.room.host() === again.seat,
+      `host ${hostWas} → ${server.room.host()}, the seat that stayed is ${again.seat}`);
+    check("and the new host hears it on a frame, not on a reconnect",
+      again.hostSeat === again.seat, `the frames say host ${again.hostSeat}`);
     again.close();
   }
 
-  a.close();
+  // CHURN closes `a` itself, above, to see the host handed on.
+  if (!CHURN) a.close();
   if (!CHURN) b.close();
 } finally {
   await server.close();

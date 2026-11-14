@@ -326,6 +326,13 @@ command came from, so the room is where the actor is decided — and `server/ind
   demolition requests according to their standing request policy. Nothing the absent player owns
   is destroyed by their absence.
 - **Reconnect** by seat token within a grace window resumes ownership and pending requests.
+- **The room is handed on with the seat** (CG6). Only the host may Start a room or turn its clock,
+  and `hostSeat` was set once by whoever arrived first: a host who closed their tab left a room that
+  could do neither, for ever. The handover waits for the HOLD, not for the socket — a reloaded tab
+  comes back with its token and the room with it — and then goes to the lowest seat somebody is
+  sitting in, or to nobody in an empty room, so the next player to type the code is its host. It
+  does not come back. `host` rides every frame now, beside `speed`, `started` and `ready`: it was
+  the one of the four on the WELCOME alone, which was right only while it could not change.
 - **Abandonment**: after a configurable number of sim-years with no reconnect, a seat's land can
   be released to unclaimed (lobby option `abandonAfterYears`, default 5, or `never`).
 - Joining mid-game is the normal case, not an edge case: a new player picks an unclaimed sector

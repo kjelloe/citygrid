@@ -123,7 +123,9 @@ else console.log(`room ${formatRoomCode(code)} at ${origin}`);
 
 /** One client: its own context, so its storage and its service worker are its
  * own — two seats sharing a profile is one browser pretending to be two. */
-async function openClient(seat, viewport = { width: 1280, height: 800 }) {
+async function openClient(seat, viewport = { width: 1280, height: 800 }, where = {}) {
+  const at = where.at ?? origin;
+  const room = where.room ?? code;
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
@@ -131,7 +133,7 @@ async function openClient(seat, viewport = { width: 1280, height: 800 }) {
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(`console: ${message.text()}`);
   });
-  await page.goto(`${origin}/?join=${code}&seat=${seat}&life=0`);
+  await page.goto(`${at}/?join=${room}&seat=${seat}&life=0`);
   const joined = await until(page, `seat ${seat} never joined (${errors.slice(0, 2).join(" | ")})`, () => {
     const city = globalThis.CITY;
     if (!city) {
@@ -1487,6 +1489,68 @@ try {
   for (const client of [a, b]) {
     check(`seat ${client.seat} reported no page or console errors`, client.errors.length === 0,
       client.errors.slice(0, 3).join(" | "));
+  }
+
+  // --- CG6: the host closes their tab, and the room is handed on ------------
+  //
+  // **A room of its own**, because the handover waits for the seat's HOLD to
+  // expire and this gate's room holds a seat for two minutes — right for a
+  // player whose train is in a tunnel, and not a thing a gate can wait for.
+  // 1.2 seconds here, two pages, and the question is the CLIENT's half:
+  // `canSetSpeed` decides whether the speed button is in the DOM at all and
+  // `host` is what puts Start and the kick buttons on the roster, and both were
+  // read ONCE, when the HUD was built. A guest handed the room kept a page
+  // that could not start it, which is CG6 with the server's half already fixed.
+  const handDir = await mkdtemp(join(tmpdir(), "citygrid-room-hand-"));
+  const second = await startServer({
+    port: 0,
+    store: createStore({ dir: handDir }),
+    fresh: true,
+    tickMs: 100,
+    roomId: "handover",
+    options: { seed: 1003, width: SIZE, height: SIZE, seats: 4 },
+    heldForMs: 1200,
+    // Long enough that the deputy is not what this block is measuring.
+    regencyAfterMs: 120_000,
+  });
+  try {
+    const where = { at: `http://127.0.0.1:${second.port}`, room: second.room.code() };
+    const leaving = await openClient(1, undefined, where);
+    const staying = await openClient(2, undefined, where);
+    const before = await staying.page.evaluate(() => ({
+      isHost: globalThis.CITY.isHost === true,
+      speed: document.querySelector("#speed") !== null,
+    }));
+    check("the room's clock is the host's, so a guest has no speed button",
+      before.isHost === false && before.speed === false, JSON.stringify(before));
+    check("and the server agrees about whose room it is",
+      second.room.host() === 1, `host ${second.room.host()}`);
+    await leaving.context.close();
+    const after = await until(staying.page, "the guest was never handed the room", () => {
+      const city = globalThis.CITY;
+      return {
+        ok: city.isHost === true && document.querySelector("#speed") !== null,
+        isHost: city.isHost === true, speed: document.querySelector("#speed") !== null,
+      };
+    }, undefined, 20_000).catch((error) => ({ ok: false, why: String(error.message ?? error) }));
+    check("a host who closes their tab hands the room on, and the page is rebuilt for it",
+      after.ok === true, after.why ?? JSON.stringify(after));
+    // The label, before and after, printed either way: a detail string that
+    // only makes sense on a failure is a green line somebody will misread.
+    const dial = await staying.page.evaluate(async () => {
+      const was = document.querySelector("#speed")?.textContent;
+      document.querySelector("#speed")?.click();
+      await new Promise((done) => setTimeout(done, 1200));
+      return { was, now: document.querySelector("#speed")?.textContent };
+    });
+    check("and the new host can turn the clock they were given",
+      dial.now !== dial.was, `${dial.was} → ${dial.now}`);
+    check("and the handover left no page error on the seat that stayed",
+      staying.errors.length === 0, staying.errors.slice(0, 3).join(" | "));
+    await staying.context.close();
+  } finally {
+    await second.close();
+    await rm(handDir, { recursive: true, force: true });
   }
 
   await a.context.close();

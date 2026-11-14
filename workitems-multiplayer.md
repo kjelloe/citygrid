@@ -20,16 +20,19 @@ somebody else read the server.** fastengine's audit is CG1–CG102 and still gro
 and moves hashed state; the P2s and a long P3/P4 tail are filed. The status block below described the lane for a day after that stopped being true —
 which is what these blocks are for, so it is corrected rather than deleted.
 
-**Status 2026-11-14 (evening).** CG1, CG5, CG7b, CG96–CG100 and CG102 are built on top of that:
-every P1 is closed, the whole menu-and-keyboard review is closed, and what is left of the audit in
-this lane is **CG7's last half** (the repo root is served, which wants the deploy's own allowlist),
-the seven remaining P2s and the P3/P4 tail.
+**Status 2026-11-14 (evening).** CG1, CG5, CG6, CG7b, CG96–CG100 and CG102 are built on top of
+that: every P1 is closed, the whole menu-and-keyboard review is closed, and what is left of the
+audit in this lane is **CG7's last half** (the repo root is served, which wants the deploy's own
+allowlist), six P2s — CG4, CG8, CG25, CG29, CG47, CG65, CG66 — and the P3/P4 tail. **CG6 was the
+one that could end an evening**: only the host may Start a room or turn its clock, and a host who
+closed their tab left a room that could do neither, for ever.
 
 | Open | What it is | Waiting on |
 | --- | --- | --- |
 | ~~**CG1**~~ | ~~undo is a module global shared by every room in a process~~ — **built 2026-11-14**: `state.undo`, one record per seat, hashed, saved at `SAVE_VERSION` 9, bounded by `LIMITS.UNDO_WRITES` (2,048 writes; a 40-tile road is 158). Both of the audit's accept criteria are tests, the fixtures were re-pinned, and the record FILLS in them — 14 of founding's 15 steps hold one | — |
 | **CG7** | hardening, **three halves built** — two on 2026-11-13 (the forwarded address is nginx's appended entry; a room's size is clamped at the registry's door — measured 777 ms at 1024² and **13.9 s at 4096²** on the thread every room shares). and the `resync` throttle on 2026-11-14 (five seconds per seat, refusals counted and on `/healthz`, and the refusal says `of: "resync"` so it stops spending the client's pending command). **Open:** the repo root is served, which wants the deploy's own allowlist | v1.1 |
 | ~~**CG102**~~ | ~~Enter and Space do nothing on a focused camera-cluster button~~ — **built 2026-11-14**: `keydown`/`keyup` hold and release, `blur` releases, and `ui_smoke` asserts both that it moves and that it stops | — |
+| ~~**CG6**~~ | ~~a host who leaves is never replaced, so the room cannot be started or have its speed changed~~ — **built 2026-11-14**: the room is handed to the lowest seated player when the host's HOLD expires (not when their socket drops — a reloaded tab comes back with its token and the room with it), to nobody in an empty room, and never back. `host` rides every frame beside `speed`, `started` and `ready`; it was the one of the four on the WELCOME alone. **The client half nearly shipped half-fixed**: `canSetSpeed` and `host` were read once, when the HUD was built, so a guest handed the room kept a page that could not start it | — |
 | ~~**CG5**~~ | ~~the browser stores `frame.hash` and never compares it~~ — **built 2026-11-14**: `client/session.js` compares the room's hash with its own simulation's every sim-month, asks for a resync at most once in ten seconds, and counts both the disagreements and the resyncs the gap swallowed. `room_smoke` reads `roomDesyncs` beside `desyncs` — two questions, and the second is the one a room exists for | — |
 
 **CG95–CG102 — the menu and keyboard review — are all built**, CG100 last (2026-11-14), and they
@@ -1059,7 +1062,7 @@ room's hash.
 **The P2s, as the ally ranked them** — each one a line here and a page there:
 CG4 a grown city's save is over the 512 KB `create` cap (640 KB at 128×128, four
 seats, 20 years); ~~CG5~~ (**built 2026-11-14**: compared every sim-month, with a
-ten-second floor under the resync it asks for); CG6 a host who leaves is never replaced; ~~CG7's two
+ten-second floor under the resync it asks for); ~~CG6~~ (**built 2026-11-14**: the room is handed on when the host's hold expires, `host` rides every frame, and the HUD is rebuilt for it — the client half was the one that could have shipped half-fixed); ~~CG7's two
 live halves~~ (**built 2026-11-13**: the forwarded address is nginx's appended
 entry, and a room's size is clamped at the registry's door — the repo root and
 the `resync` throttle are what is left of the item); CG8 the

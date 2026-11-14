@@ -252,11 +252,17 @@ export async function startGame(root, given = {}) {
     // a room, nobody else. `setRoomSpeed` is absent on every transport that has
     // no room behind it, which is how this file tells the two situations apart
     // without knowing what a socket is.
-    canSetSpeed: sim.setRoomSpeed === undefined || sim.isHost === true,
+    // **Read when the HUD is BUILT, which is why both are getters** (CG6,
+    // 2026-11-14): a room can be handed on, and these two decide whether the
+    // speed button is in the DOM at all and whether the roster carries Start
+    // and the kick buttons. Captured as values, a guest promoted to host kept
+    // a room they could not start — CG6 one layer up from the server's own
+    // half. `followRoomHost` rebuilds the HUD when the answer changes.
+    get canSetSpeed() { return sim.setRoomSpeed === undefined || sim.isHost === true; },
     // The host's removal, on the roster (X2d). `host` is passed rather than
     // guessed: a roster that worked out who the host is would be a second
     // source for a fact the WELCOME already carries.
-    host: sim.isHost ? (sim.seat ?? 0) : 0,
+    get host() { return sim.isHost ? (sim.seat ?? 0) : 0; },
     onKick: sim.kick ? (who) => sim.kick(who) : undefined,
     // **Ready, and the host's start** (X2d). `room` is a FUNCTION rather than a
     // value because the HUD is built once and the room's answer changes with
@@ -437,6 +443,23 @@ export async function startGame(root, given = {}) {
   if (sim.roomSpeed === undefined) setSpeed(1);
   else followRoomSpeed(true);
 
+  /** Build the HUD again: a language change, and since CG6 a room handed on.
+   *
+   * The old HUD's toolbars hold listeners on nodes that are about to be thrown
+   * away, so it is disposed rather than replaced. **The speed label is guarded**
+   * — the room's table has a rung this page has no word for (`followRoomSpeed`
+   * says so), and reading `.labelKey` off it threw, which nothing had reached
+   * while the only caller was a language change. */
+  function rebuildHud() {
+    hud.dispose?.();
+    minimap?.dispose();
+    hud = createHud(hudRoot, hudOptions);
+    minimap = makeMinimap();
+    const named = SPEEDS[speed];
+    if (named) hud.setSpeedLabel(named.labelKey);
+    refreshSlots();
+  }
+
   /**
    * The room's speed, on this page's label. Every frame carries it (X2d), so a
    * guest's label follows the host's dial without a message of its own — and
@@ -460,6 +483,19 @@ export async function startGame(root, given = {}) {
     speed = sim.roomSpeed;
     const named = SPEEDS[speed];
     if (named) hud.setSpeedLabel(named.labelKey);
+  }
+
+  /** Whether this page is the host, which in a room can change (CG6).
+   *
+   * The speed button is in the DOM only for the host and the roster's Start
+   * only on their screen, so being handed the room is a rebuild rather than a
+   * repaint — the same rebuild a language change does, for the same reason. */
+  let wasHost = sim.isHost === true;
+  function followRoomHost() {
+    const isHost = sim.isHost === true;
+    if (isHost === wasHost) return;
+    wasHost = isHost;
+    rebuildHud();
   }
 
   // A line from the room goes straight to the panel: it is not state, nothing
@@ -488,6 +524,7 @@ export async function startGame(root, given = {}) {
     // The room's dial, on this page's label (X2d). Every frame carries it, so
     // the follower costs one comparison and no message.
     followRoomSpeed();
+    followRoomHost();
     hud.tick(change.events);
     for (const cue of cuesFor(change.events)) audio.play(cue);
     // Where the WALKER is standing, when they are down there (V8): a busy
@@ -692,16 +729,7 @@ export async function startGame(root, given = {}) {
     hash: () => sim.hash(),
     get hud() { return hud; },
     /** Rebuild the HUD in the current language. */
-    relocalise() {
-      // The old HUD's toolbars hold listeners on nodes that are about to be
-      // thrown away.
-      hud.dispose?.();
-      minimap?.dispose();
-      hud = createHud(hudRoot, hudOptions);
-      minimap = makeMinimap();
-      hud.setSpeedLabel(SPEEDS[speed].labelKey);
-      refreshSlots();
-    },
+    relocalise() { rebuildHud(); },
     save, load, exportSave, importSave,
     // What is actually DRAWN. `overlay` here is only the last callback value;
     // under "Auto" the HUD resolves it against the tool in hand and no callback
