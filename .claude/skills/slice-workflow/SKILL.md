@@ -360,3 +360,13 @@ scope: `const refused` and `const afterLoad` were already taken in `room_smoke.m
 block's duplicate declarations made the whole file a syntax error — a gate that cannot parse is a
 gate that cannot run, and the 4½-minute suite is an expensive way to be told. `test/tools.test.js`
 is what catches it, which is the same lesson as [[suite-green-page-broken]] one layer out.
+
+**Two machines, one box: read `ps`, not only the runner's warnings.** This round's
+`room` runs both printed `NOT ALONE` and the cause was mine — an abandoned
+`node --test` from twenty minutes earlier, hung on a test whose promise could
+never settle, kept alive for ever by `--test-timeout=0`. The next set printed
+`LEAKED 6 headless browser(s)` and the cause was **the fastengine ally's session
+taking City Grid shots in its own worktree on the same box**, which is the second
+half of that line's own text. Both warnings were right and neither named the
+process; `ps -ef | grep -E "[n]ode|[c]hrome"` takes a second and turns "a timing
+or determinism red is not a finding" into a sentence you can write down.

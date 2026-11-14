@@ -18116,6 +18116,18 @@ eight green (lobby_smoke 63, mvp_acceptance 36, client_smoke 22, save_smoke 17,
 offline_smoke 16, worker_smoke 10, update_smoke 9, serve_smoke 4). Run because
 the build hash moves.
 
+**And the runner's other alarm fired for the first time, correctly, about
+somebody else.** `quick` ended with `LEAKED 6 headless browser(s)` — the line
+whose own text offers two causes, *a gate that does not close its own on a
+failure path, or a neighbour's run on this machine*. It was the second: `ps`
+showed `fe-wt-252/games/citygrid/Tests/shot-server.mjs` and `tools/shot.mjs`,
+which is the fastengine ally's session taking City Grid shots in its own
+worktree, started during this run's last gate. Nothing of ours leaked, and the
+six pids were gone by the time they were looked for. So the 177 s is a reading
+taken on a machine that was quiet when it STARTED — there was no `NOT ALONE` —
+and had a neighbour by the end; it is under budget either way, and the next
+clean window is what would confirm the margin.
+
 **And the `NOT ALONE` beside both `room` runs had a cause worth naming**: a
 `node --test` process of my own from twenty minutes earlier, still alive — the
 pre-fix version of the new transport test, whose `await posted` could never
