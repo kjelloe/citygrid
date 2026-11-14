@@ -1077,9 +1077,13 @@ item did not: the roster read "Mayor 1playing", and the first fix ellipsised my 
 of the cluster's column, and `reach_smoke` gained *no panel is drawn on top of another*, which the
 old covered-CONTROL check could never have seen. It then found a second overlap in the other corner
 (the rail over the minimap, 17,367 px²), fixed the same way: one value published by the page, two
-readers. Open: **CG98** (no `color-scheme: dark`, so scrollbars and selects stay light on a dark
-panel), **CG99** (`.budget-books` is `nowrap` in a 280 px drawer), **CG100** (Settings is 13
-ungrouped rows, about 20% visible at 800×480).
+readers. ~~**CG98**~~ and ~~**CG99**~~ are **built 2026-11-14**: both explicit themes declare their
+`color-scheme` (the item named dark-on-light; light-on-dark is the same bug) and the books row wraps
+in the drawer — 310 px in a 286 px block, which took four readings to measure and is written up in
+the dev-log as *a check that measures the wrong box is a check that passes*. The same round caught a
+phone regression CG97 had shipped: the explicit `--cluster-width` turned the phone's one-button
+compass into 52% of the screen. Open: **CG100** (Settings is 13 ungrouped rows, about 20% visible at
+800×480).
 
 **CG101–CG102, the keyboard** (handed over 2026-11-13). ~~**CG101**~~ is **built**: the camera keys
 asked `event.target !== canvas`, and nothing is focused at load, so the arrows, `PageUp`, `PageDown`
