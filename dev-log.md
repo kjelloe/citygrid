@@ -17681,3 +17681,52 @@ a11y_smoke 83). The run reported six leaked browsers and they were a
 this repo does not have, and they were gone by themselves a minute later. Second
 time that message has fired on somebody else's work, which is why it says "or a
 neighbour's run on this machine" since the detector was rewritten.
+
+### slice-CG98-CG99: the widgets the browser draws, and a row wider than its box (2026-11-14)
+
+**CG98 — nothing told the browser which theme the player picked.**
+`index.html` declares `color-scheme: light dark`, which hands the choice to the
+OS: right for the `prefers-color-scheme` block and **not** for a player who
+picks dark on a light system, who got a dark page with the UA's light
+scrollbars, selects and fields on it. Measured on a light context before the
+fix, `color-scheme: normal`; after, `dark`. The item named one half and the
+mirror image is the same bug — light chosen on a dark system — so both explicit
+themes declare their scheme now, and `ui_smoke` drives **a light browser** on
+purpose, because a check that matches the OS cannot see either.
+
+**CG99 — and it took four readings to measure.** The budget's books row is
+`white-space: nowrap`, which is right in the wide bottom panel it was written
+for. In the drawer it grows to **310 px inside a 286 px block**, hanging 24 px
+out of it. Every wrong reading is worth recording, because each looked green:
+
+1. `scrollWidth` against `clientWidth` — the ELEMENT is consistent with itself
+   and its parent is what it overflows. Nothing seen.
+2. Against the drawer's box — the drawer is 320 wide with padding, so 310 fits
+   inside it. Nothing seen.
+3. Against the parent, skipping any ancestor that scrolls — the first scroller
+   above it is `.hud-drawer` (`overflow-x: auto`), so every element in every
+   drawer was skipped. Nothing seen.
+4. Against the parent's **content** width, with the four deliberate sideways
+   scrollers named rather than inferred (`.hud-toolbar`, `.hud-build`,
+   `.hud-rail`, `.hud-overlays`): **`FAIL nothing hangs out of the panel it is
+   in (budget-books by 24px)`**, and green with the fix.
+
+*A check that measures the wrong box is a check that passes.* The fix itself
+also had to out-specify `.hud-budget .budget-books`, which sits later in the
+file than the drawer's own block — equal specificity, later wins — and needs
+`min-width: 0`, because a flex item will not shrink below its content's minimum
+without it.
+
+**And CG97 shipped a phone regression, which `ui_smoke` caught the same day.**
+Giving `.camera-cluster` an explicit `--cluster-width` so the aside could stay
+out of its column turned the phone's one-button compass into a 192 px block:
+*"the cluster is one button until it is opened"* and *"the OPEN cluster still
+leaves most of the map"* both failed at **52%** of a 390×844 screen, where K5
+had got it to 13/20%. The column only exists where the aside does, so the phone
+media query sets `width: auto`. Back to 46% open, 1,936 px² closed.
+
+**Measured.** Suite **2,181 twice**; `ui_smoke` **229 checks**; `access` green.
+The run reported six leaked browsers again and they are the same neighbour as
+yesterday — `node tools/browser-shot.mjs …?join=SHOT10&life=0`, a tool this
+repo does not contain, hanging with its browsers open. Somebody else's City Grid
+shot scene, from another checkout.

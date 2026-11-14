@@ -19,6 +19,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    /* **The UA's own widgets follow this and nothing else** (CG98, fastengine's
+       menu review). `index.html` says `color-scheme: light dark`, which lets the
+       OS decide — right for this block, and NOT enough for the one below, where
+       a player has picked dark while the system is light: scrollbars, selects
+       and fields stayed light on a dark panel. Declared in both, so the two
+       ways of being dark agree. */
+    color-scheme: dark;
     --bg: #16181a;
     --fg: #e9e6df;
     --muted: #9a948a;
@@ -30,7 +37,13 @@
   }
 }
 
+/* The mirror image, which the item did not name: a player who picks LIGHT on a
+   dark system got dark scrollbars and selects on a light page. Both ways of
+   choosing say which widgets they want. */
+:root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
+  /* The player chose dark; the OS may disagree (CG98). */
+  color-scheme: dark;
   --bg: #16181a;
   --fg: #e9e6df;
   --muted: #9a948a;
@@ -693,6 +706,15 @@ button, [role="button"] {
 }
 .hud-budget > * { flex: 0 0 auto; }
 .hud-budget .budget-books { white-space: nowrap; }
+/* **Except in the drawer** (CG99, 2026-11-14). `nowrap` is right in the wide
+   bottom panel this was written for; in a 280 px drawer the row grew to 310 px
+   and hung out of its own panel — measured, because the first reading compared
+   the element with itself and saw nothing (`scrollWidth === clientWidth`: the
+   ELEMENT was fine and its parent was not). It also has to out-specify the line
+   above, which sits later in the file than the drawer's own block: equal
+   specificity, and later wins. `min-width: 0` because a flex item will not
+   shrink below its content's minimum without it. */
+.hud-drawer .hud-budget .budget-books { white-space: normal; min-width: 0; }
 .hud-budget input[type="range"] { flex: 0 1 9rem; min-width: 6rem; min-height: 24px; }
 .budget-rate { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 2.5rem; }
 .budget-books { opacity: 0.85; font-variant-numeric: tabular-nums; }
@@ -1535,6 +1557,13 @@ button, [role="button"] {
 /* On a phone the cluster is one button until it is opened (ruling 042 §5) and
    the targets are 44px. */
 @media (max-width: 520px) {
+  /* **And it sizes itself here** (CG97's regression, caught by `ui_smoke`'s
+     phone rows the same day): CG97 gave the cluster an explicit
+     `--cluster-width` so `.hud-aside` could stay out of its column, and on a
+     phone that turned the one-button compass into a 192 px block — 52% of the
+     screen with the body open, where K5 got it to 13%. The column only exists
+     where the aside does. */
+  .camera-cluster { width: auto; }
   /* The one button a phone shows is the compass (K5): a needle and a letter,
      stacked, so it reads rather than merely marks the spot. */
   .camera-cluster .camera-open {

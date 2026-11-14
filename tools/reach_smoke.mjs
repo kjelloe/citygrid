@@ -357,6 +357,57 @@ try {
     }
     return out;
   };
+  // **And nothing hangs out of its own panel** (CG99, 2026-11-14). The budget's
+  // books row is `white-space: nowrap`, which is right in the wide bottom panel
+  // it was written for: in a 280 px drawer it grew to 310 and hung 24 px out of
+  // the side. A scrolling container is not an overflow — the rail, the aside
+  // and the toolbars scroll on purpose (CG95) — so an element inside one is
+  // skipped on that axis.
+  // Opened first, and with a grown city's numbers in it: a drawer that is shut
+  // has no box, and a year-one budget reads "Income §0 · Upkeep §0 · Net §0",
+  // which fits anything. The first version of this check ran on a closed
+  // drawer and reported nothing while the defect was still there.
+  await page.click("#rail-budget").catch(() => {});
+  await settle(page);
+  await page.evaluate(() => {
+    const books = document.querySelector(".hud-drawer .budget-books");
+    if (books) books.textContent = "Income §12 480 · Upkeep §9 310 · Net §3 170";
+  });
+  const spilling = await page.evaluate(() => {
+    // **Wider than the panel that holds it.** Measured against the drawer's
+    // own visible width, because that is what a player sees: the books row is
+    // 310 px in a 286 px block inside a 320 px drawer, and the drawer scrolls
+    // with `scrollbar-width: none` — content reachable only by a gesture
+    // nobody knows is there.
+    //
+    // The deliberate scrollers are NAMED rather than inferred: the toolbars,
+    // the build bar, the rail and the overlay strip scroll sideways on
+    // purpose (CG95 and the phone's row), and an earlier version of this check
+    // inferred "it scrolls, so it is fine" from the first `overflow-x: auto`
+    // above the element — which is the drawer itself, so every defect inside
+    // one was skipped and the check passed with CG99 in place.
+    const BY_DESIGN = [".hud-toolbar", ".hud-build", ".hud-rail", ".hud-overlays"];
+    const out = [];
+    for (const panel of document.querySelectorAll(".hud-drawer")) {
+      if (panel.clientWidth < 2) continue;
+      for (const el of panel.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) continue;
+        if (BY_DESIGN.some((sel) => el.closest(sel))) continue;
+        // Against the CONTENT width of the box it sits in: the drawer's own
+        // 320 includes its padding, and the row that hangs out is 310 inside a
+        // 286 px block. Comparing with the panel let the padding hide it.
+        const holder = el.parentElement.clientWidth;
+        if (holder < 2) continue;
+        const over = Math.round(r.width - holder);
+        if (over > 1) out.push(`${el.className || el.tagName} by ${over}px`);
+      }
+    }
+    return [...new Set(out)];
+  });
+  check("nothing hangs out of the panel it is in", spilling.length === 0, spilling.slice(0, 5).join(", "));
+  await page.click("#rail-budget").catch(() => {});
+
   const stacked = await page.evaluate(PANEL_SCAN);
   check("no panel is drawn on top of another", stacked.length === 0, stacked.join(", "));
 

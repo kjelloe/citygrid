@@ -717,6 +717,28 @@ try {
   await phonePage.screenshot({ path: join(root, "reports", "hud-phone.png") });
   await phone.close();
 
+  // --- the theme the player PICKED, and what the browser draws for it --------
+  //
+  // CG98 (fastengine's menu review, 2026-11-14): `index.html` declares
+  // `color-scheme: light dark`, which lets the OS choose — and a player who
+  // picks dark on a light system got a dark page with the UA's LIGHT
+  // scrollbars, selects and fields on it, because nothing told the browser.
+  // Driven on a light system on purpose: that is the case that was broken, and
+  // the one a check matching the OS cannot see.
+  const themed = await browser.newContext({ viewport: { width: 1000, height: 700 }, colorScheme: "light" });
+  const themePage = await themed.newPage();
+  await themePage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=48&lock=0`);
+  await themePage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
+  for (const [theme, want] of [["dark", "dark"], ["light", "light"]]) {
+    const scheme = await themePage.evaluate((pick) => {
+      document.documentElement.setAttribute("data-theme", pick);
+      return getComputedStyle(document.documentElement).colorScheme;
+    }, theme);
+    check(`the ${theme} theme tells the browser which widgets to draw`,
+      scheme.includes(want), `color-scheme: ${scheme}`);
+  }
+  await themed.close();
+
   // --- the camera cluster (slice K1, ruling 042) -----------------------------
   //
   // "Assert the effect, not the setting" — the lane says so in its header and
