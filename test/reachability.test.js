@@ -31,7 +31,7 @@ import { alertKeys } from "../client/ui/alerts-model.js";
 import { inspectorKeys } from "../client/ui/inspector-model.js";
 import { CATEGORY_ORDER, buildMenu } from "../client/ui/build-model.js";
 import { ROWS as LOBBY_ROWS } from "../client/lobby/options-model.js";
-import { SETTING_ROWS } from "../client/ui/settings-model.js";
+import { SETTING_ROWS, SETTING_GROUPS } from "../client/ui/settings-model.js";
 
 /** Keys that exist for a screen nobody has built yet. Each names the slice
  * that will use it, so this list is a plan rather than a pile. Anything that
@@ -125,6 +125,7 @@ function reachable() {
     keys.add(OVERLAYS[name].labelKey);
     for (const entry of OVERLAYS[name].legend) keys.add(entry.textKey);
   }
+  for (const group of SETTING_GROUPS) keys.add(group.labelKey);              // settings.js (CG100)
   for (const row of [...LOBBY_ROWS, ...SETTING_ROWS]) {                      // the two screens
     keys.add(row.labelKey);
     for (const choice of row.choices) {

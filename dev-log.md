@@ -17730,3 +17730,107 @@ The run reported six leaked browsers again and they are the same neighbour as
 yesterday — `node tools/browser-shot.mjs …?join=SHOT10&life=0`, a tool this
 repo does not contain, hanging with its browsers open. Somebody else's City Grid
 shot scene, from another checkout.
+
+### slice-CG100: three dialogs that scrolled while the window went unused (2026-11-14)
+
+**The gate did not open a dialog.** `reach_smoke`'s whole claim is that every
+control can be reached, and everything it walks is `#hud …` — but
+`settings.js`, `help.js` and `statistics.js` each append their `<dialog>` to
+`document.body`. So three screens, and thirteen rows of preferences in one of
+them, had never been under it. The new scan opens each from its rail button and
+asks two questions: is every button in it inside the window once it has been
+scrolled to, and **does the dialog use the window before it scrolls**.
+
+The first reading, before any fix:
+
+| dialog | content | 1280×800 | 1024×480 | columns |
+| --- | --- | --- | --- | --- |
+| settings | 1,304 px | 58% | 34% | 1 |
+| help | 1,287 px | 55% | 33% | 1 |
+| statistics | 1,684 px | 42% | 24% | 1 |
+
+CG100 named two of those three (Settings' thirteen ungrouped rows, the help
+card's one half-empty 520 px column). **Statistics is the worst of the three and
+nobody had filed it** — it is this gate's own find, and it needed no separate
+fix, because all three are the same defect: a modal that is one column of rows
+however much window there is. A `<dialog>` is `overflow: auto` with a UA
+`max-height`, so nothing is ever clipped; it scrolls, silently, and Chromium
+draws no bar.
+
+**Settings is four groups now** (Look, Play, Sound, Language) — `SETTING_GROUPS`
+beside `SETTING_ROWS`, each row naming its group, and `settingGroups()` the
+derived projection the panel draws. Contrast and motion are under Look rather
+than in an accessibility block of their own: they change how the game looks, and
+a block named for who it is for is one people skip. The group is also the
+element the column rule may break between, which a bare row is not — a break
+between a row and its own choices reads as two rows.
+
+**`width`, not `max-width`, and that was the whole second reading.** With
+`max-width: min(760px, 94vw)` the settings panel stayed **553 px and one
+column** while help and statistics took two. A `<dialog>` is `width:
+fit-content`, and the used column count of a shrink-to-fit multi-column box is
+one: its max-content width *is* one column. Help and statistics only widened
+because their own text is wider than 760 px anyway. A dialog that has to scroll
+has to be given a width first.
+
+**A column width rather than a count.** `columns: 17rem` asks for as many
+columns as fit, so at 200% text — where `a11y_smoke` reads these same dialogs
+and checks for clipped text — 17rem is 544 px and the answer is one column
+again. `columns: 2` would have held two 340 px columns of doubled text.
+
+After, with `width: min(760px, 94vw)` above 760 px of window:
+
+| dialog | content | 1280×800 | 1024×480 | columns |
+| --- | --- | --- | --- | --- |
+| settings | 817 px | 86% | 51% | 2 |
+| help | 831 px | 84% | 51% | 2 |
+| statistics | 979 px | 72% | 41% | 2 |
+
+**The percentage is not the gate's bar**, and the first version of the check made
+it one at 60%: nothing can show 60% of thirty help rows in a 480 px window, and
+a phone has one column by design, so the bar would have been a number tuned to a
+viewport. What was actually wrong with all three is that they scrolled while
+760 px of window went unused. The assertion is that — a scrolling dialog must
+fill the window's height (its own `max-height: 88vh`, which `.settings` was
+missing entirely and inherited from the UA) and either use two columns or most
+of the window's width, which is how the phone's single column stays green. The
+percentages are printed at every size either way, because they are the ladder
+this slice was argued from.
+
+**And one test stopped transcribing.** `test/settings.test.js` pinned the
+thirteen rows' choice arrays in order, so the grouping had to re-type the list
+to stay green — a test asserting what the code says rather than what must be
+true of it. It asks the two real questions now: every row chooses from an
+exported ladder, and every exported ladder is offered by some row.
+
+**Measured.** Suite **2,183 twice** (+2: the groups, and the panel drawing every
+row once); `reach_smoke` green, 6 new checks; `access` green.
+
+### The omissions sweep on CG100's own slice (2026-11-14)
+
+Two finds, both of the same shape as the item itself — a rule or an instrument
+that stops at `#hud`.
+
+**The square skin never reached the screens the rail opens.** `data-skin="retro"`
+is SimCity 1's bevel: 2 px corners, `outset` borders, no shadow. Its selector
+list is the rail, the drawers, the toolbars, the top bar, the saves slots and —
+since CG96 — the five room panels. It has never named a dialog, so a player who
+picked the square skin got settings, help and statistics with the stylesheet's
+**14 px corners and a soft shadow**: CG96's defect, one screen over, and
+untouched for the life of the skin. The variables reached them (background and
+text are `var(--panel)`/`var(--fg)`), which is exactly why it looked deliberate.
+
+**And `a11y_smoke`'s skin check could not have seen it**: it samples
+`.hud-bottom` and one tool button. It opens the settings panel now and asserts
+the shape the skin promises rather than a colour — under `retro` a dialog's
+radius must be the skin's 2 px and not the stylesheet's 14, and the same of a
+choice button: **`dialog 14→2px, choice 9→2px`**, where before the fix both
+numbers were the same on either side of the arrow.
+
+**The leak detector's third sample was too soon.** `LEAKED 6` printed on three
+runs in a row with PIDs that were not alive a minute later: Chromium's teardown
+outlives the 3-second nap `gatesIn` took before its third sample, so the
+detector was reporting its own gates' browsers mid-exit — a false alarm from the
+instrument written to stop a false alarm. It polls until the candidates are gone
+now, up to 20 seconds, and costs nothing on the common path where `after` holds
+nothing new.

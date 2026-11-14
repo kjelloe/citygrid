@@ -32,6 +32,76 @@ function check(name, ok, detail = "") {
   console.log(`${ok ? "ok  " : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 }
 
+/** **The walk below never opens a dialog** (CG100, 2026-11-14).
+ *
+ * Everything this gate scans is inside `#hud`, and `settings.js`, `help.js` and
+ * `statistics.js` each append their `<dialog>` to `document.body` — so three
+ * screens, and the thirteen rows of preferences in one of them, sat outside the
+ * one gate whose whole claim is that every control can be reached. A `<dialog>`
+ * is `overflow: auto` and `max-height: calc(100% - 6px - 2em)` in the UA sheet,
+ * so nothing is ever CLIPPED: it scrolls, silently, with no scrollbar a player
+ * is looking for. How much of itself it shows is the number.
+ */
+async function scanDialogs(page, where) {
+  const seen = {};
+  for (const [button, selector, name] of [["#settings", "dialog.settings", "settings"],
+    ["#help", "dialog.help", "help"], ["#statistics", "dialog.stats", "statistics"]]) {
+    await page.click(button).catch(() => {});
+    await page.waitForSelector(`${selector}[open]`, { timeout: 10000 }).catch(() => {});
+    const out = await page.evaluate((sel) => {
+      const dialog = document.querySelector(sel);
+      if (!dialog) return undefined;
+      const shown = Math.round((dialog.clientHeight / dialog.scrollHeight) * 100);
+      // How many columns the content is laid out in, read off the blocks' own
+      // left edges rather than from the stylesheet: a `columns: 2` the browser
+      // declined to honour reads as one here, which is the question.
+      const lefts = new Set();
+      for (const block of dialog.querySelectorAll(".settings-group, .help-section, .stat")) {
+        lefts.add(Math.round(block.getBoundingClientRect().left));
+      }
+      const offscreen = [];
+      for (const el of dialog.querySelectorAll("button")) {
+        const r0 = el.getBoundingClientRect();
+        if (r0.width === 0 || r0.height === 0) continue;
+        // Scroll first, then judge — the same rule as the HUD walk: a dialog
+        // that scrolls to its own Close button is a dialog, not a defect.
+        el.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const r = el.getBoundingClientRect();
+        const below = Math.round(r.bottom - window.innerHeight);
+        const right = Math.round(r.right - window.innerWidth);
+        if (below > 1 || right > 1 || r.top < -1 || r.left < -1) {
+          offscreen.push(`${el.id || el.textContent.trim().slice(0, 16)}`
+            + `${below > 1 ? ` ${below}px below` : ""}${right > 1 ? ` ${right}px right` : ""}`
+            + `${r.top < -1 ? ` ${Math.round(-r.top)}px above` : ""}`);
+        }
+      }
+      return { shown, columns: lefts.size, offscreen,
+        height: dialog.scrollHeight, box: dialog.clientHeight, width: dialog.clientWidth,
+        window: { w: window.innerWidth, h: window.innerHeight } };
+    }, selector);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(120);
+    if (!out) { check(`${name} opens at ${where}`, false, "no dialog"); continue; }
+    seen[name] = out;
+    check(`every control in ${name} is inside a ${where} window`,
+      out.offscreen.length === 0, out.offscreen.slice(0, 5).join(", "));
+    // **A dialog that has to scroll must use the window first.** The percentage
+    // alone is not the rule: in a 480 px window nothing can show 60% of thirty
+    // help rows, and a phone has one column by design. What was wrong with all
+    // three was that they scrolled while 760 px of window went unused. The
+    // number is printed at every size whether it passes or not — it is the
+    // ladder this slice was argued from, and that belongs in a gate.
+    const scrolls = out.height > out.box + 1;
+    const usesHeight = out.box >= out.window.h * 0.8;
+    const usesWidth = out.columns >= 2 || out.width >= out.window.w * 0.6;
+    check(`${name} uses the window before it scrolls at ${where}`,
+      !scrolls || (usesHeight && usesWidth),
+      `${out.shown}% — ${out.box}px of ${out.height}px, ${out.columns} column(s),`
+      + ` box ${out.width}x${out.box} in ${out.window.w}x${out.window.h}`);
+  }
+  return seen;
+}
+
 const server = spawn(process.execPath, [join(root, "server", "index.js"), String(PORT)], {
   cwd: root, stdio: ["ignore", "pipe", "pipe"],
 });
@@ -281,6 +351,13 @@ try {
       opened === 1 && closed === 0, `opened ${opened}, still open ${closed}`);
   }
 
+  // And then the same three dialogs MEASURED (CG100, 2026-11-14): how much of
+  // itself each one shows, and in how many columns. The help card is one
+  // 520 px column of thirty rows beside 760 px of unused window here.
+  const wideDialogs = await scanDialogs(page, "1280x800");
+  check("the help card uses the width a wide window gives it",
+    (wideDialogs.help?.columns ?? 0) >= 2, `${wideDialogs.help?.columns ?? 0} column(s)`);
+
   // --- 5. the MAP is reachable too ------------------------------------------
   //
   // The other half of "nothing is hidden", and the half that actually broke:
@@ -520,6 +597,11 @@ try {
     movedAtLoad, JSON.stringify(keys));
   check("and still moves it once a HUD button has the focus",
     movedWithFocusElsewhere, JSON.stringify(keys));
+  // CG100: thirteen ungrouped preference rows in a window 480 px tall.
+  const shortDialogs = await scanDialogs(shortPage, "1024x480");
+  check("the settings panel uses more than one column in a short window",
+    (shortDialogs.settings?.columns ?? 0) >= 2, `${shortDialogs.settings?.columns ?? 0} column(s)`);
+
   check("the short window reported no page errors", shortProblems.length === 0,
     shortProblems.slice(0, 3).join(" | "));
   await shortCtx.close();

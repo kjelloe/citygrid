@@ -637,9 +637,18 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       + `the gate that grew is a finding, not a fact of life`);
   }
 
+  // **The third sample has to WAIT for a teardown, and three seconds did not**
+  // (2026-11-14). Three runs in a row printed `LEAKED 6` with the same PIDs and
+  // not one of them was alive a minute later: Chromium's shutdown outlives a
+  // 3 s nap, so the detector reported its own gates' browsers mid-exit. It
+  // polls until the candidates are gone now, up to 20 seconds, and costs
+  // nothing on the common path where there are none.
   const after = await browserPids();
-  await new Promise((done) => setTimeout(done, 3000));
-  const leaked = leakedFrom(before, after, await browserPids());
+  let leaked = leakedFrom(before, after, after);
+  for (let waited = 0; leaked.length > 0 && waited < 20000; waited += 2000) {
+    await new Promise((done) => setTimeout(done, 2000));
+    leaked = leakedFrom(before, after, await browserPids());
+  }
   if (leaked.length > 0) {
     console.log(`LEAKED ${leaked.length} headless browser(s) (${leaked.join(", ")}) — a gate that does not `
       + "close its own on a failure path, or a neighbour's run on this machine");

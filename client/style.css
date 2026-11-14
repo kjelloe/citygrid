@@ -220,6 +220,30 @@ button, [role="button"] {
   box-shadow: none;
   backdrop-filter: none;
 }
+/* **And the three dialogs the rail opens**, which the list above stops short of
+   (found in CG100's own omissions sweep, 2026-11-14). The skin's variables
+   reach them — the background and the text are `var(--panel)` and `var(--fg)`
+   — but the bevel is written against HUD selectors, so a player who picks the
+   square skin got 14 px corners and a soft shadow on settings, help and
+   statistics: exactly CG96's defect, one screen over. `a11y_smoke`'s skin
+   check could not see it either; it samples `.hud-bottom` and a tool button. */
+:root[data-skin="retro"] .settings,
+:root[data-skin="retro"] .help,
+:root[data-skin="retro"] .stats,
+:root[data-skin="retro"] .settings-choice,
+:root[data-skin="retro"] .settings-close,
+:root[data-skin="retro"] .help-close,
+:root[data-skin="retro"] .stats-close,
+:root[data-skin="retro"] .help kbd {
+  border-radius: 2px;
+  border-width: 2px;
+  border-style: outset;
+  border-color: var(--panel);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+/* A chosen value is pressed in, the way the toolbar's is. */
+:root[data-skin="retro"] .settings-choice[aria-pressed="true"] { border-style: inset; }
 :root[data-skin="retro"] .hud-toolbar button[aria-pressed="true"],
 :root[data-skin="retro"] .hud-overlays button[aria-pressed="true"],
 :root[data-skin="retro"] .rail-button[aria-expanded="true"] { border-style: inset; }
@@ -939,7 +963,12 @@ button, [role="button"] {
 .stats-body h1:focus-visible { outline: none; }
 .stats-body h1 { margin: 0; font-size: 1.2rem; }
 .stats-empty { margin: 0; opacity: 0.75; font-size: 0.88rem; }
-.stats-list { display: flex; flex-direction: column; gap: 1.1rem; }
+/* A block rather than a flex column: the two-column rule below is multi-column
+   layout, which needs block children, and one layout path is one thing to
+   reason about (CG100). The margin replaces the flex gap exactly. */
+.stats-list { display: block; }
+.stat { margin: 0 0 1.1rem; break-inside: avoid; }
+.stat:last-child { margin-bottom: 0; }
 
 .stat { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .stat-head { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
@@ -991,10 +1020,22 @@ button, [role="button"] {
   background: var(--panel);
   color: var(--fg);
   max-width: min(420px, 92vw);
+  /* Its own cap rather than the UA's `calc(100% - 6px - 2em)`, so the three
+     dialogs agree and the scroll box is a size this stylesheet chose. */
+  max-height: 88vh;
 }
 .settings-body { display: flex; flex-direction: column; gap: 0.9rem; padding: 1.1rem 1.2rem 1.2rem; }
 .settings-body h1 { margin: 0; font-size: 1.2rem; }
-.settings-row h2 { margin: 0 0 0.35rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
+/* **Four groups, not thirteen rows** (CG100, 2026-11-14). Measured by
+   `reach_smoke`'s new dialog scan: 1,304 px of content, 34% of it visible at
+   1024x480 and 58% at 1280x800, in a modal that scrolls with no scrollbar to
+   say so. The group is also what the column rule below breaks between. */
+.settings-group { margin: 0 0 1.1rem; break-inside: avoid; }
+.settings-group:last-child { margin-bottom: 0; }
+.settings-group > h2 { margin: 0 0 0.5rem; font-size: 0.95rem; font-weight: 700; }
+.settings-row { margin: 0 0 0.7rem; }
+.settings-row:last-child { margin-bottom: 0; }
+.settings-row h3 { margin: 0 0 0.35rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
 .settings-choices { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .settings-choice {
   min-height: 44px;
@@ -1036,6 +1077,8 @@ button, [role="button"] {
 }
 .help-body { display: flex; flex-direction: column; gap: 1rem; padding: 1.1rem 1.2rem 1.2rem; }
 .help-body h1 { margin: 0; font-size: 1.2rem; }
+.help-section { margin: 0 0 1rem; break-inside: avoid; }
+.help-section:last-child { margin-bottom: 0; }
 .help-section h2 { margin: 0 0 0.35rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
 .help-section dl { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.8rem; margin: 0; align-items: baseline; }
 .help-section dt { display: flex; gap: 0.2rem; }
@@ -1081,6 +1124,33 @@ button, [role="button"] {
 :root[data-contrast="high"] .help { border-width: 2px; border-color: var(--fg); }
 :root[data-contrast="high"] .help-section h2, :root[data-contrast="high"] .help-gesture { opacity: 1; }
 
+/* --- the three dialogs, in the width they are given (CG100, 2026-11-14) -----
+   Settings, the controls card and statistics are each one column of rows in a
+   420-560 px modal, however much window there is: `reach_smoke`'s dialog scan
+   read 1,304 px of settings, 1,287 of help and 1,684 of statistics, which at
+   1280x800 is 58%, 55% and 42% of each dialog visible and at 1024x480 is 34%,
+   33% and 24% — scrolled with no scrollbar, because a `<dialog>` is
+   `overflow: auto` in the UA sheet and Chromium hides the bar.
+
+   A column WIDTH rather than a count, on purpose: `columns: 17rem` asks the
+   browser for as many columns as fit, so at 200% text — where a11y_smoke reads
+   these same dialogs — 17rem is 544 px and the answer is one column again.
+   `columns: 2` would have held two 340 px columns of doubled text and clipped
+   them, which is the defect that gate exists for. */
+@media (min-width: 760px) {
+  /* `width`, not `max-width`. A `<dialog>` is `width: fit-content`, and the
+     used column count of a shrink-to-fit multi-column box is ONE — its
+     max-content width is one column wide. Settings is the case that proves it:
+     with `max-width: 760px` the panel stayed 553 px and one column, while help
+     and statistics took two because their own text is wider than 760 anyway.
+     A dialog that has to scroll has to be given a width first. */
+  .settings, .help, .stats { width: min(760px, 94vw); max-width: min(760px, 94vw); }
+  .settings-groups, .help-sections, .stats-list {
+    columns: 17rem;
+    column-gap: 1.6rem;
+  }
+}
+
 /* Every button in the top bar, so a skin reaches all of them. `.hud-speed`
    and `.hud-newcity` had no rule at all and fell back to the browser's own
    button, which stayed light grey under the dark skin. */
@@ -1125,7 +1195,7 @@ button, [role="button"] {
 :root[data-contrast="high"] .hud-inspector dt,
 :root[data-contrast="high"] .budget-books,
 :root[data-contrast="high"] .lobby-row h2,
-:root[data-contrast="high"] .settings-row h2 { opacity: 1; }
+:root[data-contrast="high"] .settings-row h3 { opacity: 1; }
 :root[data-contrast="high"] .hud-alerts li { border-width: 2px; }
 
 /* --- the new-game screen ----------------------------------------------------

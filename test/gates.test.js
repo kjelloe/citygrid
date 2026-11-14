@@ -305,4 +305,9 @@ test("a browser that vanishes was never a leak", () => {
   // count this replaced would have read that as a negative and hidden a real
   // leak beside it.
   assert.deepEqual(leakedFrom(new Set(["9"]), new Set(["9", "10"]), new Set(["10"])), ["10"]);
+  // And the sample the runner takes FIRST, to decide whether to wait at all:
+  // `later === after` asks "is anything new?", which is the cheap no.
+  const none = new Set(["11"]);
+  assert.deepEqual(leakedFrom(none, none, none), []);
+  assert.deepEqual(leakedFrom(none, new Set(["11", "12"]), new Set(["11", "12"])), ["12"]);
 });

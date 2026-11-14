@@ -27,6 +27,11 @@ export async function openHelp() {
   // phone gets the gesture rows and no key, the same choice the first-run card
   // makes.
   const coarse = isCoarsePointer();
+  // The sections in a wrapper of their own, so the stylesheet can put them in
+  // two columns where there is width for two (CG100) without the title and the
+  // Close button joining them.
+  const sections = el("div", "help-sections");
+  body.append(sections);
   for (const section of helpSections(coarse)) {
     if (section.rows.length === 0) continue;
     const block = el("section", "help-section");
@@ -49,7 +54,7 @@ export async function openHelp() {
       list.append(keys, el("dd", undefined, t(row.labelKey)));
     }
     block.append(list);
-    body.append(block);
+    sections.append(block);
   }
 
   const close = el("button", "help-close", t("settings.close"));

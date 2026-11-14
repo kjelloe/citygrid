@@ -247,6 +247,39 @@ try {
     new Set([repaint.plain, repaint.dark, repaint.retro]).size === 3,
     JSON.stringify({ clean: repaint.plain, dark: repaint.dark, retro: repaint.retro }));
 
+  // **And it reaches the screens the rail OPENS** (2026-11-14, CG100's
+  // omissions sweep). The sample above is `.hud-bottom` and a tool button, so
+  // it reads the HUD and nothing else — and the retro skin's bevel was written
+  // against HUD selectors only, which left settings, help and statistics with
+  // 14 px corners and a soft shadow for anyone who picked the square skin.
+  // What is asserted is the shape the skin promises rather than a colour: SimCity
+  // 1 had bevels and no rounded corners, so under `retro` a dialog's radius must
+  // be the skin's 2 px and not the stylesheet's 14.
+  await page.click("#settings");
+  await page.waitForSelector("dialog.settings[open]", { timeout: 10000 });
+  const skinnedDialog = await page.evaluate(() => {
+    const root = document.documentElement;
+    const read = () => {
+      const dialog = getComputedStyle(document.querySelector("dialog.settings"));
+      const choice = getComputedStyle(document.querySelector(".settings-choice"));
+      return { dialog: Math.round(parseFloat(dialog.borderTopLeftRadius)),
+        choice: Math.round(parseFloat(choice.borderTopLeftRadius)),
+        panel: dialog.backgroundColor };
+    };
+    root.removeAttribute("data-skin");
+    const plain = read();
+    root.dataset.skin = "retro";
+    const retro = read();
+    root.removeAttribute("data-skin");
+    return { plain, retro };
+  });
+  await page.keyboard.press("Escape");
+  check("the square skin reaches the screens the rail opens",
+    skinnedDialog.retro.dialog < skinnedDialog.plain.dialog
+      && skinnedDialog.retro.choice < skinnedDialog.plain.choice,
+    `dialog ${skinnedDialog.plain.dialog}→${skinnedDialog.retro.dialog}px,`
+    + ` choice ${skinnedDialog.plain.choice}→${skinnedDialog.retro.choice}px`);
+
   // --- the overlays are still readable at night (slice E6) -------------------
   //
   // Night dims the whole city and the overlays are how a player with poor

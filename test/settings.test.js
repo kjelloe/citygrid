@@ -8,7 +8,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  SETTING_ROWS, LANGUAGES, CONTRAST, MOTION, SOUND, LEVELS, SKINS, QUALITY, TIERS, CAMERA, TIME, STYLE,
+  SETTING_ROWS, SETTING_GROUPS, settingGroups,
+  LANGUAGES, CONTRAST, MOTION, SOUND, LEVELS, SKINS, QUALITY, TIERS, CAMERA, TIME, STYLE,
   defaultSettings, sanitiseSettings, documentAttributes, mixerSettings, EDGE_SCROLL, CONTROLS_CARD
 } from "../client/ui/settings-model.js";
 import { LOCALES } from "../client/i18n.js";
@@ -78,9 +79,47 @@ test("every row has at least two choices and a label", () => {
       assert.ok(choice.label ?? choice.labelKey, `a ${row.field} choice has no label`);
     }
   }
-  assert.deepEqual(SETTING_ROWS.map((r) => r.choices),
-    [QUALITY, CAMERA, TIME, STYLE, SKINS, SOUND, LEVELS, LEVELS, LANGUAGES, CONTRAST, MOTION,
-      EDGE_SCROLL, CONTROLS_CARD]);
+  // Derived, not transcribed. The list this replaced spelled the thirteen rows'
+  // choice arrays out in order, so it pinned the ORDER — CG100's grouping had
+  // to re-type it to stay green, which is a test asserting what the code says
+  // rather than what must be true of it. What must be true: every row chooses
+  // from one of the exported ladders, and every exported ladder is offered by
+  // some row (`settings.volume.music` was dropped for being neither).
+  const ladders = new Map([["QUALITY", QUALITY], ["CAMERA", CAMERA], ["TIME", TIME],
+    ["STYLE", STYLE], ["SKINS", SKINS], ["SOUND", SOUND], ["LEVELS", LEVELS],
+    ["LANGUAGES", LANGUAGES], ["CONTRAST", CONTRAST], ["MOTION", MOTION],
+    ["EDGE_SCROLL", EDGE_SCROLL], ["CONTROLS_CARD", CONTROLS_CARD]]);
+  for (const row of SETTING_ROWS) {
+    assert.ok([...ladders.values()].includes(row.choices),
+      `${row.field} has a choice list of its own rather than an exported one`);
+  }
+  for (const [name, ladder] of ladders) {
+    assert.ok(SETTING_ROWS.some((row) => row.choices === ladder),
+      `${name} is exported and no row offers it`);
+  }
+});
+
+// --- the four groups (CG100) ------------------------------------------------
+
+test("every row is in a declared group, and every group has rows", () => {
+  const keys = new Set(SETTING_GROUPS.map((g) => g.key));
+  for (const row of SETTING_ROWS) {
+    assert.ok(keys.has(row.group), `${row.field} is in group "${row.group}", which nobody declared`);
+  }
+  for (const group of SETTING_GROUPS) {
+    assert.ok(SETTING_ROWS.some((row) => row.group === group.key),
+      `the ${group.key} group would draw as a heading with nothing under it`);
+  }
+});
+
+test("the grouped panel draws every row exactly once", () => {
+  // The panel renders `settingGroups()` and nothing else, so a row that falls
+  // out of it is a preference with no control — ruling 026's own failure, and
+  // the one a grouping can introduce silently.
+  const drawn = settingGroups().flatMap((group) => group.rows.map((row) => row.field));
+  assert.deepEqual([...drawn].sort(), SETTING_ROWS.map((row) => row.field).sort());
+  assert.equal(drawn.length, new Set(drawn).size, "a row is drawn twice");
+  assert.deepEqual(settingGroups().map((g) => g.key), SETTING_GROUPS.map((g) => g.key));
 });
 
 // --- audio (slice 4.4) ------------------------------------------------------

@@ -9,7 +9,7 @@
 // different contrast settings would then disagree about the world.
 
 import { t, loadLocale } from "../i18n.js";
-import { SETTING_ROWS, defaultSettings, sanitiseSettings, documentAttributes } from "./settings-model.js";
+import { SETTING_ROWS, SETTING_GROUPS, settingGroups, defaultSettings, sanitiseSettings, documentAttributes } from "./settings-model.js";
 import { deviceClass, isCoarsePointer } from "../capabilities.js";
 
 const KEY = "citygrid.settings";
@@ -67,38 +67,49 @@ export async function openSettings({ onLocaleChange, onChange } = {}) {
   form.append(el("h1", undefined, t("menu.settings")));
 
   const buttonsByRow = new Map();
-  for (const row of SETTING_ROWS) {
-    const group = el("div", "settings-row");
-    group.setAttribute("role", "group");
-    group.setAttribute("aria-label", t(row.labelKey));
-    group.dataset.field = row.field;
-    group.append(el("h2", undefined, t(row.labelKey)));
-    const choices = el("div", "settings-choices");
-    const buttons = [];
-    for (const choice of row.choices) {
-      // A language is named in its own language and never translated; every
-      // other choice goes through the catalogue.
-      const button = el("button", "settings-choice", choice.label ?? t(choice.labelKey));
-      button.type = "button";
-      button.dataset.field = row.field;
-      button.dataset.value = choice.value;
-      button.addEventListener("click", async () => {
-        settings = sanitiseSettings({ ...settings, [row.field]: choice.value }, settings.locale, deviceClass(), isCoarsePointer());
-        saveSettings(settings);
-        applyDisplaySettings(settings);
-        onChange?.(settings);
-        if (row.field === "locale") {
-          await loadLocale(settings.locale);
-          relabel();
-        }
-        mark();
-      });
-      buttons.push(button);
-      choices.append(button);
+  // Four blocks rather than thirteen rows (CG100): the panel was 1,304 px of
+  // content in whatever height the window had, and a `<dialog>` scrolls with no
+  // scrollbar to say so.
+  const groups = el("div", "settings-groups");
+  form.append(groups);
+  for (const block of settingGroups()) {
+    const section = el("section", "settings-group");
+    section.dataset.group = block.key;
+    section.append(el("h2", undefined, t(block.labelKey)));
+    groups.append(section);
+    for (const row of block.rows) {
+      const group = el("div", "settings-row");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", t(row.labelKey));
+      group.dataset.field = row.field;
+      group.append(el("h3", undefined, t(row.labelKey)));
+      const choices = el("div", "settings-choices");
+      const buttons = [];
+      for (const choice of row.choices) {
+        // A language is named in its own language and never translated; every
+        // other choice goes through the catalogue.
+        const button = el("button", "settings-choice", choice.label ?? t(choice.labelKey));
+        button.type = "button";
+        button.dataset.field = row.field;
+        button.dataset.value = choice.value;
+        button.addEventListener("click", async () => {
+          settings = sanitiseSettings({ ...settings, [row.field]: choice.value }, settings.locale, deviceClass(), isCoarsePointer());
+          saveSettings(settings);
+          applyDisplaySettings(settings);
+          onChange?.(settings);
+          if (row.field === "locale") {
+            await loadLocale(settings.locale);
+            relabel();
+          }
+          mark();
+        });
+        buttons.push(button);
+        choices.append(button);
+      }
+      buttonsByRow.set(row.field, buttons);
+      group.append(choices);
+      section.append(group);
     }
-    buttonsByRow.set(row.field, buttons);
-    group.append(choices);
-    form.append(group);
   }
 
   const close = el("button", "settings-close", t("settings.close"));
@@ -125,10 +136,13 @@ export async function openSettings({ onLocaleChange, onChange } = {}) {
   function relabel() {
     dialog.setAttribute("aria-label", t("menu.settings"));
     form.querySelector("h1").textContent = t("menu.settings");
+    for (const block of SETTING_GROUPS) {
+      form.querySelector(`.settings-group[data-group="${block.key}"] > h2`).textContent = t(block.labelKey);
+    }
     for (const row of SETTING_ROWS) {
       const group = form.querySelector(`.settings-row[data-field="${row.field}"]`);
       group.setAttribute("aria-label", t(row.labelKey));
-      group.querySelector("h2").textContent = t(row.labelKey);
+      group.querySelector("h3").textContent = t(row.labelKey);
       row.choices.forEach((choice, index) => {
         if (choice.labelKey) buttonsByRow.get(row.field)[index].textContent = t(choice.labelKey);
       });

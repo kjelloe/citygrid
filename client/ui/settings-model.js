@@ -109,21 +109,50 @@ export const LEVELS = [
   { value: 100, labelKey: "settings.level.loud" },
 ];
 
-export const SETTING_ROWS = [
-  { field: "quality", labelKey: "settings.quality", choices: QUALITY },
-  { field: "camera", labelKey: "settings.camera", choices: CAMERA },
-  { field: "time", labelKey: "settings.time", choices: TIME },
-  { field: "style", labelKey: "settings.style", choices: STYLE },
-  { field: "skin", labelKey: "settings.skin", choices: SKINS },
-  { field: "sound", labelKey: "settings.sound", choices: SOUND },
-  { field: "volumeEffects", labelKey: "settings.volume.effects", choices: LEVELS },
-  { field: "volumeAmbience", labelKey: "settings.volume.ambience", choices: LEVELS },
-  { field: "locale", labelKey: "settings.language", choices: LANGUAGES },
-  { field: "contrast", labelKey: "settings.highContrast", choices: CONTRAST },
-  { field: "motion", labelKey: "settings.reducedMotion", choices: MOTION },
-  { field: "edgeScroll", labelKey: "settings.edgeScroll", choices: EDGE_SCROLL },
-  { field: "controlsCard", labelKey: "settings.controlsCard", choices: CONTROLS_CARD },
+/** The four blocks the rows are read in (CG100).
+ *
+ * Thirteen ungrouped rows were 1,304 px of content in a 440 px modal — 34% of
+ * itself at 1024x480, with the Close button six rows below a fold that has no
+ * scrollbar to announce it. A group is also what makes the two-column layout
+ * legal: a column may break between groups and must not break between a row
+ * and its own choices, which is one `break-inside` rule because the groups are
+ * elements.
+ *
+ * Contrast and motion sit under Look rather than in an accessibility group of
+ * their own: they change how the game LOOKS, and a block named for who it is
+ * for rather than for what it does is one people skip. */
+export const SETTING_GROUPS = [
+  { key: "look", labelKey: "settings.group.look" },
+  { key: "play", labelKey: "settings.group.play" },
+  { key: "sound", labelKey: "settings.group.sound" },
+  { key: "language", labelKey: "settings.group.language" },
 ];
+
+export const SETTING_ROWS = [
+  { field: "quality", group: "look", labelKey: "settings.quality", choices: QUALITY },
+  { field: "camera", group: "look", labelKey: "settings.camera", choices: CAMERA },
+  { field: "time", group: "look", labelKey: "settings.time", choices: TIME },
+  { field: "style", group: "look", labelKey: "settings.style", choices: STYLE },
+  { field: "skin", group: "look", labelKey: "settings.skin", choices: SKINS },
+  { field: "contrast", group: "look", labelKey: "settings.highContrast", choices: CONTRAST },
+  { field: "motion", group: "look", labelKey: "settings.reducedMotion", choices: MOTION },
+  { field: "edgeScroll", group: "play", labelKey: "settings.edgeScroll", choices: EDGE_SCROLL },
+  { field: "controlsCard", group: "play", labelKey: "settings.controlsCard", choices: CONTROLS_CARD },
+  { field: "sound", group: "sound", labelKey: "settings.sound", choices: SOUND },
+  { field: "volumeEffects", group: "sound", labelKey: "settings.volume.effects", choices: LEVELS },
+  { field: "volumeAmbience", group: "sound", labelKey: "settings.volume.ambience", choices: LEVELS },
+  { field: "locale", group: "language", labelKey: "settings.language", choices: LANGUAGES },
+];
+
+/** The panel's shape: the groups in order, each with its own rows. Derived
+ * rather than written twice, so a row whose group nobody declared is a row the
+ * panel cannot draw and `test/settings.test.js` names. */
+export function settingGroups() {
+  return SETTING_GROUPS.map((group) => ({
+    ...group,
+    rows: SETTING_ROWS.filter((row) => row.group === group.key),
+  }));
+}
 
 /** `deviceClassName` comes from `capabilities.js`, which touches `navigator`;
  * this module stays pure and is handed the answer. */
