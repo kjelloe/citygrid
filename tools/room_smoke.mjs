@@ -1491,6 +1491,27 @@ try {
       client.errors.slice(0, 3).join(" | "));
   }
 
+  // --- CG25: a reload comes back to its own seat ----------------------------
+  //
+  // **The URL a real reload has.** `b` was opened with `&seat=2`, which is this
+  // gate being explicit; the page rewrites the address bar to `?join=<code>`
+  // the moment a session opens (X2c), so what a player's reload actually sends
+  // is "any seat" plus the token in this tab's `sessionStorage`. That is the
+  // case CG25 names, and the gate has to navigate without the seat to be
+  // asking it. Done on this room, whose hold is the real two minutes.
+  const reloaded = await (async () => {
+    await b.page.goto(`${origin}/?join=${code}&life=0`);
+    return until(b.page, "the reloaded tab never got back into the room", () => {
+      const city = globalThis.CITY;
+      if (!city || city.room === undefined) return { ok: false, why: city ? "no room" : "no CITY" };
+      return { ok: true, seat: city.seat, room: city.room };
+    }, undefined, 30_000).catch((error) => ({ ok: false, why: String(error.message ?? error) }));
+  })();
+  check("a reloaded tab comes back to its own seat, naming none",
+    reloaded.seat === 2, reloaded.why ?? `seat ${reloaded.seat} of room ${reloaded.room}`);
+  check("and the reload reported no page error",
+    b.errors.length === 0, b.errors.slice(0, 3).join(" | "));
+
   // --- CG6: the host closes their tab, and the room is handed on ------------
   //
   // **A room of its own**, because the handover waits for the seat's HOLD to

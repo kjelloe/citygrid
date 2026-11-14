@@ -17884,3 +17884,42 @@ room of its own — the handover waits for a 1,200 ms hold rather than this gate
 two minutes — with two browsers: a guest with no speed button, the host's tab
 closed, and the guest's page rebuilt with one it can press. The client half was
 confirmed red before the fix by removing the one line that reads `frame.host`.
+
+### slice-CG25: a reload names no seat (2026-11-14)
+
+**It was nearly dismissed as already fixed.** The item says *a reloaded tab never
+gets its held seat back*, and the client has stored its seat token per tab and
+offered it in every `hello` since X4a — with a unit test for the round trip. That
+is not the half that was missing.
+
+**What a reloading page actually sends.** `client/main.js` rewrites the address
+bar to `?join=<code>` the moment a session opens (X2c), because the code is the
+invitation a host copies — and the seat comes from the URL and nowhere else
+(`Number(params.get("seat") ?? 0) || 0`). So a reload asks for ANY seat and
+offers its token. "Any" is `firstFreeSeat`, which **skips held seats on
+purpose**: the returning player was renumbered into the next chair, with none of
+their city, their land or their treasury, while their own seat sat waiting for
+the deputy. The token was offered and never looked at, because nothing compared
+it with anything until a seat had been named.
+
+`plan.md` §3.3 has said since Wave 0 that *a reconnect by seat token within a
+grace window resumes ownership*. It did — when the client named the number.
+
+**Answered in the room, not in the client.** `seatHeldByToken` runs before the
+fallback: a seat asked for by NUMBER still wins, then the seat this token is
+holding, then any free one. A token that matches nothing is a new player rather
+than a refusal. In the room because the token is already the whole of what a
+held seat asks for, and because a rule there is one every client gets — the
+native one included, which has its own join path.
+
+**And the gate had to navigate the way a player reloads.** `room_smoke`'s second
+client is opened with `&seat=2`, which is this gate being explicit, so reloading
+it would have proved nothing: the row navigates to `?join=<code>&life=0` with no
+seat, on the room whose hold is the real two minutes, and asserts it comes back
+to seat 2. Before the fix the free seat would have been 3.
+
+**It composes with CG6**, and there is a test for that: the handover waits for
+the hold, a reload is inside it, so a host who reloads is the host again with
+nothing handed anywhere.
+
+**Measured.** Suite **2,191 twice** (+3); `room_smoke` green with two new rows.

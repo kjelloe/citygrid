@@ -20,10 +20,10 @@ somebody else read the server.** fastengine's audit is CG1–CG102 and still gro
 and moves hashed state; the P2s and a long P3/P4 tail are filed. The status block below described the lane for a day after that stopped being true —
 which is what these blocks are for, so it is corrected rather than deleted.
 
-**Status 2026-11-14 (evening).** CG1, CG5, CG6, CG7b, CG96–CG100 and CG102 are built on top of
+**Status 2026-11-14 (evening).** CG1, CG5, CG6, CG7b, CG25, CG96–CG100 and CG102 are built on top of
 that: every P1 is closed, the whole menu-and-keyboard review is closed, and what is left of the
 audit in this lane is **CG7's last half** (the repo root is served, which wants the deploy's own
-allowlist), six P2s — CG4, CG8, CG25, CG29, CG47, CG65, CG66 — and the P3/P4 tail. **CG6 was the
+allowlist), six P2s — CG4, CG8, CG29, CG47, CG65, CG66 — and the P3/P4 tail. **CG6 was the
 one that could end an evening**: only the host may Start a room or turn its clock, and a host who
 closed their tab left a room that could do neither, for ever.
 
@@ -32,6 +32,7 @@ closed their tab left a room that could do neither, for ever.
 | ~~**CG1**~~ | ~~undo is a module global shared by every room in a process~~ — **built 2026-11-14**: `state.undo`, one record per seat, hashed, saved at `SAVE_VERSION` 9, bounded by `LIMITS.UNDO_WRITES` (2,048 writes; a 40-tile road is 158). Both of the audit's accept criteria are tests, the fixtures were re-pinned, and the record FILLS in them — 14 of founding's 15 steps hold one | — |
 | **CG7** | hardening, **three halves built** — two on 2026-11-13 (the forwarded address is nginx's appended entry; a room's size is clamped at the registry's door — measured 777 ms at 1024² and **13.9 s at 4096²** on the thread every room shares). and the `resync` throttle on 2026-11-14 (five seconds per seat, refusals counted and on `/healthz`, and the refusal says `of: "resync"` so it stops spending the client's pending command). **Open:** the repo root is served, which wants the deploy's own allowlist | v1.1 |
 | ~~**CG102**~~ | ~~Enter and Space do nothing on a focused camera-cluster button~~ — **built 2026-11-14**: `keydown`/`keyup` hold and release, `blur` releases, and `ui_smoke` asserts both that it moves and that it stops | — |
+| ~~**CG25**~~ | ~~a reloaded tab never gets its held seat back~~ — **built 2026-11-14**: the room matches a `hello`'s token against its HELD seats before falling back to "any". **The half that was missing was not the one the item named**: the client has kept the token per tab since X4a and offers it every time, and a reload names NO seat because the address bar is `?join=<code>` — so "any" ran `firstFreeSeat`, which skips held seats on purpose, and the returning player was renumbered into a chair with none of their city. `room_smoke` navigates without the seat, which is what a player's reload actually sends | — |
 | ~~**CG6**~~ | ~~a host who leaves is never replaced, so the room cannot be started or have its speed changed~~ — **built 2026-11-14**: the room is handed to the lowest seated player when the host's HOLD expires (not when their socket drops — a reloaded tab comes back with its token and the room with it), to nobody in an empty room, and never back. `host` rides every frame beside `speed`, `started` and `ready`; it was the one of the four on the WELCOME alone. **The client half nearly shipped half-fixed**: `canSetSpeed` and `host` were read once, when the HUD was built, so a guest handed the room kept a page that could not start it | — |
 | ~~**CG5**~~ | ~~the browser stores `frame.hash` and never compares it~~ — **built 2026-11-14**: `client/session.js` compares the room's hash with its own simulation's every sim-month, asks for a resync at most once in ten seconds, and counts both the disagreements and the resyncs the gap swallowed. `room_smoke` reads `roomDesyncs` beside `desyncs` — two questions, and the second is the one a room exists for | — |
 
@@ -39,9 +40,10 @@ closed their tab left a room that could do neither, for ever.
 are the reason `reach_smoke` drives a short window and opens a dialog at all. The gate's own find on
 the way: **statistics scrolled worse than either dialog the item named** (1,684 px of content, 24%
 of it visible at 1024×480) and nobody had filed it — see the audit section below. One row per item is the rule these blocks keep, so the
-rest of the P2s are a sentence rather than a row: **CG4** (a grown city's save is over the 512 KB `create` cap), **CG6** (a host who leaves is
-never replaced), **CG8** (the `/native` downloads), **CG25** (a reloaded tab never gets its held
-seat back), **CG29** (a frame answering your own post drops its events), **CG47** (the controls card
+rest of the P2s are a sentence rather than a row: **CG4** (a grown city's save is over the 512 KB `create` cap — the next slice), **CG8** (the `/native` downloads), ~~**CG25**~~ (**built 2026-11-14**, and it was
+nearly dismissed as stale: the client HAS stored the token per tab and offered it since X4a, and
+that is not the half that was missing — a reload names no seat, "any" skips held seats, and the room
+never matched the token against them), **CG29** (a frame answering your own post drops its events), **CG47** (the controls card
 is unreadable), **CG65** (a city name cut at 24 bytes can end in a space, so its own save fails its
 hash) and **CG66** (Load or Import inside a room jams the socket until a reconnect) — each a line in
 the audit section below and a page in their doc.
@@ -1066,7 +1068,8 @@ ten-second floor under the resync it asks for); ~~CG6~~ (**built 2026-11-14**: t
 live halves~~ (**built 2026-11-13**: the forwarded address is nginx's appended
 entry, and a room's size is clamped at the registry's door — the repo root and
 the `resync` throttle are what is left of the item); CG8 the
-`/native` downloads; CG25 a reloaded tab never gets its held seat back; CG29 a
+`/native` downloads; ~~CG25~~ (**built 2026-11-14**: a reload names no seat, so the
+room matches the token against its held ones); CG29 a
 frame answering your own post drops its events, alerts included; CG47 the
 controls card is unreadable; CG65 a city name cut at 24 bytes can end in a space,
 so its own save fails its hash; CG66 Load or Import inside a room jams the socket

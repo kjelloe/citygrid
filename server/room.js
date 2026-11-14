@@ -247,6 +247,29 @@ export function createRoom(given = {}) {
     return 0;
   }
 
+  /** The seat a token is still holding, or 0 (CG25, 2026-11-14).
+   *
+   * **A reloading page names no seat.** The address bar is rewritten to
+   * `?join=<code>` the moment a session opens (`client/main.js`, X2c), because
+   * the code is the invitation a host copies — so a reload asks for ANY seat
+   * and offers the token it kept per tab. "Any" is `firstFreeSeat`, which skips
+   * held seats on purpose, so the player who was held came back as a stranger
+   * in the next chair while their own city waited for the deputy. plan.md §3.3
+   * has said since Wave 0 that a reconnect by token resumes ownership; it only
+   * did when the client named the number.
+   *
+   * Answered here rather than by having the client remember its seat: the token
+   * is already the whole of what a held seat asks for, and a rule in the room
+   * is one every client gets, including the native one.
+   */
+  function seatHeldByToken(token, at) {
+    if (typeof token !== "string" || token === "") return 0;
+    for (const [seat, hold] of held) {
+      if (hold.token === token && isHeld(seat, at)) return seat;
+    }
+    return 0;
+  }
+
   /** **A host who leaves leaves a room nobody can start** (CG6, 2026-11-14).
    *
    * `hostSeat` is set once, by whoever got here first, and nothing moved it:
@@ -342,7 +365,9 @@ export function createRoom(given = {}) {
     // field: a test drives holds through `heldForMs`, which is the room's own
     // knob, so it was an attack surface and nothing else.
     const at = now();
-    const seat = asked > 0 ? asked : firstFreeSeat(at);
+    // A seat asked for by number wins; then the seat this token is holding
+    // (CG25); then any free one.
+    const seat = asked > 0 ? asked : (seatHeldByToken(hello.token, at) || firstFreeSeat(at));
     // **`lateJoin: false` refuses a seat that has never played** (X2d). The
     // option has been declared and unread since Wave 0, and what it cannot
     // mean is "nobody may join after the clock starts": a player whose train

@@ -47,7 +47,7 @@ measured when somebody last looked, which is a different claim and the only one 
 - **310 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
   reconstructed in one sitting from two days of uncommitted work, which is a thing this page records
   rather than hides: see `dev-log.md`, "The two days, committed".
-- **2,183 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
+- **2,188 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
   `quick`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`, `sim`, `sweep`, `region`,
   `release`, `film` and `room` — every one of their budgets re-measured on a quiet machine at
   era 30 (M9), most of them downwards. `region` is era 31's: a four-seat city played five ways,
@@ -224,19 +224,32 @@ flatten is counted as terrain and a lot the walker stands on top of is a buildin
 
 ## What is missing, and known to be
 
-**Ninety-odd items somebody else found, and the three that mattered** (2026-11-13). fastengine
-builds native clients against this server **unchanged**, and porting City Grid's client made
-somebody read it as a stranger: `~/GIT/fastengine/specs/handoff/citygrid.md` is CG1–CG94, each with
-`file:line` and a repro. Three were P1. **CG2** — the room took `actor` off the wire, so one seat
-could act as another, and four more things it believed a client about — and **CG3** — one malformed
-GET ended the process with every room in it — are **fixed** (ruling 048, `da22e0b` and `421fa30`).
-**CG1 is open and is the only one that can desync a live room**: the undo record is a module global
-shared by all 64 rooms in a process. The P2s and the P3/P4 tail are filed in
+**A hundred and two items somebody else found** (2026-11-12 to 2026-11-14). fastengine builds
+native clients against this server **unchanged**, and porting City Grid's client made somebody read
+it as a stranger: `~/GIT/fastengine/specs/handoff/citygrid.md` is CG1–CG102, each with `file:line`
+and a repro.
+
+**All three P1s are fixed.** **CG2** — the room took `actor` off the wire, so one seat could act as
+another, and four more things it believed a client about (ruling 048) — **CG3** — one malformed GET
+ended the process with every room in it — and **CG1**, the only one that could desync a live room:
+the undo record was a module global shared by all 64 rooms in a process, and is `state.undo` now,
+hashed, saved at `SAVE_VERSION` 9.
+
+**And the three that would have ended an evening are fixed too**: **CG6** (a host who closed their
+tab left a room nobody could start or re-speed, for ever), **CG25** (a reload names no seat, so the
+returning player was renumbered into a chair with none of their city) and **CG5** (the browser
+stored the room's monthly hash and never compared it). **CG7** is three-quarters done — the
+forwarded address, the map-size cap at the door and the `resync` throttle — with the served repo
+root left for the deploy's own allowlist. The menu and keyboard review, **CG95–CG102**, is closed.
+**Open:** CG4 (a grown city's save is 640 KB against a 512 KB `maxPayload`, so hosting a continued
+city closes the socket), CG8, CG29, CG47, CG65, CG66, and the P3/P4 tail — all filed in
 `workitems-multiplayer.md`'s status block and audit section.
 
-None of the three was visible from inside: 2,156 tests, sixteen gate sets and a 200-game sweep ask
+None of them was visible from inside: 2,188 tests, sixteen gate sets and a 200-game sweep ask
 whether the game does what this project meant, and a second implementation asks what the server
-promises somebody who did not write it.
+promises somebody who did not write it. Two of this week's own instrument gaps say the same thing
+from the other end — `reach_smoke` ran at one viewport and never opened a dialog, and `a11y_smoke`'s
+skin check sampled the HUD only.
 
 **0 open questions** are on the list (`dev-questions.md`, bottom section). The last one was raised
 and answered inside two days: **Q171** asked whether to keep the soft light or re-balance it for

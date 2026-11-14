@@ -325,7 +325,13 @@ command came from, so the room is where the actor is decided — and `server/ind
   runs the departed player's departments under a doctrine the player set, and answers incoming
   demolition requests according to their standing request policy. Nothing the absent player owns
   is destroyed by their absence.
-- **Reconnect** by seat token within a grace window resumes ownership and pending requests.
+- **Reconnect** by seat token within a grace window resumes ownership and pending requests —
+  **including when the hello names no seat** (CG25). The address bar is rewritten to `?join=<code>`
+  when a session opens, so what a reload sends is "any seat" plus the token this tab kept: "any" is
+  the lowest FREE seat, which skips held ones on purpose, so the returning player was renumbered
+  into a chair with none of their city while their own waited for the deputy. The room matches the
+  token against its held seats before it falls back to any. A seat asked for by NUMBER still wins,
+  and a token that matches nothing is a new player rather than a refusal.
 - **The room is handed on with the seat** (CG6). Only the host may Start a room or turn its clock,
   and `hostSeat` was set once by whoever arrived first: a host who closed their tab left a room that
   could do neither, for ever. The handover waits for the HOLD, not for the socket — a reloaded tab

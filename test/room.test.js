@@ -627,6 +627,88 @@ test("a joiner that names no seat is given the lowest free one (X2b)", () => {
   assert.equal(back.last(S2C.WELCOME)?.seat, 2, "a returning seat was renumbered");
 });
 
+// --- CG25: a reloaded tab names no seat --------------------------------------
+
+test("a returning tab with a token gets its OWN seat back, not the next free one (CG25)", () => {
+  // **What a reloading page actually sends.** The address bar is rewritten to
+  // `?join=<code>` the moment a session opens (`client/main.js`, X2c) — no
+  // seat, because the code is the invitation a host copies — so a reload asks
+  // for ANY seat and offers the token it kept per tab. "Any" is
+  // `firstFreeSeat`, which SKIPS held seats on purpose, so the player who was
+  // held came back as a stranger in the next chair while their own city waited
+  // for the deputy. plan.md §3.3 has said since Wave 0 that a reconnect by
+  // token resumes ownership; it only did when the client named the number.
+  let clock = 0;
+  const room = createRoom({
+    options: { ...OPTIONS, seats: 4 }, code: "ABC123", heldForMs: 10_000, now: () => clock,
+  });
+  const hello = (over) => ({
+    type: C2S.HELLO, version: PROTOCOL_VERSION, build: buildHash(), room: "ABC123", ...over,
+  });
+  const one = wire("one");
+  assert.equal(room.join(one, hello({})), "");
+  const two = wire("two");
+  assert.equal(room.join(two, hello({})), "");
+  assert.equal(two.last(S2C.WELCOME)?.seat, 2);
+  const token = two.last(S2C.WELCOME)?.token;
+  room.leave(2, 0);
+
+  clock = 1000;
+  const back = wire("reloaded");
+  assert.equal(room.join(back, hello({ token })), "");
+  assert.equal(back.last(S2C.WELCOME)?.seat, 2,
+    "a reloaded tab was renumbered into a seat with none of its city");
+  // A fresh token every time, the rule a kick already depends on.
+  assert.notEqual(back.last(S2C.WELCOME)?.token, token, "the old token still opens the seat");
+});
+
+test("a token that matches nothing is still given any free seat (CG25)", () => {
+  // The other direction: a stranger offering a made-up token is a new player,
+  // not a refusal, and must not be handed a held seat either.
+  let clock = 0;
+  const room = createRoom({
+    options: { ...OPTIONS, seats: 4 }, code: "ABC123", heldForMs: 10_000, now: () => clock,
+  });
+  const hello = (over) => ({
+    type: C2S.HELLO, version: PROTOCOL_VERSION, build: buildHash(), room: "ABC123", ...over,
+  });
+  assert.equal(room.join(wire("one"), hello({})), "");
+  assert.equal(room.join(wire("two"), hello({})), "");
+  room.leave(2, 0);
+  clock = 1000;
+  const stranger = wire("stranger");
+  assert.equal(room.join(stranger, hello({ token: "0".repeat(32) })), "");
+  assert.equal(stranger.last(S2C.WELCOME)?.seat, 3,
+    "somebody else's held seat was given to a stranger with a wrong token");
+});
+
+test("a returning host comes back to a room that is still theirs (CG25, CG6)", () => {
+  // The two halves compose: the handover waits for the hold, and a reload is
+  // inside it, so the tab that comes back is the host again without anything
+  // being handed anywhere.
+  let clock = 0;
+  const room = createRoom({
+    options: { ...OPTIONS, seats: 4 }, code: "ABC123", heldForMs: 10_000,
+    regencyAfterMs: 60_000, now: () => clock,
+  });
+  const hello = (over) => ({
+    type: C2S.HELLO, version: PROTOCOL_VERSION, build: buildHash(), room: "ABC123", ...over,
+  });
+  const host = wire("host");
+  assert.equal(room.join(host, hello({})), "");
+  assert.equal(room.join(wire("guest"), hello({})), "");
+  const token = host.last(S2C.WELCOME)?.token;
+  assert.equal(room.host(), 1);
+  room.leave(1, 0);
+  clock = 1000;
+  room.beat(1000, 1000);
+  assert.equal(room.host(), 1, "the room was handed on inside the hold");
+  const back = wire("reloaded host");
+  assert.equal(room.join(back, hello({ token })), "");
+  assert.equal(back.last(S2C.WELCOME)?.seat, 1);
+  assert.equal(back.last(S2C.WELCOME)?.host, 1, "the host came back to somebody else's room");
+});
+
 // --- a seat you left is yours for a while (X4a) ------------------------------
 
 test("the token the WELCOME hands out is what proves a seat is yours", () => {
