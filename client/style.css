@@ -2,6 +2,9 @@
    what matters here is that the accessibility rules hold from the start. */
 
 :root {
+  /* How wide the camera cluster's column is, read by `.camera-cluster` itself
+     and by `.hud-aside`, which stays out of it (CG97). */
+  --cluster-width: 192px;
   --bg: #f4f1ea;
   --fg: #23201c;
   --muted: #6b655c;
@@ -246,7 +249,10 @@ button, [role="button"] {
   position: absolute;
   inset-inline-start: 0.6rem;
   top: calc(var(--top-height, 3.6rem) + 0.6rem);
-  bottom: calc(var(--panel-height, 9rem) + 0.6rem);
+  /* Above the bottom panel AND above the minimap, which shares this corner
+     (CG97's neighbour). `--minimap-space` is published by `game.js`, because
+     CSS cannot measure a sibling and the map's size is an inline style. */
+  bottom: calc(var(--panel-height, 9rem) + var(--minimap-space, 0px) + 0.6rem);
   display: flex;
   align-items: flex-start;
   gap: 0.4rem;
@@ -493,7 +499,15 @@ button, [role="button"] {
    and a tile inspection landing on top of each other. */
 .hud-aside {
   position: absolute;
-  inset-inline-end: 0.6rem;
+  /* **Left of the cluster, not under it** (CG97, fastengine's menu review,
+     2026-11-14). Both are anchored to the right edge and the cluster is
+     vertically centred, so the camera pad sat on the inspector's VALUE column:
+     measured 33,792 px² of overlap at 1280x720 and 35,328 at 800x480, with
+     "Land value 0 … Traffic 0" and half the summary line behind the buttons.
+     The cluster stays where hands learn it (ruling 042 put it on the one edge
+     nothing else uses); the card moves, because a card is not muscle memory.
+     One variable for the column both rules read, so they cannot drift. */
+  inset-inline-end: calc(var(--cluster-width, 192px) + 1.2rem);
   top: calc(var(--top-height, 3.6rem) + 0.6rem);
   bottom: calc(var(--panel-height, 9rem) + 0.6rem);
   width: min(320px, 40vw);
@@ -848,6 +862,13 @@ button, [role="button"] {
   align-items: flex-start;
   gap: 0.3rem;
 }
+/* **A short window has no room for both**, and the fix is NOT here (found
+   2026-11-14 by CG97's own new check, in a 480 px window: `.hud-rail` over
+   `.hud-minimap`, 17,367 px²). A media query was the first answer and did
+   nothing: `client/render/minimap.js` sets `canvas.style.width` so the displayed
+   size follows `MINIMAP_SIZE`, and an inline style beats any stylesheet rule.
+   The size is chosen where it is set — `createMinimap`'s `size` option, from
+   `game.js`. */
 .minimap-canvas {
   /* Size set from MINIMAP_SIZE in `minimap.js`, so the constant lives once. */
   border-radius: 10px;
@@ -1455,6 +1476,9 @@ button, [role="button"] {
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
+  /* The column `.hud-aside` leaves free (CG97). Declared rather than measured,
+     so the two rules are one table with two readers. */
+  width: var(--cluster-width, 192px);
   display: flex;
   flex-direction: column;
   align-items: flex-end;

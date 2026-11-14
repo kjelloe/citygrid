@@ -36,10 +36,15 @@ function rgb(hex) {
   return [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
 }
 
-export function createMinimap(canvas, state, view, { style = "plain", onJump } = {}) {
+export function createMinimap(canvas, state, view, { style = "plain", onJump, size: wanted } = {}) {
   const palette = PALETTES[style] ?? PALETTES.plain;
   const context = canvas.getContext("2d");
-  const size = MINIMAP_SIZE;
+  /** `MINIMAP_SIZE` unless the caller asks for less (CG97's neighbour,
+   * 2026-11-14): on a short window the rail and this map met — 17,367 px² of
+   * one drawn over the other at 480 px high — and the map is the thing that can
+   * give way, because the rail is controls. The caller decides, since the
+   * window is the page's business and not the renderer's. */
+  const size = wanted && wanted > 0 ? Math.round(wanted) : MINIMAP_SIZE;
   canvas.width = size;
   canvas.height = size;
   // The displayed size follows the constant rather than being repeated in the

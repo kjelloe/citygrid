@@ -17632,3 +17632,52 @@ roster: roster-remove)*, and green with it back.
 
 **Measured.** Suite **2,181 twice**; `reach_smoke` green including both new
 checks. CG97–CG100 are the rest of that review and are still open.
+
+### slice-CG97: a control on top of content, which no gate was asking about (2026-11-14)
+
+The camera cluster has been drawn over the inspector since K1. Measured before
+touching anything: **33,792 px² of overlap at 1280×720 and 35,328 at 800×480**,
+and the shot says what that is — "Land value 0 · Pollution 0 · Crime 0 · Fire
+risk 0 · Health risk 0 · Leisure 0 · Education 0 · Traffic 0" with the pad, the
+zoom and the compass sitting on their value column, and the summary line reading
+*"Land value: severe · Poll… good · …"*.
+
+**And `reach_smoke` had a check for this, which could not see it.** *"No control
+is covered by something else once open"* asks whether the element at a control's
+centre is that control — it is how the cluster's FIRST placement was caught
+sitting on four build buttons, which `.camera-cluster`'s own comment records. A
+control over CONTENT passes it perfectly: every button was clickable, and the
+card under them was unreadable. The gate asked the question it could answer.
+
+**`no panel is drawn on top of another`** asks the other one: eight named panels,
+every pair, and an overlap of more than two pixels each way is a panel on a
+panel. It runs at 1280×800 and again in the short window CG95 added.
+
+**The fix moves the card, not the cluster.** Both are anchored to the right edge
+and the cluster is vertically centred, so one of them had to leave the column —
+and the cluster is where hands learn it (ruling 042 put it on the one edge
+nothing else uses), while a card is not muscle memory. `--cluster-width` is
+declared once and read by both rules, so they cannot drift.
+
+**Then the new check found a second one, in the other corner.** `.hud-rail` over
+`.hud-minimap`, **17,367 px²** at 480 px high: the rail's strip and the map share
+the bottom-left corner, and at a laptop's height they met — the map drawn over
+"Controls" and "Settings". Two attempts that did not work, both worth recording:
+a media query shrinking `.minimap-canvas` changed nothing, because
+`client/render/minimap.js` sets `canvas.style.width` so the displayed size
+follows `MINIMAP_SIZE` — **an inline style beats any stylesheet rule** — and
+shrinking alone left 12,425 px², because both panels are anchored to the same
+corner. The answer is the shape CG97 itself used: the page publishes
+`--minimap-space`, `.hud-side` reads it, and the rail ends above the map. CSS
+cannot measure a sibling; one value with two readers can.
+
+**Looked at afterwards**, at both sizes: the inspector is clear, the map is 104 px
+on a short window, the rail shows what fits and scrolls for the rest (CG95), and
+nothing overlaps.
+
+**Measured.** Suite **2,181 twice**; `access` **196 s of 210** (reach_smoke 114,
+a11y_smoke 83). The run reported six leaked browsers and they were a
+**neighbour's**: the owner was `node tools/browser-shot.mjs …?join=…`, a tool
+this repo does not have, and they were gone by themselves a minute later. Second
+time that message has fired on somebody else's work, which is why it says "or a
+neighbour's run on this machine" since the detector was rewritten.

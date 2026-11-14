@@ -326,6 +326,40 @@ try {
   check("no visible control is removed from the keyboard's reach",
     tabbable.length === 0, tabbable.join(", "));
 
+  // **And no panel sits on another** (CG97, 2026-11-14). The check above asks
+  // whether a CONTROL is clickable, which is what caught the cluster's first
+  // placement sitting on four build buttons (`.camera-cluster`'s own comment
+  // says so) — and it is blind to a control sitting on CONTENT. The camera pad
+  // was drawn over the inspector's value column for the life of K1: 33,792 px²
+  // at 1280x720 and 35,328 at 800x480, with "Land value 0 … Traffic 0" and half
+  // the summary behind the buttons, and every control still perfectly
+  // clickable. Panels are boxes; boxes either overlap or they do not.
+  const PANEL_SCAN = () => {
+    const names = [".hud-rail", ".hud-inspector", ".hud-advisor", ".camera-cluster",
+      ".hud-minimap", ".hud-toolbar", ".hud-build", ".hud-top"];
+    const boxes = [];
+    for (const name of names) {
+      const el = document.querySelector(name);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      boxes.push({ name, r });
+    }
+    const out = [];
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const a = boxes[i].r; const b = boxes[j].r;
+        const dx = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const dy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        // A pixel of rounding is not an overlap; a hundred is a panel on a panel.
+        if (dx > 2 && dy > 2) out.push(`${boxes[i].name} over ${boxes[j].name} (${Math.round(dx * dy)}px²)`);
+      }
+    }
+    return out;
+  };
+  const stacked = await page.evaluate(PANEL_SCAN);
+  check("no panel is drawn on top of another", stacked.length === 0, stacked.join(", "));
+
   // **Every control in a drawer has a rule** (CG96, 2026-11-14). The inbox, the
   // roster, the history, the chat and the photo-save had no rule in
   // `style.css` at all, so they drew as Chromium's grey default buttons butted
@@ -399,6 +433,10 @@ try {
     }
     return out;
   });
+  const shortStacked = await shortPage.evaluate(PANEL_SCAN);
+  check("no panel is drawn on top of another in a short window",
+    shortStacked.length === 0, shortStacked.join(", "));
+
   check("no control is outside a short window, or its container scrolls to it",
     offscreen.length === 0, offscreen.slice(0, 6).join(", "));
 

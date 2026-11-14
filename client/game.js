@@ -367,10 +367,31 @@ export async function startGame(root, given = {}) {
   let hud = createHud(hudRoot, hudOptions);
 
   let minimap = makeMinimap();
+  // **The rail stops where the map starts** (CG97's neighbour, 2026-11-14).
+  // Both are anchored to the bottom-left corner — the rail's strip is bounded
+  // by the bottom panel and the map sits on the same floor — so at 480 px high
+  // they overlapped by 17,367 px², with the map drawn over "Controls" and
+  // "Settings". CSS cannot measure a sibling and the map's size is set in
+  // `minimap.js` (an inline style, which a media query cannot beat), so the
+  // page publishes the room it takes and `.hud-side` reads it. One value, two
+  // readers. The map keeps the space while it is hidden, which costs the rail
+  // nothing it cannot scroll past (CG95).
+  if (hud.minimapCanvas) {
+    const taken = hud.minimapCanvas.style.height || "0px";
+    document.documentElement.style.setProperty("--minimap-space", `calc(${taken} + 2.6rem)`);
+  }
   function makeMinimap() {
     if (!hud.minimapCanvas) return undefined;
     return createMinimap(hud.minimapCanvas, state, renderer.view, {
       style,
+      // **A short window has room for one of them** (CG97's neighbour). The
+      // rail is bounded and scrolls (CG95) and this is anchored above the
+      // bottom panel, so on a laptop with two toolbars they overlapped by
+      // 17,367 px². The map gives way, not the controls — and it shrinks rather
+      // than hiding, because a panel that disappears is one a player cannot
+      // find again. Read at boot: a window resized afterwards gets it at the
+      // next load, and the rail scrolls meanwhile.
+      size: globalThis.innerHeight !== undefined && globalThis.innerHeight < 640 ? 104 : undefined,
       onJump: (tile) => { focusOn(renderer.view, tile.x, tile.y); hud.refresh(); },
     });
   }
