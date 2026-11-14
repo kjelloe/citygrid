@@ -18009,3 +18009,11 @@ its own gate**, and the set was already at 95% before this round. 360 s is 1.23�
 the measurement, the ratio `sweep` carries, and 23% of headroom over a 12%
 spread. The contents are in the comment, because a restatement without them is a
 raise to fit.
+
+**`quick` read 181 s of a 180 s budget in the same round, and that one is not a
+finding**: the runner printed `NOT ALONE` beside it — one other node process was
+alive — and this project's own rule is that a timing from a shared machine is
+not a reading. All eight gates green (lobby_smoke 64, mvp_acceptance 34,
+client_smoke 25, offline_smoke 17, save_smoke 18, update_smoke 10, worker_smoke
+9, serve_smoke 5). It was run because CG4 moves the build hash, which is what
+`update_smoke` and `offline_smoke` exist to check.

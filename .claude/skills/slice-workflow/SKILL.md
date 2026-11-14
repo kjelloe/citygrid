@@ -150,14 +150,19 @@ node tools/gates.mjs sweep     # and the 200-game balance sweep when the slice i
 node tools/gates.mjs region    # four seats, five arms — a multiplayer RULE needs this one (X4g), ~3 min
 node tools/gates.mjs kits      # one picture per catalogue definition and per kit, ~6 min
 node tools/gates.mjs film      # the sixty-second storyboard, every frame counted, ~5 min (F2)
-node tools/gates.mjs room      # the room as a PAGE: eight browsers, one of them a phone, ~3 min
+node tools/gates.mjs room      # the room as a PAGE: twelve browser contexts, one a phone, ~5 min
 node tools/gates.mjs wire      # and over time: room_soak and room_churn, one order and one hash, ~2 min
 node tools/gates.mjs release   # eight scripted clients on one region, one hash (X7), ~1 min
 ```
 
 Sixteen sets. **`room` split at X8** (2026-10-13), the seventh time M2's rule has fired: it hit
 305 s of a 300 s budget when X8 gave `room_smoke` three more clicks, so the browsers kept the name
-and the two scripted soaks became `wire`. **`quick` is two minutes again since M14** — it had grown to 560 s of a 600 s budget,
+and the two scripted soaks became `wire`. **Restated to 6 min on 2026-11-14**, which is the eighth time that rule has fired and the first
+time it was restated rather than split: 228 s before CG6 and CG25, **292 s after**, timed back to
+back. The accident that measured it is the lesson — the first baseline attempt stashed the gate's
+file and read 224 s, the stash was EMPTY because both blocks were already committed, so that run was
+the same code as the 251 s one twenty minutes earlier. **A budget inside its own gate's spread
+cannot tell growth from noise**; this one was at 95% before the round. **`quick` is two minutes again since M14** — it had grown to 560 s of a 600 s budget,
 so the four heavy interface gates left it for `screens` (driven) and `access` (audited). A slice
 that touches the HUD, the lobby or the input layer runs `quick` AND `screens`; one that moves a
 control, a label or a colour runs `access` as well. `region` and `release` are the two most often
