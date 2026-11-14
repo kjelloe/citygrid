@@ -17509,3 +17509,40 @@ told any events were meant to change.
 `room_soak` and `room_churn` are the gates that compare a room's hash with its
 clients' on a real socket, which is CG1's whole subject. Era 31 stands: the
 deputy does not undo, so no sweep number moves.
+
+### slice-CG5: the room's hash, compared rather than stored (2026-11-14)
+
+A frame carries the room's own state hash once a sim-month (plan.md §3.7.9), and
+`client/transport/socket.js` has put it in a field — `room: frame.hash` — since
+X1c. **Nothing compared it.** The page's desync detector asked the other
+question, which is the W2 seam: is my mirror faithful to my own simulation.
+Whether the page was playing the same city as the authority was checked by
+`tools/room_soak.mjs` and by nothing a player ever runs — so CG1's divergence,
+and any other, was invisible in play.
+
+**Two comparisons now**, and the comment beside them says they are two
+questions. The room's half asks for a resync when it disagrees, **at most once
+in ten seconds** (`RESYNC_GAP_MS`, the figure the item named): a resync is a
+whole save on the wire, and a page whose simulation is permanently elsewhere must
+not make the room serve saves every sim-month for ever. `resyncsSkipped` counts
+what the gap swallowed, because *"it asked once"* and *"it stopped noticing"*
+look the same from outside.
+
+**The session-shape test caught the API half.** `roomDesyncs` and
+`resyncsSkipped` went on the mirror session, and *"all three sessions are the
+same session (the drop-in claim)"* went red at once: a member list IS the API,
+and a local session that lacked two getters is a second API a UI module would
+find at a player's expense. The local session answers 0 for both, with a line
+saying why — no authority, so nothing to disagree with.
+
+**The gate reads it**, because a detector nothing reads can rot: `room_smoke`
+now asserts *neither client disagreed with the ROOM, and it was asked at all* —
+the second half matters, since zero disagreements over zero checks is what a
+detector that never ran looks like. Measured on eight browsers:
+`{"desyncs":0,"checks":193,"room":0,"skipped":0}` for both watched clients, with
+the room's own hash matching all eight.
+
+**Measured.** Suite **2,179 twice**; `room_smoke` green at load 18 (its timing is
+void at that load, as ever); the two unit tests drive a room that disagrees from
+a chosen reply onwards and a room that always disagrees — one resync across four
+sim-months.

@@ -307,3 +307,58 @@ test("a resync reaches the page as a change it can say something about (X6)", as
     "an ordinary frame was announced as a resync");
   assert.equal(changes.length, 2, "a pushed frame was dropped");
 });
+
+// --- CG5: the room's hash, compared rather than stored ----------------------
+
+/** The echo transport with a ROOM behind it that may disagree.
+ *
+ * `room` is the field a real socket fills from `frame.hash` — the room's own
+ * state once a sim-month (plan.md §3.7.9) — and until 2026-11-14 the page
+ * stored it and compared nothing. `wrongAfter` makes the room disagree from a
+ * given reply onwards, which is what a divergence looks like from the page's
+ * side: the simulation is fine and the authority says otherwise. */
+function roomEcho(inner, { wrongAfter = Infinity } = {}) {
+  let replies = 0;
+  const resyncs = [];
+  return {
+    get frames() { return inner.frames; },
+    get pending() { return inner.pending; },
+    get resyncs() { return resyncs.length; },
+    async post(message) {
+      const reply = await inner.post(message);
+      replies += 1;
+      return { ...reply, room: replies >= wrongAfter ? "0000deadbeef" : reply.hash };
+    },
+    resync() { resyncs.push(Date.now()); },
+    dispose() { inner.dispose(); },
+  };
+}
+
+test("a room that disagrees with the page is a desync the page notices", async () => {
+  // CG5. The frame carries the room's hash once a month and the page kept it in
+  // a field: a divergence — CG1 was one source — went unnoticed in play, and
+  // `tools/room_soak.mjs` was the only thing in the project that compared.
+  const transport = roomEcho(createEchoTransport(), { wrongAfter: 2 });
+  const session = await openMirrorSession({ options: OPTIONS }, transport);
+  await session.apply({ type: CMD_JOIN, actor: 1, seat: 1, name: "Mayor" });
+  assert.equal(session.roomDesyncs, 0, "a room that agreed was reported as a desync");
+
+  // Past a month, so the check runs, and with the room now disagreeing.
+  await session.tick(TICKS_PER_MONTH + 1);
+  assert.equal(session.roomDesyncs > 0, true, "the room disagreed and the page did not notice");
+  assert.equal(transport.resyncs, 1, "the page did not ask to be put back");
+});
+
+test("a page that always disagrees asks to be put back once, not every month", async () => {
+  // The limit the item asks for: a client whose simulation is permanently
+  // elsewhere must not ask for a full save every sim-month for ever — that is
+  // the room paying for one broken page, and `resync` sends the whole city
+  // (CG7's own throttle is the other half of this, on the server's side).
+  const transport = roomEcho(createEchoTransport(), { wrongAfter: 1 });
+  const session = await openMirrorSession({ options: OPTIONS }, transport);
+  await session.apply({ type: CMD_JOIN, actor: 1, seat: 1, name: "Mayor" });
+  for (let month = 0; month < 4; month += 1) await session.tick(TICKS_PER_MONTH + 1);
+  assert.ok(session.roomDesyncs >= 4, `only ${session.roomDesyncs} months were checked`);
+  assert.equal(transport.resyncs, 1,
+    `the page asked for ${transport.resyncs} resyncs in four sim-months`);
+});

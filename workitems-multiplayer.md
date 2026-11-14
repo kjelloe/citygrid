@@ -25,7 +25,7 @@ which is what these blocks are for, so it is corrected rather than deleted.
 | ~~**CG1**~~ | ~~undo is a module global shared by every room in a process~~ — **built 2026-11-14**: `state.undo`, one record per seat, hashed, saved at `SAVE_VERSION` 9, bounded by `LIMITS.UNDO_WRITES` (2,048 writes; a 40-tile road is 158). Both of the audit's accept criteria are tests, the fixtures were re-pinned, and the record FILLS in them — 14 of founding's 15 steps hold one | — |
 | **CG7** | hardening, **two halves built 2026-11-13** (the forwarded address is nginx's appended entry; a room's size is clamped at the registry's door — measured 777 ms at 1024² and **13.9 s at 4096²** on the thread every room shares). **Open:** the repo root is served (wants the deploy's own allowlist) and `resync` is unthrottled | v1.1 |
 | **CG102** | Enter and Space do nothing on a focused camera-cluster button — it holds on `pointerdown` only | v1.1, XS |
-| **CG5** | the browser stores `frame.hash` and never compares it, so a desync is invisible in play | v1.1 |
+| ~~**CG5**~~ | ~~the browser stores `frame.hash` and never compares it~~ — **built 2026-11-14**: `client/session.js` compares the room's hash with its own simulation's every sim-month, asks for a resync at most once in ten seconds, and counts both the disagreements and the resyncs the gap swallowed. `room_smoke` reads `roomDesyncs` beside `desyncs` — two questions, and the second is the one a room exists for | — |
 
 **CG95 and CG101 were built on 2026-11-13** and are the reason `reach_smoke` now drives a short
 window at all — see the audit section below. One row per item is the rule these blocks keep, so the
@@ -1051,8 +1051,8 @@ room's hash.
 
 **The P2s, as the ally ranked them** — each one a line here and a page there:
 CG4 a grown city's save is over the 512 KB `create` cap (640 KB at 128×128, four
-seats, 20 years); CG5 the browser stores `frame.hash` and never compares it, so a
-desync is invisible in play; CG6 a host who leaves is never replaced; ~~CG7's two
+seats, 20 years); ~~CG5~~ (**built 2026-11-14**: compared every sim-month, with a
+ten-second floor under the resync it asks for); CG6 a host who leaves is never replaced; ~~CG7's two
 live halves~~ (**built 2026-11-13**: the forwarded address is nginx's appended
 entry, and a room's size is clamped at the registry's door — the repo root and
 the `resync` throttle are what is left of the item); CG8 the

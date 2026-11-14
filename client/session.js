@@ -31,6 +31,12 @@
 
 import { toSave } from "../engine/save.js";
 import { hashState } from "../engine/state.js";
+
+/** How often a page may ask the authority for the whole city (CG5). Ten
+ * seconds, the figure the audit's item named: often enough that a real
+ * divergence heals inside one beat of a player's attention, rare enough that a
+ * client which always disagrees cannot make the room serve saves for ever. */
+const RESYNC_GAP_MS = 10000;
 import { TICKS_PER_MONTH } from "../engine/constants.js";
 import { RESULT } from "../shared/protocol.js";
 import { CMD_UNDO } from "../engine/commands.js";
@@ -121,6 +127,12 @@ export async function openMirrorSession(given = {}, transport) {
   // the check never ran, and those are the two readings a gate most needs to
   // tell apart.
   let checks = 0;
+  /** Months in which the ROOM disagreed with this client (CG5), and the
+   * resyncs the gap swallowed — a number a gate can read, because "it asked
+   * once" and "it never noticed again" look the same from outside. */
+  let roomDesyncs = 0;
+  let resyncsSkipped = 0;
+  let lastResyncAt = 0;
   let clock;
 
   /** Posts, and patches the mirror with what comes back BEFORE the caller is
@@ -146,6 +158,19 @@ export async function openMirrorSession(given = {}, transport) {
     if (month === lastChecked) return;
     lastChecked = month;
     checks += 1;
+    // **And what the ROOM says, which is the comparison that matters in a room**
+    // (CG5, fastengine's audit). A frame carries the room's own hash once a
+    // sim-month and `client/transport/socket.js` put it in a field: the page
+    // compared its mirror with its own simulation — the seam — and nothing with
+    // the authority, so a divergence (CG1 was one source) was invisible in play
+    // and `tools/room_soak.mjs` was the only thing in the project that looked.
+    // Two different questions: the one above is "is my mirror faithful", this
+    // is "am I playing the same city".
+    if (typeof reply.room === "string" && reply.room !== "" && reply.room !== reply.hash) {
+      roomDesyncs += 1;
+      console.error(`ROOM DESYNC at tick ${reply.tick}: this client is ${reply.hash}, the room says ${reply.room}`);
+      askForResync();
+    }
     const mirrored = hashState(state);
     if (mirrored === reply.hash) return;
     desyncs += 1;
@@ -156,7 +181,23 @@ export async function openMirrorSession(given = {}, transport) {
     // sent one. A transport with no authority behind it — the worker, the echo
     // stub — has no `resync` and nothing happens, which is right: a mirror that
     // disagrees with the worker is a bug in the patch, not a divergence.
+    askForResync();
+  }
+
+  /** Asks the authority to send the city again, **at most once in
+   * `RESYNC_GAP_MS`** (CG5). A resync is a whole save on the wire, so a page
+   * whose simulation is permanently elsewhere must not ask for one every
+   * sim-month for ever: that is the room paying for one broken client. The
+   * server's own throttle is the other half and is CG7's. */
+  function askForResync() {
+    const now = Date.now();
+    if (now - lastResyncAt < RESYNC_GAP_MS) {
+      resyncsSkipped += 1;
+      return false;
+    }
+    lastResyncAt = now;
     transport.resync?.();
+    return true;
   }
 
   function announce(command, reply, pushed = false) {
@@ -233,6 +274,10 @@ export async function openMirrorSession(given = {}, transport) {
     get pending() { return transport.pending ?? 0; },
     get desyncs() { return desyncs; },
     get desyncChecks() { return checks; },
+    /** Months the ROOM disagreed (CG5). `desyncs` is the seam — mirror against
+     * simulation — and this is the game: this client against the authority. */
+    get roomDesyncs() { return roomDesyncs; },
+    get resyncsSkipped() { return resyncsSkipped; },
     apply,
     tick,
     /** Undo is a command like any other (Q147). It was a member of its own

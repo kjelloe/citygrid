@@ -277,6 +277,14 @@ local and immediate.
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
 - Desync: a hash mismatch triggers a resync — the server sends the city and the client
   logs the divergent sequence number to a replay artifact. The alarm is loud, never silent.
+  **Two comparisons, not one** (CG5, 2026-11-14): the page checks its mirror against its own
+  simulation (the W2 seam) *and* its simulation against the ROOM's hash, which a frame carries once
+  a sim-month. Until the audit asked, `client/transport/socket.js` put the room's hash in a field
+  and nothing compared it, so a divergence was invisible in play and `tools/room_soak.mjs` was the
+  only thing in the project that looked. A resync is a whole save on the wire, so the page asks for
+  one **at most once in ten seconds** — a client permanently elsewhere must not make the room serve
+  saves for ever — and `resyncsSkipped` counts what the gap swallowed, because "it asked once" and
+  "it stopped noticing" look the same from outside.
   **A resync is a re-join** (X1): the client restarts its reducer from the save in the SNAPSHOT.
   The first cut sent the mirror patch instead and `room_soak` showed it heals nothing — the
   client's own simulation is what diverged, and it writes over a patched mirror at the next frame.

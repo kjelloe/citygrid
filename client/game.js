@@ -640,6 +640,14 @@ export async function startGame(root, given = {}) {
      * can rot, so `worker_smoke` asserts it. */
     get desyncs() { return sim.desyncs; },
     get desyncChecks() { return sim.desyncChecks; },
+    /** How many sim-months the ROOM has disagreed with this client (CG5). A
+     * different question from the one above: that is the seam inside this page,
+     * this is whether the page is playing the same city as the authority.
+     * `room_smoke` reads it, because a detector nothing reads can rot — and
+     * until 2026-11-14 the room's hash arrived in a field and was compared with
+     * nothing at all. */
+    get roomDesyncs() { return sim.roomDesyncs; },
+    get resyncsSkipped() { return sim.resyncsSkipped; },
     /** The room, the seat and the room's played clock — all undefined in
      * singleplayer (X1c). `room_smoke` reads them to prove two browsers are in
      * one city at one hour, and the HUD will show the code once X2 exists. */

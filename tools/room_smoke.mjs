@@ -1470,10 +1470,19 @@ try {
   }
 
   // The desync detector, which is the one thing that must read zero.
+  // **Two questions, and the second one is new** (CG5, 2026-11-14): `desyncs` is
+  // the seam inside each page (mirror against its own simulation, W2), and
+  // `roomDesyncs` is this page against the ROOM — which is the comparison a
+  // room exists for and which the page did not make until the audit asked.
   const desyncs = await Promise.all([a, b].map(({ page }) => page.evaluate(
-    () => ({ desyncs: globalThis.CITY.desyncs, checks: globalThis.CITY.desyncChecks }))));
+    () => ({
+      desyncs: globalThis.CITY.desyncs, checks: globalThis.CITY.desyncChecks,
+      room: globalThis.CITY.roomDesyncs, skipped: globalThis.CITY.resyncsSkipped,
+    }))));
   check("neither mirror disagreed with its own simulation",
     desyncs.every((d) => d.desyncs === 0), JSON.stringify(desyncs));
+  check("neither client disagreed with the ROOM, and it was asked at all",
+    desyncs.every((d) => d.room === 0 && d.checks > 0), JSON.stringify(desyncs));
 
   for (const client of [a, b]) {
     check(`seat ${client.seat} reported no page or console errors`, client.errors.length === 0,

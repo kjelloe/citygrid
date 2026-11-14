@@ -125,6 +125,13 @@ export async function openLocalSession(given) {
     // There is no mirror to disagree with: the reducer is on this thread.
     get desyncs() { return 0; },
     get desyncChecks() { return 0; },
+    /** **No authority, so nothing to disagree with** (CG5). Both are here
+     * because a session is one API — `test/session-remote.test.js` compares the
+     * member lists for exactly this reason, and a UI that read `roomDesyncs`
+     * from one of the two and not the other would find the difference at a
+     * player's expense. */
+    get roomDesyncs() { return 0; },
+    get resyncsSkipped() { return 0; },
     async apply(command) { return run(command); },
     /** Undo is a command like any other since W4 (Q147): it used to be a direct
      * call into the reducer's module, which is a change to the city that could
