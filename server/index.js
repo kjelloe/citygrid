@@ -122,6 +122,10 @@ export async function startServer({
       // is the server-side shadow of the same event and the number a sweep can
       // actually read. It must be 0.
       resyncs: rooms_.reduce((n, { room: each }) => n + each.resyncs(), 0),
+      // **The refused ones beside them** (CG7). A sweep reading `resyncs` alone
+      // cannot tell a quiet box from one refusing a client in a loop, and a
+      // refusal is the number that says somebody is asking far too often.
+      resyncsRefused: rooms_.reduce((n, { room: each }) => n + each.resyncsRefused(), 0),
     };
   }
 
@@ -289,7 +293,7 @@ export async function startServer({
         if (now !== second) { second = now; acted = 0; }
         acted += 1;
         if (acted > LIMITS.COMMANDS_PER_SECOND) {
-          connection.send({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true });
+          connection.send({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command" });
           return;
         }
         mine.submit(seat, message.command);

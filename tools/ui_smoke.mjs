@@ -763,6 +763,35 @@ try {
       `${JSON.stringify(r.before)} -> ${JSON.stringify(r.after)}`);
   }
 
+  // **And the same buttons answer the KEYBOARD** (CG102, 2026-11-14). They held
+  // on `pointerdown` alone, so Enter or Space on a focused one did nothing: a
+  // control a player can tab to and not use. Driven with real key events on the
+  // focused button, because `click()` would prove the mouse's path twice.
+  for (const [selector, what] of [
+    [".camera-pad-left", "the pad pans from the keyboard"],
+    ["#camera-zoom-out", "zoom answers the keyboard"],
+  ]) {
+    const before = await readView();
+    await clusterPage.focus(selector);
+    await clusterPage.keyboard.down("Enter");
+    await clusterPage.waitForTimeout(220);
+    await clusterPage.keyboard.up("Enter");
+    await clusterPage.waitForTimeout(80);
+    const after = await readView();
+    const moved = Math.hypot(after.x - before.x, after.z - before.z) > 0.5
+      || Math.abs(after.span - before.span) > 0.5;
+    check(`the cluster: ${what}`, moved, `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    // And it stops when the key comes up, or a camera keeps panning after the
+    // hand has gone — the worst bug this control can have (`holdable` says so).
+    const resting = await readView();
+    await clusterPage.waitForTimeout(260);
+    const later = await readView();
+    check(`the cluster: ${what} stops on keyup`,
+      Math.hypot(later.x - resting.x, later.z - resting.z) < 0.01
+      && Math.abs(later.span - resting.span) < 0.01,
+      `${JSON.stringify(resting)} -> ${JSON.stringify(later)}`);
+  }
+
   // Home is a press, not a hold, and its promise is the whole city.
   await clusterPage.evaluate(() => {
     const v = globalThis.CITY.renderer.view;

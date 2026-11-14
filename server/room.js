@@ -503,8 +503,47 @@ export function createRoom(given = {}) {
    * what a client sends WHEN it finds one, so this is the server-side shadow of
    * the same event and the one a `/health` sweep can read. */
   var resyncs = 0;
+  /** Asks this room refused because the seat had just had one (CG7). Counted
+   * rather than dropped: telemetry must record failure (CLAUDE.md), and a room
+   * that refused a hundred is a client in a loop, which a sweep reading only
+   * `resyncs` would see as a quiet room. */
+  var resyncsRefused = 0;
+  /** When each seat was last put back. */
+  const resyncedAt = new Map();
+
+  /** **A resync is not free** (CG7, 2026-11-14). It serialises the whole city —
+   * `toSave` through a deep clone, with a `hashState` beside it — which for a
+   * grown 128x128 city is 640 KB a request, on the one thread every room in the
+   * process shares. Nothing throttled it, so a socket sending
+   * `C2S.RESYNC_REQUEST` in a loop was a denial of service with no attacker
+   * required. CG5 put a ten-second floor in the client on the same day; a
+   * hostile client has no floor, so this is the half that counts, and it lives
+   * with the state it protects (ruling 048). Five seconds per seat: looser than
+   * the client's ten so an honest re-ask after a failed heal still gets through,
+   * tighter than anything a loop could use. */
+  const RESYNC_GAP_MS = 5000;
 
   function resync(connection, seat) {
+    const at = now();
+    const last = resyncedAt.get(seat);
+    if (last !== undefined && at - last < RESYNC_GAP_MS) {
+      resyncsRefused += 1;
+      // Soft, like the per-seat command rate limit (§3.7.3): a refusal with
+      // words rather than a dropped socket, because a client that asked twice
+      // in a second is usually one that has just started and is catching up.
+      // **`of: "resync"`, and the field is the point.** A soft refusal spends
+      // the client's oldest PENDING COMMAND (`client/transport/socket.js`
+      // resolves it `rateLimited`), which is right for the per-seat command
+      // limit and wrong here: a player whose road was accepted would read "too
+      // many messages at once" because the room declined to re-send the city.
+      // A reload-reload inside five seconds is enough to reach it. One field
+      // rather than a new RESULT code in three layers (`a-refusal-needs-words-
+      // and-a-warning` cuts both ways: the words have to be about the right
+      // thing).
+      connection.send({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "resync" });
+      return undefined;
+    }
+    resyncedAt.set(seat, at);
     resyncs += 1;
     const message = {
       type: S2C.SNAPSHOT, seat, tick: state.tick, hash: hashState(state),
@@ -531,6 +570,7 @@ export function createRoom(given = {}) {
     beat,
     resync,
     resyncs: () => resyncs,
+    resyncsRefused: () => resyncsRefused,
     hash: () => hashState(state),
     tick: () => state.tick,
     /** The city as bytes a store or a joiner can keep — copied, because

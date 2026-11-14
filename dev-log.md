@@ -17546,3 +17546,47 @@ the room's own hash matching all eight.
 void at that load, as ever); the two unit tests drive a room that disagrees from
 a chosen reply onwards and a room that always disagrees — one resync across four
 sim-months.
+
+### slice-CG7b and slice-CG102: a resync is not free, and a held button answers the keyboard (2026-11-14)
+
+**CG7b — the half CG5 could not cover.** Yesterday's slice gave the PAGE a
+ten-second floor under asking to be put back. A hostile client has no floor, and
+`resync` serialises the whole city — `toSave` through a deep clone with a
+`hashState` beside it, 640 KB for a grown 128² city — on the one thread every
+room in the process shares. Nothing throttled it: `C2S.RESYNC_REQUEST` in a loop
+was a denial of service with no attacker required, the same shape as the
+oversized frame that used to kill the server. **Five seconds per seat** now,
+looser than the client's ten so an honest re-ask after a failed heal still gets
+through; the refusals are counted and `/healthz` reports `resyncsRefused` beside
+`resyncs`, because a box reading only the successes sees a quiet room where a
+client is hammering it.
+
+**And the refusal told the player the wrong thing, which is the finding.** A soft
+refusal resolves the client's oldest PENDING COMMAND with `rateLimited` — right
+for the per-seat command limit, and wrong here: a player whose road the room had
+just accepted would read *"Too many messages at once — slow down"* because the
+room declined to re-send the city. Two reloads inside five seconds reach it.
+The refusal now says **what** it refused (`of: "resync"`), the client spends a
+pending command only for `of: "command"` — absent means a command, which is the
+reading it has always had — and `softRefusals` counts the other branch so a test
+can prove it runs. *A refusal needs words* cuts both ways: the words have to be
+about the right thing.
+
+**CG102 — Enter and Space on a held cluster button.** `holdable` acted on
+`pointerdown` alone, so a player who tabbed to the pad, the rotate, the tilt or
+the zoom and pressed Enter got nothing: ruling 042 §1's *"a button that does
+something a key cannot, or the reverse, is a defect"* from the third side, after
+K1 gave every key a button and CG101 gave the keys back their map. `keydown` and
+`keyup` hold and release it, `blur` releases it too — a key held while the focus
+moves away never sends `keyup` to the button it started on — and the OS repeat
+is not a second press. `click` is left to the mouse on purpose: a browser fires
+it for Enter and Space as well, which would be a second press on top of the key.
+
+`ui_smoke` drives it with real key events on the focused button, and asserts
+both halves: the pad pans (x 29.18 → 26.89) and the zoom changes the span
+(38.4 → 48.0), and **each stops on keyup** — a camera that keeps panning after
+the hand has gone is the worst bug this control can have, which `holdable`'s own
+comment has said since K1.
+
+**Measured.** Suite **2,181 twice**; `wire` **112 s of 180**; `ui_smoke` 227
+checks green.

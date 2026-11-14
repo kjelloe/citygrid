@@ -138,6 +138,9 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
    * one has a sentence to show and the others have "the room could not be
    * reached". */
   let endedBecause;
+  /** Soft refusals that were not about a command (CG7): a throttled resync.
+   * Counted because a silent branch is one nothing can prove runs. */
+  let softRefusals = 0;
   let endedListener;
   let listener;
   let chatListener;
@@ -289,7 +292,19 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
         // **Soft is a result, hard is the end.** A rate limit is one command's
         // answer and never a disconnect (§3.7.3); anything else means the door
         // said no and the player has a sentence to read.
-        if (message.soft) waiting.shift()?.resolve({ ...fullPatch(), type: "result", result: RESULT.RATE_LIMITED, events: [] });
+        // **Only a refusal ABOUT A COMMAND spends one** (CG7, 2026-11-14).
+        // `of` says what the room declined: a throttled resync is not an answer
+        // to anything the player posted, and resolving the oldest pending
+        // command with it told a player their accepted road was refused.
+        // Absent on an older server, which means a command — the reading it
+        // has always had.
+        if (message.soft && (message.of ?? "command") === "command") {
+          waiting.shift()?.resolve({ ...fullPatch(), type: "result", result: RESULT.RATE_LIMITED, events: [] });
+        } else if (message.soft) {
+          // Nothing to resolve: the city is unchanged and the ask may be
+          // repeated later. The session's own gap is what decides when.
+          softRefusals += 1;
+        }
         else {
           // Remembered for the close that follows: a kick arrives on a session
           // with nothing pending, so rejecting the (empty) queue tells nobody.
@@ -307,6 +322,10 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
 
   return {
     get seat() { return seat; },
+    /** Soft refusals the room sent that were not about a command — a throttled
+     * resync (CG7). Exposed so a gate can prove the branch runs rather than
+     * trusting that it does. */
+    get softRefusals() { return softRefusals; },
     /** The room this client is in, which the HUD shows and the lobby copies. */
     get room() { return code; },
     /** How long the room has PLAYED, in seconds. The light cycle reads it so

@@ -170,6 +170,26 @@ export function createCameraCluster(root, { controller, onOpen, onMode } = {}) {
     for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
       node.addEventListener(type, stop);
     }
+    // **And the keyboard holds it too** (CG102, fastengine's keyboard port).
+    // These buttons acted on `pointerdown` alone, so Enter or Space on a focused
+    // one did nothing at all — a control a player can TAB to and not use, which
+    // is ruling 042 §1's "a button that does something a key cannot, or the
+    // reverse, is a defect" from the third side. A browser also fires `click`
+    // for Enter and Space, which would be a second press on top of this, so the
+    // key events are what we listen to and `click` stays the mouse's.
+    node.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();                 // Space would scroll the page
+      if (event.repeat) return;               // the OS repeat is not a new press
+      controller?.holdCamera?.(id, true, axis);
+    });
+    node.addEventListener("keyup", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      stop();
+    });
+    // A key held while the focus moves away never sends `keyup` here.
+    node.addEventListener("blur", stop);
     held.push(stop);
   }
 

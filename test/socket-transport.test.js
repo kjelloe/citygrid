@@ -533,3 +533,26 @@ test("the host's removal is a message and nothing else", async () => {
   assert.ok(asked, "no kick message was sent");
   assert.equal(asked.seat, 2);
 });
+
+test("a throttled resync does not spend a pending command", async () => {
+  // CG7, 2026-11-14. A soft refusal resolves the oldest PENDING command with
+  // `rateLimited`, which is right for the per-seat command limit and wrong for
+  // a throttled resync: a player whose road the room accepted would read "too
+  // many messages at once" because the room declined to re-send the city. Two
+  // reloads inside five seconds reach it.
+  //
+  // `of` is what the server says it refused, and an older server that sends
+  // none means a command — the reading it has always had.
+  const { transport, socket } = await connected();
+  const posted = transport.post({ type: "apply", command: { type: CMD_SET_TAX, actor: 1, rate: 11 } });
+  socket.push({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "resync" });
+  assert.equal(transport.softRefusals, 1, "the resync refusal was not counted");
+  assert.equal(transport.pending, 1, "the resync refusal spent the pending command");
+
+  // The command's own refusal still answers it.
+  socket.push({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command" });
+  const answered = await posted;
+  assert.equal(answered.result, RESULT.RATE_LIMITED);
+  assert.equal(transport.pending, 0);
+  transport.dispose();
+});

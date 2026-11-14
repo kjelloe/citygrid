@@ -244,3 +244,44 @@ test("every command the client issues is one a socket may send", () => {
     assert.ok(why.length > 20, `${type}'s reason is too short to be one`);
   }
 });
+
+// --- CG7's last live half: a resync is not free ------------------------------
+
+test("a seat may be put back, but not as often as it likes", () => {
+  // `resync` serialises the WHOLE city — `toSave` through a `JSON.parse(
+  // JSON.stringify(...))` and a `hashState` beside it — which for a grown
+  // 128x128 city is 640 KB a request, on the one thread every room in the
+  // process shares. Nothing throttled it: a socket that sends
+  // `C2S.RESYNC_REQUEST` in a loop is a denial of service with no attacker
+  // required, which is the shape `an-error-event-with-no-listener` had.
+  //
+  // CG5 put a ten-second floor in the CLIENT on 2026-11-14. A hostile client
+  // does not have one, so this is the half that matters, and it belongs with
+  // the state it protects (ruling 048).
+  let clock = 0;
+  const { room, one, two } = roomWithTwo({ now: () => clock });
+  const sent = (wire) => wire.sent.filter((m) => m.type === "snapshot").length;
+
+  room.resync(one, 1);
+  assert.equal(sent(one), 1, "the first ask was not answered");
+  room.resync(one, 1);
+  assert.equal(sent(one), 1, "a second ask inside the window sent another city");
+  const refused = one.last("refused");
+  assert.ok(refused, "a refused resync said nothing at all");
+  assert.equal(refused.soft, true, "a throttled resync closed the socket");
+
+  // Another seat is not held up by the first one's asking.
+  room.resync(two, 2);
+  assert.equal(sent(two), 1, "one seat's throttle blocked another's");
+
+  // And past the window the same seat may ask again.
+  clock += 60 * 1000;
+  room.resync(one, 1);
+  assert.equal(sent(one), 2, "the window never opened again");
+
+  // The refusals are counted, because telemetry must record failure
+  // (CLAUDE.md): a room that refused a hundred is a client in a loop, and a
+  // sweep reading only `resyncs` would see a quiet room.
+  assert.equal(room.resyncsRefused(), 1, `${room.resyncsRefused()} refusals counted`);
+  assert.equal(room.resyncs(), 3, `${room.resyncs()} resyncs counted`);
+});

@@ -56,7 +56,8 @@ convention — one path a monitoring sweep hits across every port on the machine
 ```json
 { "ok": true, "build": "43879f3c6729", "uptimeSeconds": 412, "rssMb": 83,
   "rooms": 2, "seats": 5,
-  "jitter": { "p50Ms": 100, "p99Ms": 102, "maxMs": 104 }, "resyncs": 0 }
+  "jitter": { "p50Ms": 100, "p99Ms": 102, "maxMs": 104 }, "resyncs": 0,
+  "resyncsRefused": 0 }
 ```
 
 - **`rssMb`** because the box caps this process and a sweep should see the climb
@@ -68,6 +69,10 @@ convention — one path a monitoring sweep hits across every port on the machine
   seat in somebody's city. `test/deploy.test.js` holds the body against the
   sample above — same keys, and nothing whose name looks private — because the
   deploy script's own tripwire reads it *after* a deploy, which is the wrong end.
+- **`resyncsRefused`** is the other half (CG7, 2026-11-14): a resync serialises
+  the whole city, so a seat may have one every five seconds and no more. A
+  number climbing here is a client asking in a loop — which a box reading
+  `resyncs` alone would see as a quiet room.
 - **`resyncs` must be 0.** The monthly state hash is compared on the client —
   the only place that holds both numbers — so the server cannot count desyncs;
   a resync request is what a client sends when it finds one, which is the
