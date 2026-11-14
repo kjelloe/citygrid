@@ -1067,8 +1067,13 @@ the browser's own — *"the shot pairs agree to within glyph anti-aliasing"*, so
 confirmed by two renderings). ~~**CG95**~~ is **built**: the rail had no overflow rule, and it took
 a ROOM to see — singleplayer's rail is seven buttons ending at 423 px of a 480 px window, a room's
 is nine and **Settings sat at 522**. It scrolls now, the way the phone's row does one media query
-down. Open: **CG96** (the inbox, history, roster, chat and photo panels have no CSS rule at all, so
-they are Chromium's grey defaults), **CG97** (the camera cluster draws over the advisor and the
+down. ~~**CG96**~~ (the inbox, history, roster, chat and photo panels had no CSS rule at all, so
+they were Chromium's grey defaults) is **built 2026-11-14**: one rule set in `.drawer-close`'s
+shape, the retro skin's own selector list extended with the five, and `reach_smoke` asking whether
+every visible HUD button has the page's font and a corner radius — twice, once in singleplayer and
+once with a room's panels open, because that is where the five live. The shots said two things the
+item did not: the roster read "Mayor 1playing", and the first fix ellipsised my own seat to "M…".
+Open: **CG97** (the camera cluster draws over the advisor and the
 inspector), **CG98** (no `color-scheme: dark`, so scrollbars and selects stay light on a dark
 panel), **CG99** (`.budget-books` is `nowrap` in a 280 px drawer), **CG100** (Settings is 13
 ungrouped rows, about 20% visible at 800×480).
