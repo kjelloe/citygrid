@@ -340,6 +340,12 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
     /** **The server owns the clock** (plan.md §3.6). The session reads this and
      * keeps no interval of its own; the ticks ride the frames. */
     roomClock: true,
+    /** **And the room owns the city** (CG66). The session reads this and offers
+     * no `load`, so the saves drawer locks Load and Import rather than offering
+     * a player a button that would replace this page's reducer and leave it
+     * playing a city the room has never heard of. Save and Export stay: taking
+     * a copy of the room's city home costs the room nothing. */
+    roomCity: true,
     /** What speed the ROOM is running at, and whether this client may change it
      * (X2d). The HUD reads both: a seat that is not the host gets no speed
      * control at all rather than one that does nothing — ruling 029's rule, and
@@ -387,6 +393,19 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
     post(message) {
       if (closed) return Promise.reject(new Error("the room is closed"));
       if (message.type === "init") {
+        // **The init is the JOIN, and a join happens once** (CG66). Any init
+        // used to become the next welcome's: `joining` was replaced with a
+        // fresh `{resolve, reject, open: false}`, which shut `sendOrHold` — so
+        // a load inside a room HELD every command, ready, start, speed, kick,
+        // chat and resync until the room's next welcome, which only a
+        // reconnect produces, and then answered with the room's city rather
+        // than the save's. A room's city is the room's; the session offers no
+        // load at all in one (`roomCity`), and this is the floor under that,
+        // because a door nobody can see is closed is the worst shape a
+        // failure can take.
+        if (joining !== undefined) {
+          return Promise.reject(new Error("a room owns its city: it cannot be given another"));
+        }
         if (message.content !== undefined) content = message.content;
         return new Promise((resolve, reject) => { joining = { resolve, reject, open: false }; });
       }

@@ -326,6 +326,12 @@ const FILLED_BY_ITS_RENDERER = {
   // answer the reducer gives, and this is the only one of the eleven with a
   // token in it — which is why it was the only one that could show a brace.
   "result.notOwner": ["player"],
+  // `client/storage/saves.js` → `slotLabel(slot)`, filled by the drawer's own
+  // buttons and by the status line (CG67). It used to be a literal in `hud.js`
+  // and the status line had no name for a slot at all, so it printed the
+  // storage key: `Saved to slot1` beside a button marked `Slot 1`. One rule,
+  // two readers, and the key is assembled at the call now.
+  "hud.slot.numbered": ["number"],
 };
 
 const tokensOf = (value) => [...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);

@@ -224,11 +224,20 @@ try {
     modifier: /shiftKey/.test(document.querySelector("#rail-saves")?.outerHTML ?? ""),
     emptyDisabled: [...document.querySelectorAll(".saves-load .slot")]
       .filter((b) => b.disabled).map((b) => b.dataset.slot),
+    // **The other arm of CG66.** In a room the load row and Import are locked
+    // (`data-locked="room"`, asked in `room_smoke`), and "locked in a room" is
+    // only a finding if the same controls are free everywhere else — a flag
+    // read from the wrong place would lock a singleplayer city's drawer and
+    // every other row here would still pass.
+    locked: [...document.querySelectorAll(".hud-saves [data-locked]")]
+      .map((b) => b.id || b.className),
   }));
   check("the saves drawer has a row to save to and a row to load from",
     rows.save >= 3 && rows.load >= 4, JSON.stringify(rows));
   check("and an empty slot is disabled on the load row, not missing from it",
     rows.emptyDisabled.length > 0, `disabled: ${rows.emptyDisabled.join(", ") || "none"}`);
+  check("and nothing in a singleplayer drawer is locked to a room (CG66)",
+    rows.locked.length === 0, rows.locked.join(", ") || "none");
 
   // A city worth telling apart from the one in slot1.
   await second.evaluate(() => globalThis.CITY.resume());

@@ -41,6 +41,7 @@ import { chronicleRows } from "./chronicle-model.js";
 import { PLAYER_ACTIVE, PLAYER_AFK } from "../../engine/constants.js";
 import { PING_MESSAGES, PING_LABELS } from "./ping-model.js";
 import { RESULT } from "../../shared/protocol.js";
+import { slotLabel } from "../storage/saves.js";
 
 const BAND_CLASS = ["good", "fair", "severe", "none"];
 
@@ -80,7 +81,7 @@ function el(tag, className, text) {
 
 export function createHud(root, {
   state, seat, controller, onOverlay, onSpeed, onUndo,
-  onSave, onLoad, onExport, onImport, slots,
+  onSave, onLoad, onExport, onImport, slots, canLoad = true,
   onQuestChoice, quests, onTax, onFunding, onLoan, onNewCity, onSettings, onStatistics, onHelp, minimap,
   onResolveRequest, onWithdrawRequest, onFileRequest, onFocusTile, onPing, onSetPolicy,
   onSetStatus, onLeaveRoom, onSay, onKick, onReady, onStart, room = undefined,
@@ -477,10 +478,8 @@ export function createHud(root, {
     const row = el("div", `saves-row saves-${kind}`);
     row.append(el("span", "saves-label", t(kind === "save" ? "hud.saveTo" : "hud.loadFrom")));
     for (const slot of wanted) {
-      const name = slot === slots.auto
-        ? t("hud.slot.auto")
-        : t("hud.slot.numbered", { number: slot.replace("slot", "") });
-      const button = el("button", "slot", name);
+      const label = slotLabel(slot);
+      const button = el("button", "slot", t(label.key, label.params));
       button.type = "button";
       button.dataset.slot = slot;
       button.dataset.kind = kind;
@@ -498,6 +497,33 @@ export function createHud(root, {
   const manual = [...(slots?.manual ?? [])].filter(Boolean);
   if (manual.length > 0) saveBar.append(slotRow("save", manual));
   saveBar.append(slotRow("load", [...manual, slots?.auto].filter(Boolean)));
+  /** **In a room, Load and Import are locked and say why** (CG66).
+   *
+   * The city is the room's: a load restarts this page's reducer and the room
+   * is never told, so the page would play the save and the room would go on
+   * sequencing commands into the city it has — a divergence whose only witness
+   * is the monthly hash. Pressing the button used to shut the socket's door
+   * instead, holding every command until a reconnect.
+   *
+   * Locked rather than removed, because an empty load slot is already
+   * `disabled` with a reason on it (K7) and a control that vanishes is one a
+   * player cannot find again; `data-locked` is what a gate reads, because
+   * `disabled` alone cannot tell "the room owns this" from "nothing saved
+   * here". Save and Export stay: a copy of the room's city costs the room
+   * nothing. */
+  function lockForRoom(node) {
+    node.disabled = true;
+    node.dataset.locked = "room";
+    node.title = t("hud.roomOwnsCity");
+  }
+  // At build time as well as in `setSlots`: the summaries are read from
+  // IndexedDB and arrive a microtask or two after the drawer exists, and a
+  // button that is pressable for that long is pressable.
+  if (!canLoad) {
+    for (const button of slotButtons) {
+      if (button.dataset.kind === "load") lockForRoom(button);
+    }
+  }
   const exportButton = el("button", "slot", t("hud.export"));
   exportButton.type = "button";
   exportButton.id = "export";
@@ -522,6 +548,13 @@ export function createHud(root, {
   });
   const importLabel = el("label", "slot", t("hud.import"));
   importLabel.append(importInput);
+  if (!canLoad) {
+    lockForRoom(importInput);
+    // The label is what a player presses; a `<label>` has no `disabled`, so it
+    // carries the reason and the class the stylesheet greys out.
+    importLabel.dataset.locked = "room";
+    importLabel.title = t("hud.roomOwnsCity");
+  }
   saveBar.append(exportButton, importLabel);
 
   // --- the advisor ----------------------------------------------------------
@@ -1509,7 +1542,15 @@ export function createHud(root, {
       // **An empty slot cannot be loaded, and says so** (K7). `disabled`, not
       // `aria-disabled`: the second is a label on a button that still works,
       // and a gate cannot tell a player's experience from it.
-      if (button.dataset.kind === "load") {
+      if (button.dataset.kind === "load" && !canLoad) {
+        // **The room's lock outlives a refresh** (CG66). `refreshSlots` runs at
+        // boot, after every save and after a HUD rebuild, and a lock that was
+        // applied once and then overwritten by the next summary would be a
+        // button that quietly came back.
+        lockForRoom(button);
+        button.setAttribute("aria-label",
+          `${t("hud.loadFrom")} ${button.textContent} — ${button.title}`);
+      } else if (button.dataset.kind === "load") {
         button.disabled = !summary;
         button.title = summary ? what : t("hud.slot.loadEmpty");
         button.setAttribute("aria-label",

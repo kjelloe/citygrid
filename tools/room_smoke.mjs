@@ -1512,6 +1512,89 @@ try {
   check("and the reload reported no page error",
     b.errors.length === 0, b.errors.slice(0, 3).join(" | "));
 
+  // --- CG66: a room's city is the room's ------------------------------------
+  //
+  // **Pressing Load in a room shut the socket.** `session.load` posted an
+  // `init`, the transport read it as the next welcome's, and from that moment
+  // every command, ready, start, speed, kick, chat and resync was HELD until a
+  // reconnect — and the load answered then, with the room's city in it and not
+  // the save's. Load and Import were offered all the same.
+  //
+  // Three claims, because they fail separately: the drawer locks the two
+  // controls and says why, the seam refuses a load asked for behind the
+  // drawer's back (`CITY.load` is reachable from a console and from three
+  // gates), and **the room still takes a command afterwards**, which is the
+  // symptom the item was actually about. Asked on seat one, which is the host,
+  // so the saves it writes are its own context's.
+  const drawer = await a.page.evaluate(() => {
+    const read = (selector) => {
+      const node = document.querySelector(selector);
+      if (!node) return { there: false, locked: "absent", why: "" };
+      return {
+        there: true, disabled: node.disabled === true,
+        locked: node.dataset.locked ?? "none", why: node.title ?? "",
+      };
+    };
+    // Open if it is not already: a blind click toggles a drawer shut.
+    const rail = document.querySelector("#rail-saves");
+    if (rail?.getAttribute("aria-expanded") !== "true") rail?.click();
+    return {
+      save: read("#save-slot1"), load: read("#load-slot1"), auto: read("#load-autosave"),
+      exported: read("#export"), imported: read("#import"),
+    };
+  });
+  check("in a room the drawer still offers Save and Export",
+    drawer.save.there && drawer.save.disabled === false
+      && drawer.exported.there && drawer.exported.disabled === false,
+    JSON.stringify({ save: drawer.save, export: drawer.exported }));
+  check("and locks Load, the autosave and Import, in words",
+    [drawer.load, drawer.auto, drawer.imported].every((c) => c.there && c.disabled
+      && c.locked === "room" && c.why.length > 10 && /[{}]/.test(c.why) === false),
+    JSON.stringify({ load: drawer.load, auto: drawer.auto, import: drawer.imported }));
+
+  const noLoad = await a.page.evaluate(async () => {
+    const city = globalThis.CITY;
+    const line = () => document.querySelector(".hud-status")?.textContent ?? "";
+    const before = { hash: await city.hash(), tick: city.state.tick };
+    // Save first: a load of an empty slot never reaches the seam at all, so
+    // the refusal this measures would be the empty slot's.
+    const saved = await city.save("slot1");
+    const afterSave = line();
+    const loaded = await city.load("slot1");
+    return { saved, loaded, before, afterSave, status: line(), hash: await city.hash() };
+  });
+  check("a save is still this page's to take in a room", noLoad.saved === true,
+    `${noLoad.saved}: ${noLoad.afterSave}`);
+  // **Its own sentence, not the one before it.** A status line that did not
+  // change would read as "in words" to any length check, and the message a
+  // refused load needs is the one thing a player gets instead of a city.
+  check("and a load asked for behind the drawer's back is refused, in words",
+    noLoad.loaded === false && noLoad.status.length > 10
+      && noLoad.status !== noLoad.afterSave && /[{}]/.test(noLoad.status) === false,
+    `${noLoad.loaded}: "${noLoad.afterSave}" → "${noLoad.status}"`);
+  check("and the city the page is playing did not change",
+    noLoad.hash === noLoad.before.hash, `${noLoad.before.hash} → ${noLoad.hash}`);
+
+  // **The door.** The CG66 symptom: a command posted after the load never
+  // reached the room. One road, through the seam, answered by the room.
+  const afterRefusal = await a.page.evaluate(async () => {
+    const city = globalThis.CITY;
+    const { width, height, tiles } = city.state;
+    for (let z = height - 12; z > 6; z -= 1) {
+      for (let x = 4; x + 6 < width - 4; x += 1) {
+        const cells = Array.from({ length: 6 }, (unused, i) => z * width + x + i);
+        const clear = cells.every((i) => tiles.terrain[i] !== 3 && tiles.terrain[i] !== 4
+          && tiles.road[i] === 0 && tiles.buildingId[i] === 0);
+        if (!clear) continue;
+        const outcome = await city.apply({ type: "placeRoad", actor: city.seat, runs: [cells[0], 6] });
+        return { result: outcome.result, pending: city.pending };
+      }
+    }
+    return { result: "no dry ground" };
+  });
+  check("and the room still takes a command after a refused load",
+    afterRefusal.result === "ok" && afterRefusal.pending === 0, JSON.stringify(afterRefusal));
+
   // --- CG6: the host closes their tab, and the room is handed on ------------
   //
   // **A room of its own**, because the handover waits for the seat's HOLD to

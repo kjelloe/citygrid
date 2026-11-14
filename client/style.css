@@ -770,6 +770,9 @@ button, [role="button"] {
 .saves-row { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .saves-label { flex: 0 0 auto; font-size: 0.78rem; opacity: 0.7; text-transform: uppercase; letter-spacing: 0.03em; }
 .hud-saves .slot[disabled] { opacity: 0.45; cursor: default; }
+/* A load locked because the city is the ROOM's (CG66). `<label>` has no
+   `disabled`, so the lock is a data attribute and both readers use it. */
+.hud-saves .slot[data-locked="room"] { opacity: 0.45; cursor: default; }
 .hud-saves .slot {
   min-height: 36px;
   padding: 0 0.7rem;

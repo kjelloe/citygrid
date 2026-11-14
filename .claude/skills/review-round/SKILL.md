@@ -876,3 +876,18 @@ clients) was green on the fix that broke the away button; the browser is what po
 clicks a roster, and `room` is the only thing that drives it. Pick the gate by what the change can
 break, not by what is cheap — and remember the four paths the native client mirrors (CLAUDE.md 10):
 `client/mirror.js`, `client/world/`, `client/life/`, `worker/sim-host.js`.
+
+**Ask the reachability sweep's mirror image: where is a control offered that it cannot work?**
+This project asks of every string and command *can the interface reach it* — and CG66 was the same
+question turned round. **Load** and **Import** sat in the saves drawer inside a multiplayer room,
+where a load restarts this page's reducer while the room goes on sequencing commands into the city
+it has: the page would play the save, the room would play the room, and the only witness would be
+the monthly hash. Both controls passed every reachability check in the repo, because reachability is
+measured in one configuration and "it works" is a claim about that configuration.
+
+So the sweep has two halves now, and the second one is a list of CONTEXTS: a room, a spectator seat,
+a held seat under regency, a paused clock, photo mode, the street camera. Walk the controls against
+them and ask what each one does there. Answer in the layer that knows — the seam or the reducer,
+which is where the absent `load` lives (`roomCity`, beside `roomClock`) — then gate both arms, since
+"locked in a room" is only a finding if the same control is free everywhere else
+([[a-control-offered-where-it-cannot-work]]).

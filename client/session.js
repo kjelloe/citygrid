@@ -312,7 +312,21 @@ export async function openMirrorSession(given = {}, transport) {
      * situations apart without knowing what a socket is. */
     kick: transport.kick ? (seat) => transport.kick(seat) : undefined,
     onEnded: transport.onEnded ? (handler) => transport.onEnded(handler) : undefined,
-    async load(saveData) {
+    /** Replace the city with the one in these bytes — **and absent in a room**
+     * (CG66).
+     *
+     * A load is the one change a player can make that the room is never told
+     * about: it restarts this page's reducer, so the city on screen is the
+     * save's and the city the room is sequencing commands into is the room's,
+     * and the only thing that would ever notice is the monthly hash. The room
+     * is the authority; a page in one has no city of its own to replace.
+     *
+     * Absent rather than refusing, because that is how every other thing a
+     * transport cannot do is said here (`say`, `kick`, `setRoomSpeed`,
+     * `onEnded`) — and because the saves drawer has to know before it draws
+     * the buttons, not after a player has pressed one.
+     */
+    load: transport.roomCity === true ? undefined : async function load(saveData) {
       try {
         const reply = await post({ type: "init", save: saveData });
         lastChecked = -1;

@@ -18017,3 +18017,109 @@ not a reading. All eight gates green (lobby_smoke 64, mvp_acceptance 34,
 client_smoke 25, offline_smoke 17, save_smoke 18, update_smoke 10, worker_smoke
 9, serve_smoke 5). It was run because CG4 moves the build hash, which is what
 `update_smoke` and `offline_smoke` exist to check.
+
+### slice-CG66 and CG67: a room's city is the room's (2026-11-14)
+
+The last of the audit's evening-breakers, and the shortest to state: **Load and
+Import were offered inside a room**, and pressing Load shut the socket.
+
+`session.load(save)` posts `{type: "init", save}`. The socket transport read
+every `init` as the JOIN — `post` stored `joining = {resolve, reject,
+open: false}`, which is the flag `sendOrHold` reads — so from that moment every
+command, ready, start, speed, kick, chat and resync was HELD, and nothing in the
+page or the room said a word. The held queue drains on a WELCOME, which only a
+reconnect produces; the load then settled with the ROOM's city in it rather than
+the save's. fastengine found it by driving our own `createSocketTransport` over a
+socket that is a list, and the trace is the item's best line: *hello, cmd, then
+nothing for the load, a command, ready, start and a speed.*
+
+**One message type, two meanings.** The init's precondition — this happens once,
+at the start — lived in a comment and in the author's head. It is a refusal now:
+an init with a `joining` already in hand is an error the caller can read, which
+is the floor under everything else here, because a door nobody can see is closed
+is the worst shape a failure can take.
+
+**And then the question upwards: should the second caller exist at all?** No. In
+a room the city is the ROOM's. A load restarts this page's reducer while the room
+goes on sequencing commands into the city it has, so the page would play the save
+and the room would play the room, and the only witness would be the monthly hash
+(CG5's comparison, which is two weeks old). So the seam says so by having no
+`load` **member** at all in a room — `roomCity`, beside `roomClock`, and absent
+rather than throwing because that is how everything else a transport cannot do is
+said there (`say`, `kick`, `setRoomSpeed`, `onEnded`) and because the saves
+drawer has to know before it draws a button, not after a player presses one.
+
+**Locked, not hidden.** The load row, the autosave and Import carry
+`data-locked="room"`, `disabled` and a sentence: an empty slot is already
+disabled with a reason beside it (K7), a control that vanishes is one a player
+cannot find again, and `disabled` alone cannot tell *the room owns this* from
+*nothing saved here* — which is what the attribute is for and what the gate
+reads. **Save and Export stay**, because a copy of the evening costs the room
+nothing and `CREATE {save}` is how you play it with other people.
+
+**The third door.** `adopt` refuses too, with words on the status line:
+`globalThis.CITY.load` is reachable from a console and from three of this
+project's own gates, and a capability guarded only in the UI is a suggestion.
+
+**CG67 rode along, because it is in the same two functions.** The status line was
+handed the storage key — *"Saved to slot1"*, *"Loaded autosave"*, *"Nothing in
+slot2"* — beside buttons marked *Slot 1* and *Auto*. `slotLabel(slot)` in
+`client/storage/saves.js` is one rule with two readers now; it returns a key and
+its parameters rather than a sentence, because nothing under `storage/` may reach
+the catalogue. **The suite went red the moment the literal left `hud.js`**: the
+call is `t(label.key, label.params)`, which no text search can match to a key, so
+`hud.slot.numbered` is declared in `FILLED_BY_ITS_RENDERER` as one whose caller
+fills it. That red is the instrument working — the same lesson as X3b's inbox and
+M11's `plural()`, one more step along.
+
+**What was tested, and what had never been.** `session.load` had **no test in
+this project at all** before this round: the item is about a load in a room, and
+the load itself was only ever driven by a browser gate. There are two arms now —
+absent in a room, and outside one it restores the city hash for hash — plus the
+transport's two (the second init is refused; the join's own still opens the door)
+and the flag's one. CG67 has the slot-name rule and a list-against-namer test, so
+a fourth slot cannot arrive without a word for it.
+
+**Gated in a browser, both arms.** `room_smoke` asks the three claims that fail
+separately — the drawer still offers Save and Export, it locks the other three in
+words, and **the room still takes a command after a refused load**, which is the
+symptom the item was actually about. `save_smoke` asks the null arm: nothing in a
+singleplayer drawer is locked to a room. "Locked in a room" is only a finding if
+the same controls are free everywhere else.
+
+**Two things the sweep found in the slice's own neighbourhood.** The gate's
+refusal row first asserted only that the status line had words in it, which a
+status line that never changed would pass — it compares with the sentence before
+it now. And `room_smoke.mjs` is one 1,600-line scope: `refused` and `afterLoad`
+were already taken, so the new block made the whole file a syntax error.
+`test/tools.test.js` caught it, which is why that test exists.
+
+**None of the four paths the native client mirrors changed** (`client/mirror.js`,
+`client/world/`, `client/life/`, `worker/sim-host.js`) and there is no wire
+change: `roomCity` is a client-side flag and the refused init never reaches a
+socket. **The build hash moves** all the same, because `data/i18n/` is in it and
+this slice adds two strings — so every client re-pins, which is what
+`update_smoke` and `offline_smoke` are for.
+
+**Measured.** Suite **2,201 twice** (+7: two for the transport's door, one for
+the `roomCity` flag, two for the seam's two arms, two for the slot-name rule).
+`room` green, **222 s of a 360 s budget**, with six new rows on the host's page —
+and one of them prints both fixes in one string: *"Saved to Slot 1" → "The city
+belongs to the room: leave it before loading another"*, where the first half used
+to read `Saved to slot1`. `save_smoke` prints the null arm: *nothing in a
+singleplayer drawer is locked to a room (none)*.
+
+**`quick` is 177 s of a 180 s budget, alone**, which settles last round's reading
+of 181 s: that run printed `NOT ALONE` and this project's rule is that a timing
+from a shared machine is not a reading. The budget holds; no restatement. All
+eight green (lobby_smoke 63, mvp_acceptance 36, client_smoke 22, save_smoke 17,
+offline_smoke 16, worker_smoke 10, update_smoke 9, serve_smoke 4). Run because
+the build hash moves.
+
+**And the `NOT ALONE` beside both `room` runs had a cause worth naming**: a
+`node --test` process of my own from twenty minutes earlier, still alive — the
+pre-fix version of the new transport test, whose `await posted` could never
+settle because the test had not yet handed the room the command it sent, and
+`--test-timeout=0` means such a process waits for ever. It was killed and `quick`
+ran clean. A timing run deserves a look at `ps` first, not only at the runner's
+own warning.

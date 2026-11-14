@@ -20,12 +20,13 @@ somebody else read the server.** fastengine's audit is CG1–CG102 and still gro
 and moves hashed state; the P2s and a long P3/P4 tail are filed. The status block below described the lane for a day after that stopped being true —
 which is what these blocks are for, so it is corrected rather than deleted.
 
-**Status 2026-11-14 (evening).** CG1, CG4, CG5, CG6, CG7b, CG25, CG96–CG100 and CG102 are built on top of
-that: every P1 is closed, the whole menu-and-keyboard review is closed, and what is left of the
-audit in this lane is **CG7's last half** (the repo root is served, which wants the deploy's own
-allowlist), five P2s — CG8, CG29, CG47, CG65, CG66 — and the P3/P4 tail. **CG6 was the
+**Status 2026-11-14 (evening).** CG1, CG4, CG5, CG6, CG7b, CG25, CG66, CG67, CG96–CG100 and CG102 are
+built on top of that: every P1 is closed, the whole menu-and-keyboard review is closed, and what is
+left of the audit in this lane is **CG7's last half** (the repo root is served, which wants the
+deploy's own allowlist), four P2s — CG8, CG29, CG47, CG65 — and the P3/P4 tail. **CG6 was the
 one that could end an evening**: only the host may Start a room or turn its clock, and a host who
-closed their tab left a room that could do neither, for ever.
+closed their tab left a room that could do neither, for ever. **CG66 was the last of them**: the
+Load button inside a room shut the socket's door and held every command until a reconnect.
 
 | Open | What it is | Waiting on |
 | --- | --- | --- |
@@ -35,6 +36,8 @@ closed their tab left a room that could do neither, for ever.
 | ~~**CG4**~~ | ~~a grown city's save is over the 512 KB `create` cap, so hosting one closes the socket at 1009~~ — **built 2026-11-14**: two caps, `SAVE_BYTES` (4 MB, which is the transport's `maxPayload`) and `MESSAGE_BYTES` (128 KB, **derived** from the biggest command a client can send — 37,283 bytes, built in `test/protocol.test.js` so a bigger `CELLS_PER_COMMAND` fails a test), and `messageCap(seated)` picks between them at the door, because only the door knows whether this socket has a seat. **The era behind the old number was void**: 89 KB for a 128² was measured on a city nobody had played, and the same city at twenty years is 402 KB — re-measured ladder in `LIMITS`. The build hash moves, so every client re-pins | — |
 | ~~**CG25**~~ | ~~a reloaded tab never gets its held seat back~~ — **built 2026-11-14**: the room matches a `hello`'s token against its HELD seats before falling back to "any". **The half that was missing was not the one the item named**: the client has kept the token per tab since X4a and offers it every time, and a reload names NO seat because the address bar is `?join=<code>` — so "any" ran `firstFreeSeat`, which skips held seats on purpose, and the returning player was renumbered into a chair with none of their city. `room_smoke` navigates without the seat, which is what a player's reload actually sends | — |
 | ~~**CG6**~~ | ~~a host who leaves is never replaced, so the room cannot be started or have its speed changed~~ — **built 2026-11-14**: the room is handed to the lowest seated player when the host's HOLD expires (not when their socket drops — a reloaded tab comes back with its token and the room with it), to nobody in an empty room, and never back. `host` rides every frame beside `speed`, `started` and `ready`; it was the one of the four on the WELCOME alone. **The client half nearly shipped half-fixed**: `canSetSpeed` and `host` were read once, when the HUD was built, so a guest handed the room kept a page that could not start it | — |
+| ~~**CG66**~~ | ~~Load or Import inside a room jams the socket until a reconnect~~ — **built 2026-11-14**: in a room the city is the ROOM's, so the seam has no `load` at all (`roomCity`, beside `roomClock`), the drawer locks Load, the autosave and Import with a sentence rather than hiding them, and the socket transport refuses a second `init` outright — any init was read as the next welcome's, which shut `sendOrHold` on every command, ready, start, speed, kick, chat and resync until a reconnect, and then answered the load with the room's city rather than the save's. Save and Export stay: a copy of the evening costs the room nothing, and `CREATE {save}` is how you play it with other people. **`session.load` had no test in the project at all** before this, and `CITY.load` is reachable from a console and from three gates, so the refusal is in `adopt` too and not only in the drawer | — |
+| ~~**CG67**~~ | ~~the status line names a slot by its storage key~~ — **built 2026-11-14**, beside CG66 because it is in the same two functions: `Saved to slot1` and `Loaded autosave` beside buttons marked `Slot 1` and `Auto`. `slotLabel` in `client/storage/saves.js` is the one rule and the drawer and the status line both read it; the key is assembled at the call now, so `test/i18n.test.js` declares it as one no scan can see | — |
 | ~~**CG5**~~ | ~~the browser stores `frame.hash` and never compares it~~ — **built 2026-11-14**: `client/session.js` compares the room's hash with its own simulation's every sim-month, asks for a resync at most once in ten seconds, and counts both the disagreements and the resyncs the gap swallowed. `room_smoke` reads `roomDesyncs` beside `desyncs` — two questions, and the second is the one a room exists for | — |
 
 **CG95–CG102 — the menu and keyboard review — are all built**, CG100 last (2026-11-14), and they
@@ -46,7 +49,8 @@ nearly dismissed as stale: the client HAS stored the token per tab and offered i
 that is not the half that was missing — a reload names no seat, "any" skips held seats, and the room
 never matched the token against them), **CG29** (a frame answering your own post drops its events), **CG47** (the controls card
 is unreadable), **CG65** (a city name cut at 24 bytes can end in a space, so its own save fails its
-hash) and **CG66** (Load or Import inside a room jams the socket until a reconnect) — each a line in
+hash) and ~~**CG66**~~ (**built 2026-11-14**: a room's city is the room's, so a page in one offers no
+load — and the load it did offer shut the socket's door until a reconnect) — each a line in
 the audit section below and a page in their doc.
 
 **What was true on 2026-10-14, and still is of this project's own items.** X0–X4i, X5, X6, X7,
@@ -1074,8 +1078,8 @@ the `resync` throttle are what is left of the item); CG8 the
 room matches the token against its held ones); CG29 a
 frame answering your own post drops its events, alerts included; CG47 the
 controls card is unreadable; CG65 a city name cut at 24 bytes can end in a space,
-so its own save fails its hash; CG66 Load or Import inside a room jams the socket
-until a reconnect.
+so its own save fails its hash; ~~CG66~~ (**built 2026-11-14**: no load in a room,
+and the transport refuses a second `init` rather than shutting its own door).
 
 **CG95–CG100, the menus** (handed over 2026-11-13, from native shots at 1280×720 and 800×480 beside
 the browser's own — *"the shot pairs agree to within glyph anti-aliasing"*, so they are ours and

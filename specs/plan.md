@@ -197,6 +197,14 @@ This is the part of the design that has no singleplayer equivalent, and it decid
   autosave slots plus five manual slots, export/import as a `.citygrid` file (gamedesign §21).
   Schema version + forward migrations; a migration test per version bump, and a corpus of old
   saves kept in `test/fixtures/saves/` so migrations stay honest.
+- **In a room, saving is one-way** (CG66). The city belongs to the room: Save and Export take a
+  copy home, and **Load and Import are not offered at all** — a page that restarted its own reducer
+  would play the save while the room went on sequencing commands into the city it has, and the only
+  witness would be the monthly hash. The seam says so by having no `load` in a room (`roomCity`
+  beside `roomClock`), the drawer locks the two controls with a sentence rather than hiding them,
+  and the socket transport refuses a second `init` outright: any init used to be read as the next
+  welcome's, which shut the door on every command, ready, start, speed, kick, chat and resync until
+  a reconnect. To play a save with other people, host it — `CREATE {save}` is the door for that.
 - **Multiplayer**: the room persists `{options, checkpoint state, command log since checkpoint}`.
   The log is truncated at each checkpoint (one per sim-year), so a room that runs for weeks does
   not accumulate an unbounded log; replay works from the nearest checkpoint rather than from

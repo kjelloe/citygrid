@@ -43,7 +43,7 @@ import { RESULT } from "../shared/protocol.js";
 import { decodeRuns } from "../shared/grid.js";
 import { clampRate, clampFunding } from "./ui/budget-model.js";
 import { toSave } from "../engine/save.js";
-import { shouldAutosave, slotSummary, packExport, unpackImport, SLOTS } from "./storage/saves.js";
+import { shouldAutosave, slotSummary, slotLabel, packExport, unpackImport, SLOTS } from "./storage/saves.js";
 import { putSave, getSave, listSaves, available } from "./storage/db.js";
 import { t, locale as currentLocale } from "./i18n.js";
 
@@ -365,6 +365,13 @@ export async function startGame(root, given = {}) {
     onExport: exportSave,
     onImport: importSave,
     slots: SLOTS,
+    /** **Whether a load is this page's to offer** (CG66). The seam says so by
+     * having no `load` at all in a room: the city is the room's, and a page
+     * that restarted its own reducer would play the save while the room went on
+     * sequencing commands into the city it has. A getter, because `hudOptions`
+     * is reused on every rebuild — and a room handed on mid-session (CG6) is a
+     * rebuild. */
+    get canLoad() { return sim.load !== undefined; },
     onSettings: given.onSettings,
     onStatistics: () => openStatistics(state),
     onHelp: () => openHelp(),
@@ -541,6 +548,16 @@ export async function startGame(root, given = {}) {
 
   // --- saving ---------------------------------------------------------------
 
+  /** The slot as the PLAYER knows it (CG67): `Slot 1` and `Auto`, the words on
+   * the drawer's own buttons. The status line was given the storage key, so it
+   * said `Saved to slot1` and `Loaded autosave` beside a button marked
+   * `Slot 1` — the name of the place a save went, in the code's words. One
+   * rule, in `storage/saves.js`, read by both. */
+  function slotName(slot) {
+    const label = slotLabel(slot);
+    return t(label.key, label.params);
+  }
+
   async function save(slot) {
     const record = {
       slot,
@@ -549,15 +566,17 @@ export async function startGame(root, given = {}) {
       save: toSave(current.state),
     };
     const stored = await putSave(record);
-    hud.setStatus(stored === undefined ? t("status.noStorage") : t("status.saved", { slot }));
+    hud.setStatus(stored === undefined
+      ? t("status.noStorage")
+      : t("status.saved", { slot: slotName(slot) }));
     if (stored !== undefined) await refreshSlots();
     return stored !== undefined;
   }
 
   async function load(slot) {
     const record = await getSave(slot);
-    if (!record) { hud.setStatus(t("status.slotEmpty", { slot })); return false; }
-    return adopt(record.save, t("status.loaded", { slot }));
+    if (!record) { hud.setStatus(t("status.slotEmpty", { slot: slotName(slot) })); return false; }
+    return adopt(record.save, t("status.loaded", { slot: slotName(slot) }));
   }
 
   /** Swap the live city for another one.
@@ -566,6 +585,14 @@ export async function startGame(root, given = {}) {
    * Doing this by rebuilding the world in place, rather than by reloading the
    * page, is what lets a load keep the camera where the player left it. */
   async function adopt(saveData, message) {
+    // **Not in a room** (CG66). The seam has no `load` there at all: the city
+    // is the room's, and a page that restarted its own reducer would be
+    // playing the save while the room went on sequencing commands into the
+    // city it has — a divergence whose only witness is the monthly hash. The
+    // drawer's buttons are locked (`canLoad`), and this is the other door:
+    // `CITY.load` is reachable from a console and from three gates, and a
+    // capability that is only guarded in the UI is a suggestion.
+    if (!sim.load) { hud.setStatus(t("status.loadInRoom")); return false; }
     // Through the seam: the simulation restores the city and sends back a whole
     // one, which the mirror takes field by field into the object the renderer,
     // the HUD and the controller all hold (W2). A load that only replaced the

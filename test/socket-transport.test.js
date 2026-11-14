@@ -575,3 +575,72 @@ test("a throttled resync does not spend a pending command", async () => {
   assert.equal(transport.pending, 0);
   transport.dispose();
 });
+
+// --- CG66: the city in a room is the room's ---------------------------------
+
+test("a load posted into a room is refused, and the door stays open (CG66)", async () => {
+  // **A second `init` was the next welcome's.** `session.load` posts
+  // `{type: "init", save}`, and this transport read any `init` as the join: it
+  // put a fresh `{resolve, reject, open: false}` in `joining`, which shut
+  // `sendOrHold` — every command, ready, start, speed, kick, chat and resync
+  // from that moment was HELD until the room's next welcome, which only a
+  // reconnect produces. The load itself settled then, with the room's city in
+  // it and not the save's. fastengine reproduced it over a socket that is a
+  // list; this is that reproduction, with the room as the thing that decides
+  // what a frame looks like.
+  //
+  // The init is the join and the join happens once. A room's city is the
+  // ROOM's, so the second one is an error the caller can read rather than a
+  // door nobody can see is closed.
+  const { room, socket, transport } = await connected();
+  const sentBefore = socket.sent.length;
+  await assert.rejects(
+    () => transport.post({ type: "init", save: { version: 9 } }),
+    /room/i,
+    "a room took a save and said nothing",
+  );
+
+  // The door: a command posted after the refused load goes to the socket NOW,
+  // and is answered by the next frame. Both halves — the first cut of the fix
+  // could have left `joining` undefined, which holds just as silently.
+  const command = { type: CMD_SET_TAX, actor: 1, rate: 12 };
+  const posted = transport.post({ type: "apply", command });
+  assert.equal(socket.of(C2S.COMMAND).length, 1, "the command after the load was held");
+  assert.ok(socket.sent.length > sentBefore, "nothing reached the socket after the refused load");
+  // The fake socket goes nowhere, so the room is given what it was sent.
+  room.submit(1, command);
+  socket.push(room.beat());
+  const answered = await posted;
+  assert.equal(answered.result, RESULT.OK, `the held command came back ${answered.result}`);
+  assert.equal(transport.pending, 0, "the command never settled");
+
+  // And the room's own facts still arrive: a transport whose join promise was
+  // replaced would be waiting for a welcome rather than reading frames.
+  assert.equal(transport.hash(), room.hash(), "the client stopped following the room");
+  transport.dispose();
+});
+
+test("the join's own init is the one that opens the door (CG66)", async () => {
+  // The other arm: the refusal above must not be "no init works". The first
+  // one is the handshake and it is the only one — asked here because a fix
+  // that rejected every `init` would pass the test above and never join at all.
+  const { room, socket, transport } = roomAndTransport();
+  const ready = transport.post({ type: "init" });
+  socket.open();
+  socket.push(welcomeFrom(room, 1));
+  const reply = await ready;
+  assert.equal(reply.type, "ready", "the handshake's own init was refused");
+  transport.dispose();
+});
+
+test("a room declares that the city is not this page's to replace (CG66)", async () => {
+  // What the SESSION reads to decide whether a load is on offer at all
+  // (`roomCity`, beside `roomClock`): a page in a room offers no Load and no
+  // Import, because the city belongs to the room and a page that replaced its
+  // own reducer would be playing a different one in silence. A flag rather
+  // than a `catch` around the post: the drawer has to know before it draws the
+  // buttons, not after a player presses one.
+  const { transport } = await connected();
+  assert.equal(transport.roomCity, true, "a room does not say whose city it is");
+  transport.dispose();
+});

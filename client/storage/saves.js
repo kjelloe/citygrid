@@ -21,6 +21,23 @@ export const SLOTS = {
   auto: "autosave",
 };
 
+/** What a slot is CALLED, as a key and its parameters (CG67).
+ *
+ * The status line said `Saved to slot1`, `Loaded autosave`, `Nothing in slot2`
+ * where the buttons on the same panel said `Slot 1` and `Auto`: the key a save
+ * is filed under was handed to the player as the name of the place it went.
+ * Two readers — the drawer's buttons and the status line — so the rule lives
+ * here and neither of them keeps one of its own.
+ *
+ * It returns the key rather than a sentence because this module has no `t`:
+ * nothing under `storage/` may reach the catalogue, and a module that returned
+ * English would be one the Norwegian build quietly disagreed with.
+ */
+export function slotLabel(slot) {
+  if (slot === SLOTS.auto) return { key: "hud.slot.auto", params: {} };
+  return { key: "hud.slot.numbered", params: { number: String(slot).replace("slot", "") } };
+}
+
 /** One game year between autosaves. In TICKS, not milliseconds: a paused game
  * should never autosave, and a game on fast-forward should not autosave four
  * times as often for the same amount of play. */

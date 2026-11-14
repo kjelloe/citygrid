@@ -18,6 +18,7 @@ import { openMirrorSession } from "../client/session.js";
 import { openLocalSession } from "../client/session-local.js";
 import { createEchoTransport } from "../client/transport/echo.js";
 import { hashState } from "../engine/state.js";
+import { toSave } from "../engine/save.js";
 import { CMD_JOIN, CMD_PLACE_ROAD, CMD_UNDO, CMD_SET_TAX } from "../engine/commands.js";
 import { encodeRuns } from "../shared/grid.js";
 import { RESULT } from "../shared/protocol.js";
@@ -195,6 +196,10 @@ function pushingTransport() {
       return reply;
     },
     roomClock: true,
+    /** **And the city is the room's** (CG66). Beside `roomClock`, and read by
+     * the session for the same reason: a page in a room owns neither the clock
+     * nor the city, so it offers no load. */
+    roomCity: true,
   };
 }
 
@@ -361,4 +366,46 @@ test("a page that always disagrees asks to be put back once, not every month", a
   assert.ok(session.roomDesyncs >= 4, `only ${session.roomDesyncs} months were checked`);
   assert.equal(transport.resyncs, 1,
     `the page asked for ${transport.resyncs} resyncs in four sim-months`);
+});
+
+// --- CG66: a room's city is not this page's to replace ----------------------
+
+test("in a room the session offers no load at all (CG66)", async () => {
+  // `session.load` posted `{type: "init"}`, and the socket transport read any
+  // init as the next welcome's: the door shut, every command was held until a
+  // reconnect, and the load answered then with the ROOM's city in it. The
+  // transport refuses the post now (`test/socket-transport.test.js`), and this
+  // is the half above it — the capability is ABSENT, which is how every other
+  // thing a transport cannot do is said here (`say`, `kick`, `setRoomSpeed`)
+  // and what lets the saves drawer know before it draws a button rather than
+  // after a player presses one.
+  const session = await openMirrorSession({ options: OPTIONS }, pushingTransport());
+  try {
+    assert.equal(session.load, undefined, "a room offered to replace its own city");
+  } finally {
+    session.dispose();
+  }
+});
+
+test("outside a room a load replaces the city, through the seam (CG66)", async () => {
+  // The other arm, and the first test this project has ever had of
+  // `session.load`: the item was about a load in a room, and the load itself
+  // was only ever driven by a browser gate. A load that answered `ok` and left
+  // the simulation on the old city would read exactly the same from here
+  // without the hash.
+  const other = await openMirrorSession({ options: { ...OPTIONS, seed: 77 } }, createEchoTransport());
+  const save = toSave(other.state);
+  const wanted = await other.hash();
+  other.dispose();
+
+  const session = await openMirrorSession({ options: OPTIONS }, createEchoTransport());
+  try {
+    const before = await session.hash();
+    assert.notEqual(before, wanted, "the two cities are the same; the test proves nothing");
+    const done = await session.load(save);
+    assert.equal(done.ok, true, done.reason);
+    assert.equal(await session.hash(), wanted, "the load answered ok and the city did not change");
+  } finally {
+    session.dispose();
+  }
 });

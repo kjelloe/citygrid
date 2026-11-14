@@ -347,3 +347,16 @@ regenerated, and then one more comment is written in `engine/` — which moves t
 leaves a red suite for the next person, or a committed manifest that does not match its own tree
 (`3834113` fixed exactly that, and the same round-shape has produced it three times since). The
 sequence that works: last edit, `node tools/make_precache.mjs`, `./test.sh`, commit.
+
+**Moving a string's spelling is a change to every scanner.** CG67's fix put the slot-naming rule in
+one place (`slotLabel` in `client/storage/saves.js`) so the drawer's buttons and the status line
+stop disagreeing — and the suite went red on `test/i18n.test.js` the moment the literal left
+`hud.js`: the call is `t(label.key, label.params)` now, which no text search can match to a key.
+That red is the instrument working. Declare the key as one its caller fills (and say why), rather
+than reaching for the scanner's knobs.
+
+**`node --check` a gate script you have edited, before the suite.** A 1,600-line browser gate is one
+scope: `const refused` and `const afterLoad` were already taken in `room_smoke.mjs`, and the new
+block's duplicate declarations made the whole file a syntax error — a gate that cannot parse is a
+gate that cannot run, and the 4½-minute suite is an expensive way to be told. `test/tools.test.js`
+is what catches it, which is the same lesson as [[suite-green-page-broken]] one layer out.

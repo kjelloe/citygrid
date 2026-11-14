@@ -14,7 +14,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  shouldAutosave, slotSummary, sortSlots, packExport, unpackImport, SLOTS,
+  shouldAutosave, slotSummary, sortSlots, packExport, unpackImport, slotLabel, SLOTS,
 } from "../client/storage/saves.js";
 import { toSave, fromSave } from "../engine/save.js";
 import { hashState } from "../engine/state.js";
@@ -177,4 +177,29 @@ test("a save survives a field being added to the projection", () => {
   }
   assert.equal(restored.state.buildings.length, state.buildings.length);
   assert.equal(hashState(restored.state), hashState(state));
+});
+
+// --- CG67: a slot's NAME, and one rule for it -------------------------------
+
+test("a slot's name is the one on its own button (CG67)", () => {
+  // The status line said `Saved to slot1` and `Loaded autosave` where the
+  // buttons say `Slot 1` and `Auto`: the key the code files a save under was
+  // handed to the player as the name of the place it went. Two readers — the
+  // drawer's buttons and the status line — so the rule is here and neither of
+  // them has one of its own.
+  assert.deepEqual(slotLabel("slot1"), { key: "hud.slot.numbered", params: { number: "1" } });
+  assert.deepEqual(slotLabel("slot3"), { key: "hud.slot.numbered", params: { number: "3" } });
+  assert.deepEqual(slotLabel(SLOTS.auto), { key: "hud.slot.auto", params: {} });
+});
+
+test("every slot the game has is a slot the label rule can name (CG67)", () => {
+  // The list and the namer in one test, so a fourth slot cannot arrive without
+  // a word for it: `slot4` would be named by the rule, and `scratch` would not.
+  for (const slot of [...SLOTS.manual, SLOTS.auto]) {
+    const label = slotLabel(slot);
+    assert.ok(label.key.startsWith("hud.slot."), `${slot} has no name: ${label.key}`);
+    if (label.key === "hud.slot.numbered") {
+      assert.match(label.params.number, /^[0-9]+$/, `${slot} numbered itself "${label.params.number}"`);
+    }
+  }
 });

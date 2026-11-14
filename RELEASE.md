@@ -47,7 +47,7 @@ measured when somebody last looked, which is a different claim and the only one 
 - **310 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
   reconstructed in one sitting from two days of uncommitted work, which is a thing this page records
   rather than hides: see `dev-log.md`, "The two days, committed".
-- **2,194 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
+- **2,201 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
   `quick`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`, `sim`, `sweep`, `region`,
   `release`, `film` and `room` — every one of their budgets re-measured on a quiet machine at
   era 30 (M9), most of them downwards. `region` is era 31's: a four-seat city played five ways,
@@ -247,8 +247,13 @@ forty**, against a figure of 89 KB from an era when nobody had played the cities
 so hosting a continued city closed the socket before the server saw it. There are two caps now: a
 save's (4 MB, the transport's own ceiling) and a command's (128 KB, derived from the biggest command
 a client can send, 37,283 bytes), and the door picks between them by whether the socket already has
-a seat. **Open:** CG8, CG29, CG47, CG65, CG66, and the P3/P4 tail — all filed in
-`workitems-multiplayer.md`'s status block and audit section.
+a seat. **CG66 is fixed as well** (2026-11-14), and it was the last of the evening-breakers: the
+Load button was offered inside a room, and pressing it posted an `init` the transport read as the
+next welcome's — so the socket's door shut and every command, ready, start, speed, kick, chat and
+resync was held until a reconnect, and the load then answered with the room's city instead of the
+save's. In a room the city is the room's: Save and Export still work, Load and Import are locked
+with a sentence, and the seam has no `load` at all. **Open:** CG8, CG29, CG47, CG65, and the P3/P4
+tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
 
 None of them was visible from inside: 2,188 tests, sixteen gate sets and a 200-game sweep ask
 whether the game does what this project meant, and a second implementation asks what the server
