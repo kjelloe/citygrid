@@ -12,7 +12,7 @@
 // cull unit.
 
 import * as THREE from "three";
-import { EDGES, originOf } from "./facade.js";
+import { fasciaQuad } from "./facade.js";
 import { makeMaterial } from "./style-assets.js";
 
 const CACHE = new Map();
@@ -123,23 +123,6 @@ export function buildNameBoards(boards, names, styleName = "plain") {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "sign:streets";
   return [mesh];
-}
-
-/** The four corners of one fascia, in world metres, on the lot's street edge. */
-function fasciaQuad(spec, front, from, to, lift = 0) {
-  const geom = EDGES[front.side];
-  const [ox, oz] = originOf(spec, front.side);
-  const groundTop = spec.seat + spec.groundH + lift;
-  const y0 = groundTop - 0.62;
-  const y1 = groundTop - 0.1;
-  // A hair proud of the wall, or it z-fights with the panel behind it.
-  const out = 0.06;
-  const at = (u, y) => [
-    ox + geom.along[0] * u + geom.out[0] * out,
-    y,
-    oz + geom.along[1] * u + geom.out[1] * out,
-  ];
-  return { corners: [at(from, y0), at(to, y0), at(to, y1), at(from, y1)], out: geom.out };
 }
 
 /**

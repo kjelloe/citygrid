@@ -929,3 +929,16 @@ and compare them before touching CSS: if they disagree, the fix is one formatter
 and a test that says *for every row, screen A's string equals screen B's*
 ([[two-readers-one-screen]]). Then bound the layout anyway — the test above still passes when the
 next long value arrives.
+
+**When a fix makes something else look wrong, measure both geometries before blaming the nearest
+plausible cause.** S24 straightened every box's winding and the shop signs came back washed out.
+The first reading — "they are lit from the front now, the material wants attention" — was wrong and
+would have been a day's work on the wrong file. Two numbers settled it in two minutes: the shelf
+above the sign is **0.1 m proud and 0.18 m deep**, the sign was **0.06 m proud with its top at
+`groundTop - 0.1`** — eight centimetres of every shop name inside the shelf, for the life of the
+project, invisible only because the shelf's near face was being culled by the bug just fixed.
+
+So: a bug can be load-bearing, and the audit item that named the winding said so in one line —
+*"check that nothing relied on the inside faces"*. Read that sentence as a work item, not a caveat.
+And when the two numbers are found, put them in one module so they cannot disagree again
+([[a-defect-hidden-by-a-defect]]).

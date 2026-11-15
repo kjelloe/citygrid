@@ -260,6 +260,8 @@ closed convex form points away from its own centre** — and that is one test ab
 the normal at once, which is the pair E3's road taught this renderer to check together. Measured in
 pictures: 0 pixels moved in an aerial and a reference sheet, about 1.7% of each street-level frame.
 
+**And it was hiding a second defect, as the item warned it might** (2026-11-15). The ground-floor band — `floorBand`, 0.18 m deep and **0.1 m proud** on a shop, which its own comment calls *the fascia's shelf* — stands four centimetres further out than the fascia quad's 0.06, and the fascia's top was hard-coded at `groundTop - 0.1`: **eight centimetres of every shop sign inside the shelf's span**, the tops of its letters. Culled and therefore invisible for the life of the project. `fasciaQuad` lives in `facade.js` beside the band now and takes its top from it — one value, two readers — and because that module imports no three, `test/signs.test.js` can hold the law in node: the sign hangs under the shelf, on all four edges, for a shop's 18 cm shelf and a house's 10 cm course alike.
+
 ## 6.1c The density ladder (S10, 2026-09-11)
 
 A residential lot is a FORM, not a building. `client/world/homes.js` answers what a lot of a given

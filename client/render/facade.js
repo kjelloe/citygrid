@@ -189,6 +189,43 @@ export function floorBand(spec, trim) {
   return { colour: trim, overhang: 0.1, h: 0.18 };
 }
 
+/**
+ * The four corners of one shop's fascia, in world metres, on the lot's street
+ * edge (S3) — **under the band, which is its shelf** (S24's find, 2026-11-15).
+ *
+ * It lived in `signs.js` with a hard-coded top of `groundTop - 0.1` while the
+ * band above it is `floorBand(spec).h` deep (0.18 on a shop) and **0.1 m
+ * proud against the fascia's 0.06**: four centimetres further out, and eight
+ * centimetres of the sign inside its span. Nobody saw it for the life of the
+ * project because every box in the renderer was wound inside out — the band's
+ * near face was culled, so the whole sign showed through a shelf that was not
+ * being drawn. With S24's winding fixed the shelf draws, and the top sixth of
+ * every shop name in the city went behind it: a pale cream band with faint
+ * lettering under it, in `smoke-S7-day.png` and `smoke-S3-shop.png` both.
+ *
+ * So it lives here, beside the band, and takes its top FROM it. One value, two
+ * readers — the defect was two numbers for one idea, in two files, and a third
+ * defect hiding the disagreement.
+ */
+export function fasciaQuad(spec, front, from, to, lift = 0) {
+  const geom = EDGES[front.side];
+  const [ox, oz] = originOf(spec, front.side);
+  const groundTop = spec.seat + spec.groundH + lift;
+  // A centimetre of air under the shelf: the two surfaces are parallel and
+  // meeting them exactly is a z-fight at a grazing angle.
+  const y1 = groundTop - floorBand(spec, "#000000").h - 0.01;
+  const y0 = y1 - 0.52;
+  // A hair proud of the wall, or it z-fights with the panel behind it — and
+  // LESS proud than the band, because the band is the shelf this hangs under.
+  const out = 0.06;
+  const at = (u, y) => [
+    ox + geom.along[0] * u + geom.out[0] * out,
+    y,
+    oz + geom.along[1] * u + geom.out[1] * out,
+  ];
+  return { corners: [at(from, y0), at(to, y0), at(to, y1), at(from, y1)], out: geom.out };
+}
+
 export function buildFacade(spec) {
   const out = [];
   const groundTop = spec.seat + spec.groundH;

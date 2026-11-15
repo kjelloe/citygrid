@@ -18589,3 +18589,53 @@ fifty `test/docs.test.js` fails at. It is re-stamped at `229dbf1` with what
 landed in between: every P1 and every P2 of the audit, the menu review, and
 S24's windings. The balance era is untouched and says so, because none of those
 items changed a rule the deputy plays by.
+
+### The sweep after the audit: a defect hidden by a defect (2026-11-15)
+
+The round's sweep asked which gates measure what S24 changed and had not been
+run since — the winding touched every hand-rolled form in the renderer, and
+`kits` was the only picture set that had seen it. **`shots`: all nine green,
+347 s of a 390 s budget.** Nothing broke.
+
+But the pictures said something the rows did not. `smoke-S7-day.png` — the
+shopfront from the pavement, a different camera from last round's — shows the
+same washed-out fascias: a pale band with *Shoes · Hardware · Cafe · Optician ·
+Deli · Bakery* faint on it. Filed yesterday as a material question. **It is not
+a material question.**
+
+`floorBand` is 18 cm deep and **0.1 m proud** on a shop; the fascia quad was
+6 cm proud with its top hard-coded at `groundTop - 0.1`. Four centimetres
+further out, and **eight centimetres of every shop sign inside the band's own
+span** — the top sixth, which is where the letters' ascenders are. The band's
+own comment calls itself *"the fascia's shelf"*, so the sign was always meant to
+hang under it.
+
+**Nobody could see it because the boxes were inside out.** The shelf's near face
+was culled, so the sign showed through a surface that was not being drawn. S24
+fixed the winding and the shelf appeared — in front of the top of every shop
+name in the city. A defect hidden by a defect, and the second one was mine,
+yesterday.
+
+**Two numbers for one idea, in two files.** `fasciaQuad` lives in
+`client/render/facade.js` now, beside `floorBand`, and takes its top FROM it —
+and `facade.js`, unlike `signs.js`, imports no three, so the law is a node test
+for the first time: the sign's top is at or below the band's bottom, on all four
+edges and for a shop's 18 cm shelf as well as a house's 10 cm course; it is
+still tall enough to be a sign; and it stands proud of the wall but **behind**
+the shelf, because pushing it in front would satisfy the first row and make a
+different building. Planting the old `groundTop - 0.1` back turns two of the
+four red.
+
+**Measured.** The shop names read white on dark again: `smoke-S7-day.png`
+changed in **4,433 px of 2,073,600 (0.21 %), in a 768×13 band at (439, 497)** —
+a thirteen-pixel strip across the whole shop row, which is the fascia's top edge
+coming out from behind the shelf and nothing else in the frame moving.
+`window_shots` green. The pixel measurement is `tools/lib/pixdiff.mjs`, written
+for `motion_shots` this morning and already earning its place: a number and a
+box said *where* the change was before the picture was looked at.
+
+**Gated.** Suite **2,237 twice** (+4, the fascia's law). `shots` all nine green,
+**354 s of 390** — it was 347 s on the same nine an hour earlier, which is this
+machine's own few per cent — and `street_shots` green at the second camera,
+where the same names had read the same way. `window_shots` is the gate that owns
+the subject and it is green on both sides of the change.
