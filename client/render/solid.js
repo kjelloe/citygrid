@@ -61,18 +61,38 @@ export function sink() {
       write(c, nx, ny, nz);
     },
     quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); },
-    /** A box, closed, with outward normals. */
+    /** A box, closed, with outward normals.
+     *
+     * **All six quads were wound INWARD** until S24/CG90 (2026-11-15), for the
+     * life of the project: the top gave (0, -1, 0) and the z0 face gave +z. The
+     * comment above said what it says now and nothing checked it. Since `tri`
+     * takes the normal from the winding — deliberately, because E3 shipped a
+     * road lit correctly and backface-culled when only the normal was flipped —
+     * every box in the game was a box seen from the inside: with front-side
+     * materials the faces towards the camera are culled and the far inside
+     * faces are drawn, lit as facing away. Forty-eight call sites: floor bands,
+     * posts, fences, benches, roof parts, civic and trade masses.
+     *
+     * Found by fastengine's native port (#222) from the other end — a floor
+     * band's inner bottom face is a 0.05 px sliver in front of the wall, and
+     * their anti-aliasing sampled it where ours did not. `test/solid.test.js`
+     * holds the claim this comment makes: every face points away from the
+     * box's own centre.
+     *
+     * The extents are assumed ordered (`x0 < x1`, and so on), as every caller
+     * passes them; a box given them backwards is inside out again, which is
+     * what "a direction is not a side" has cost this renderer twice before. */
     box(x0, y0, z0, x1, y1, z1) {
       const p = [
         [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1],
         [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1],
       ];
-      this.quad(p[4], p[5], p[6], p[7]);   // top
-      this.quad(p[3], p[2], p[1], p[0]);   // bottom
-      this.quad(p[0], p[1], p[5], p[4]);   // north
-      this.quad(p[2], p[3], p[7], p[6]);   // south
-      this.quad(p[1], p[2], p[6], p[5]);   // east
-      this.quad(p[3], p[0], p[4], p[7]);   // west
+      this.quad(p[7], p[6], p[5], p[4]);   // top    → +y
+      this.quad(p[0], p[1], p[2], p[3]);   // bottom → -y
+      this.quad(p[4], p[5], p[1], p[0]);   // north  → -z
+      this.quad(p[6], p[7], p[3], p[2]);   // south  → +z
+      this.quad(p[5], p[6], p[2], p[1]);   // east   → +x
+      this.quad(p[7], p[4], p[0], p[3]);   // west   → -x
     },
     get triangles() { return at / 3; },
     done() {

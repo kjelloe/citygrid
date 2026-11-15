@@ -249,6 +249,17 @@ the count and grass in the picture; a magenta box twenty-five metres tall found 
 same winding has been in `props-l3.js`'s `flatQuad` since S3, so every parking bay, bay line,
 manhole and drain the prop pass has baked has been facing the ground.
 
+**And so does a box** (S24/CG90, 2026-11-15). `sink().box` says "a box, closed, with outward
+normals" and wound all six of its quads INWARD — the top gave (0, −1, 0), the z0 face gave +z — for
+the life of the project, at forty-eight call sites: floor bands, posts, fences, benches, bins, roof
+parts, civic and trade masses. With front-side materials the faces towards the camera are culled and
+the far inside faces are drawn, lit as facing away, which is why a bin on the pavement read as a
+grey patch painted on it. fastengine's native port found it (#222) from a 0.05 px sliver their
+anti-aliasing sampled and ours did not. `test/solid.test.js` holds the claim now — **every face of a
+closed convex form points away from its own centre** — and that is one test about the winding and
+the normal at once, which is the pair E3's road taught this renderer to check together. Measured in
+pictures: 0 pixels moved in an aerial and a reference sheet, about 1.7% of each street-level frame.
+
 ## 6.1c The density ladder (S10, 2026-09-11)
 
 A residential lot is a FORM, not a building. `client/world/homes.js` answers what a lot of a given

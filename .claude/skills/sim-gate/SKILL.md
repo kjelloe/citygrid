@@ -423,3 +423,21 @@ sweeps could not:
 
 Its answer was that B1a's fire costs a demanding city **nothing** (+1.1%) and is worth **+10.4%**
 on steady — the opposite of the reading the era-4 sweep had carried for two months.
+
+## A determinism check compares two things — were they equally warm?
+
+`motion_shots` asserts that two `?life=0` screenshots are the same bytes. It had been red on and
+off for a month and the dev-log wrote it off as contention, because it had once been green alone.
+At S24 it failed **alone**, every time, with the same two hashes — which is not a flake and not the
+scene: each shot opens its own page and draws thirty frames, the chunk baker slices by wall clock,
+and the second page is warmer than the first, so it bakes more of the far city in the same thirty
+frames. 13,860 px of difference, all in the band where the far streets are.
+
+A throwaway shot before the pair makes them identical.
+
+So, for any gate that compares two runs: **warm the instrument first**, and when it still differs,
+say how much and where — `tools/lib/pixdiff.mjs` prints the count, the share and the box, because
+"they differ" sends the reader back to measure it by hand, which is what happened both times this
+fired. And before believing a determinism red, ask the counterfactual: stash the change and run it
+again. That took four minutes here and moved the finding from "the slice broke the gate" to "the
+gate was measuring the machine".

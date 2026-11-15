@@ -383,3 +383,15 @@ sentence, against the code — not the paragraph about the slice. Correct what i
 on it, and file what is merely unbuilt as a work item, because a plan that claims a behaviour is a
 plan nobody will think to build it from ([[an-item-outlives-its-implementation]] from the other
 side: there the docs said "to do" for shipped work, here they said "built" for work nobody had done).
+
+**A pure, shared primitive with no test of its own is where the oldest defects live.** Two in one
+day, both found by the ally's client and neither visible from any call site: `sanitiseText` trimmed
+before its byte cut (a city's own save failed its own hash) and `solid.js`'s `box()` wound all six
+faces inward (every box in the game drawn from the inside, forty-eight call sites). The suite had
+2,200 tests and every one of them was about a caller.
+
+Both modules carried a comment stating exactly the property that was false — *"a box, closed, with
+outward normals"* — which is the tell: **test the claim the comment makes**, as a law rather than an
+example (`f(f(x)) === f(x)`; every face points away from the form's own centre). Worth an inventory
+rather than waiting for the next audit: list the pure modules with no test file of their own and
+write the law for each ([[a-primitive-with-no-test]]).

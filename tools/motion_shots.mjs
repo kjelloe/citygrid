@@ -19,6 +19,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { shoot } from "./screenshot.mjs";
+import { pixdiff, describeDiff } from "./lib/pixdiff.mjs";
 
 const SEED = 1003;
 const SIZE = 64;
@@ -55,7 +56,16 @@ const view = (at, extra) => ({
   fx: at.x, fy: at.y, width: 1280, height: 720, extra: { ...PLACE, __ask: COUNT, ...extra },
 });
 
-// 1. Frozen twice.
+// 1. Frozen twice — **after a warm-up shot that is thrown away** (S24's round,
+// 2026-11-15). The two frozen shots differed every time on a slower machine,
+// reproducibly and with the same two hashes: not a flake and not the scene, but
+// the FIRST page of a run being colder than the second. Each shot draws
+// `frames` frames and the chunk baker slices by wall clock, so a warm page
+// bakes more of the far city in the same thirty frames than a cold one — the
+// instrument sharing a budget with its subject, and `the-first-run-is-warmup`
+// one more time. The warm-up costs one shot and makes the pair a comparison of
+// the city rather than of the machine.
+await shoot({ out: "reports/.motion-warm.png", ...view(turbine), life: false, frames: 30 });
 const frozen = [];
 for (const k of [1, 2]) {
   const out = `reports/.motion-frozen-${k}.png`;
@@ -70,7 +80,16 @@ console.log(`frozen: ${frozen[0].hash} and ${frozen[1].hash} ${frozen[0].hash ==
 // and differed in 5,707 pixels — the band where the far street chunks were
 // still being baked, because the baker slices by wall clock (A119's round).
 for (const f of frozen) console.log(`   ${f.hash} ${JSON.stringify(f.answer)}`);
-if (frozen[0].hash !== frozen[1].hash) problems.push("two frozen shots differ");
+if (frozen[0].hash !== frozen[1].hash) {
+  // **Say how much and where.** "They differ" sends the reader back to measure
+  // it by hand, which is what happened both times this fired: a band in the far
+  // top-right corner, 5,707 px once and 13,860 px at S24, both of them the
+  // street chunks that had not finished baking. A count and a box name the
+  // cause from the output alone.
+  const diff = await pixdiff(frozen[0].out, frozen[1].out);
+  console.log(`   differ by ${describeDiff(diff)}`);
+  problems.push(`two frozen shots differ — ${describeDiff(diff)}`);
+}
 
 // 2 and 3. Alive, at two times, at the turbine and at the coal plant.
 for (const [name, at] of [["wind", turbine], ["smoke", coal]]) {

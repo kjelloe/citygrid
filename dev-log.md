@@ -18343,3 +18343,92 @@ budget**, and the two rows read the same line from both ends: *the other seat
 sees it, named and placed ({"at":"12,14","words":"Mayor 1: Look at this"})* and
 *and so does the seat that sent it, because its own frame is still a frame* —
 the second of which was not true an hour ago.
+
+### slice-S24 (fastengine's CG90): every box was inside out (2026-11-15)
+
+`client/render/solid.js`'s `box()` says *"a box, closed, with outward normals"*
+and all six of its quads were wound **inward** — the top gave `(0, -1, 0)`, the
+z0 face gave `+z`. `tri` takes the normal from the winding, deliberately (E3
+shipped a road that was lit correctly and backface-culled because only the
+normal was flipped), so every box in the game had six normals pointing at its
+own middle. With front-side materials that means the faces towards the camera
+are culled and the far inside faces are drawn, lit as facing away. **Forty-eight
+call sites**: facade floor bands, posts, fences, benches, bins, roof parts,
+civic and trade masses.
+
+It was true for the life of the project and nothing in this repo could see it.
+fastengine found it from the other end (#222): a floor band's inner bottom face
+is a 0.05 px sliver in front of the wall, and their anti-aliasing sampled it
+where ours did not. They confirmed it arithmetically before filing, and so did
+this round before fixing it — the test reads **12 of 12 faces point inward
+(0,-1,0 | 0,-1,0 | 0,1,0 | …)** against the unfixed code.
+
+**`client/render/solid.js` had no test at all**, which is the same shape as
+CG65's sanitiser two slices ago: a pure, shared primitive with forty-eight
+callers and nothing asserting what it promises. `test/solid.test.js` holds the
+law the comment claims — **every face of a closed convex form points away from
+its own centre** — which is a statement about the winding and the normals at
+once and cannot be satisfied by flipping one of them. Plus the four claims
+around it: the normal is the one the winding gives, all six axis normals are
+present with the extents unchanged (a fix that reversed the whole box would pass
+the first law and put the box somewhere else), a degenerate triangle is dropped
+rather than written as NaN, and the sink grows without losing a vertex.
+
+**Measured in pictures, before and after, same camera.** `street_shots`, five
+frames: `city15` 0 pixels changed and `row3` 0 — both are aerial or reference
+sheets where the L3 kits are not drawn — and the three street-level frames
+**14,939, 17,620 and 17,148 pixels** of 921,600 (about 1.7%), all inside the
+horizontal band where the buildings and the street furniture are. The clearest
+single thing: the utility box on the pavement by the brown wall was a flat grey
+patch that read as a sticker on the ground, and it is a box with a lit top and a
+shaded side now.
+
+**And then the civic pictures, which are the ones that settle it.** The clinic
+and the coal plant were **open shells**: the wall facing the camera was culled
+and you looked straight into the far interior walls and the underside of the
+roof — a stage set, not a building. The same two cameras after the fix show a
+closed clinic with its front wall and a solid brick turbine hall. That is what
+"every box in the game is drawn from the inside" looks like when the box is the
+size of a building, and it has been in every civic shot this project has ever
+taken.
+
+**And the sweep's own find, which is a new item rather than a regression.** The
+shop fascias — the dark band carrying *Shoes · Hardware · Cafe · Optician · Deli
+· Bakery* — were being drawn from the inside, which is to say unlit, so white
+sign text sat on near-black. Lit from the front they are mid-grey, and the names
+have lost most of their contrast. The geometry is right now and the MATERIAL is
+what wants attention; filed rather than fixed here, because quieting a fascia is
+an art-direction choice and this slice is a winding.
+
+**And the gate that went red on the way — which was not this slice.** `kits` read
+five of six green and `motion_shots` FAILED on *two frozen shots differ*, the
+check that says a `?life=0` screenshot must not depend on when it was taken. The
+dev-log's own note from 2026-10-08 says that red was contention and *"green and
+stable alone"*, so it was run alone: **it failed alone, with the same two hashes
+every time** — `8220fabdac3c0409` and `3a52adeef9ca2619` — which is not a flake.
+Then with this slice's change **stashed**, so the question was asked of the old
+code: it failed there too (`3b654e88…` and `31250e18…`). Not the winding.
+
+**The cause is the instrument, and the fix is one throwaway shot.** Each frozen
+shot opens its own page and draws thirty frames; the chunk baker slices by wall
+clock, so the SECOND page — warm JIT, warm shader cache — bakes more of the far
+city in the same thirty frames than the first. The difference was 13,860 px of
+921,600 in a band at the top right, which is where the far streets are. A
+warm-up shot before the pair makes them **identical**, and that is
+`the-first-run-is-warmup` on a gate that has been lying about why it was red for
+a month, on two different machines' worth of speed.
+
+**And when it does differ, it now says how much and where.** `two frozen shots
+differ` sent the reader back to measure by hand — twice, 5,707 px in A119's
+round and 13,860 here. `tools/lib/pixdiff.mjs` decodes both in a page (the way
+`palette_compare` already does), and the failure prints the count, the share,
+the worst channel distance and the box. The helper is where the next gate that
+compares two pictures can reach it.
+
+**Measured.** Suite **2,219 twice** (+5, all of them `solid.js`'s own, which had
+none). `kits` **all six green** on the second run — 583 s with civic 132,
+motion 168, trade 139, foliage 68, street 57, role 19 — after the first run
+caught `motion_shots` red for the reason above. The **`kits` budget is restated
+to 12 min** from that pair (561 s and 583 s), with the two causes separated in
+the comment: about 20 s of it is the warm-up shot this slice added, and the rest
+is the same machine that restated `quick` from 180 to 240 tonight.

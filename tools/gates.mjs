@@ -378,7 +378,18 @@ export const BUDGET_MS = {
   // The transport lane's pictures, measured at T4b in one run: avenue 38 s,
   // rail 76, harbour 73 — 187 s.
   transport: 5.5 * 60 * 1000,
-  kits: 8 * 60 * 1000,
+  // **Restated to 12 min on 2026-11-15, from two measured runs.** Twice in one
+  // night, every gate green: 561 s (civic 122, trade 155, motion 148, foliage
+  // 59, street 57, role 18) and **583 s** (civic 132, motion 168, trade 139,
+  // foliage 68, street 57, role 19). Two causes, and only one of them is a gate
+  // that grew: `motion_shots` takes a **warm-up shot** since S24 — the first of
+  // its two frozen shots was colder than the second and they differed every
+  // time on this machine — which is about 20 s of its rise and bought a gate
+  // that stops lying about why it is red. The rest is the box: the same
+  // uniform 1.4×–1.8× that restated `quick` the same night, measured there on a
+  // gate nobody has touched (`serve_smoke`, 3 s → 4.3).
+  // 720 s is 1.23× the higher reading, the ratio `sweep` and `room` carry.
+  kits: 12 * 60 * 1000,
   sim: 7.5 * 60 * 1000,
   // `sim_sweep` alone, and the budget carries its own spread: 628 s in the set
   // run and 586 s standing on its own, the same code both times.
@@ -474,7 +485,12 @@ export function gatesIn(set) {
  * children (S22, and the third time in one day).
  *
  * A gate run is exclusive. `motion_shots` reported "two frozen shots differ" and
- * was byte-identical alone; `sim_sweep` read 604 s and 628 s on the same code;
+ * was byte-identical alone — **and at S24 it failed alone too, every time, with
+ * the same two hashes**: that one was never contention at all, it was the first
+ * of its two shots being colder than the second, and it is fixed in the gate
+ * with a warm-up shot. A contended run is one reason a determinism check goes
+ * red; "the two sides were not equally warm" is another, and the counterfactual
+ * (stash the change, run it again) is what tells them apart; `sim_sweep` read 604 s and 628 s on the same code;
  * `budget_gate` failed "a cold build inside a frame" at **23 ms** and read
  * **8.7** when nothing else was running — all three because something else of
  * mine was running beside them, twice a node suite and once three browser
