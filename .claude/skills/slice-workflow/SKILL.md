@@ -418,3 +418,13 @@ So when a node test hangs, look in this order: a response that was never written
 never closed, a promise nobody settles ([[a-request-is-not-an-object-you-copy]]). And isolate it
 with a plain script before reaching for the runner — the probe that found this took thirty seconds
 and printed the stack the runner was swallowing.
+
+**A geometry fix moves an INTERVAL, and an interval has two ends.** The fascia fix moved a sign's
+top out of the shelf above it — and its bottom, 0.52 m lower, landed 16 cm inside the awning that
+hangs over the shop window. The same defect, one surface down, inside the fix for the first one; the
+sweep caught it the same hour by grepping the renderer for the other literals measured from the same
+ground line (`groundTop - …`) and reading the three numbers together.
+
+So after moving any edge, list what is adjacent in that axis and compare the numbers — and when the
+answer is "it fits between these two things", say exactly that in code: take both bounds from the
+modules that draw them, so the shape cannot grow into either again.

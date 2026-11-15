@@ -11,6 +11,17 @@
 // over it.
 
 import { sink } from "./solid.js";
+
+/** Where the shopfront's furniture starts, as a drop from the ground line.
+ *
+ * The awning hangs from here, and **the fascia above it stops here**: the sign
+ * is the board between the shelf (`floorBand`) and the canvas, and a sign that
+ * ran past this line would be drawn behind an awning 1.1 m deep. Exported
+ * rather than written twice, which is the mistake the fascia itself was: it
+ * carried a top of its own while the band carried a depth, and eight
+ * centimetres of every shop name sat inside the shelf for the life of the
+ * project (S24's find, 2026-11-15). */
+export const AWNING_TOP_DROP = 0.55;
 import { EDGES, originOf, outwardQuad } from "./edges.js";
 
 /** A point on a wall face, `d` metres out from it (negative is into the shop). */
@@ -64,7 +75,7 @@ export function buildShopParts(spec, { groundTop, wallTop, trim, glass }) {
       // A sloped strip: out from the wall and DOWN, so it reads as canvas
       // rather than as a shelf. Two triangles, like everything else that has no
       // thickness worth paying for.
-      const high = groundTop - 0.55;
+      const high = groundTop - AWNING_TOP_DROP;
       const low = high - 0.45;
       const a = atEdge(spec, part.side, part.u0, 0.02);
       const b = atEdge(spec, part.side, part.u1, 0.02);

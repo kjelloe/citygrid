@@ -54,7 +54,7 @@ measured when somebody last looked, which is a different claim and the only one 
 - **412 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
   reconstructed in one sitting from two days of uncommitted work, which is a thing this page records
   rather than hides: see `dev-log.md`, "The two days, committed".
-- **2,233 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
+- **2,238 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
   `quick`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`, `sim`, `sweep`, `region`,
   `release`, `film` and `room` — every one of their budgets re-measured on a quiet machine at
   era 30 (M9), most of them downwards. `region` is era 31's: a four-seat city played five ways,
@@ -273,7 +273,7 @@ player who builds every few seconds saw almost no alert. **S24/CG90** (2026-11-1
 renderer was wound inside out — `box()` promised outward normals and gave six inward ones at
 forty-eight call sites, so with front-side materials the near faces were culled and the far inside
 faces drawn. The clinic and the coal plant were open shells you could see through; they are closed
-buildings now. **And CG47 and CG8** (2026-11-15): the first-run card was unreadable — its key column was sized around `ArrowUp ArrowDown ArrowLeft ArrowRight` and left the explanations 56 px of a 440 px card, where the help dialog beside it had drawn `↑ ↓ ← →` and read well the whole time — and there was no way to download the native client at all. There is one now: `NATIVE_DOWNLOADS` points at a folder, a `file://` URL or a release page, `/native.json` says what is on offer and `/native/<file>` streams a build as a resumable attachment, with one quiet line on the lobby. **Open:** CG7's served root, which wants the deploy's own allowlist, and the P3/P4 tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
+buildings now — **and two defects it had been hiding came out with it**: every shop sign in the city sat eight centimetres inside the shelf above it, and the fix for that put its bottom edge sixteen centimetres behind the awning below. A fascia board is what fits between the two, and both bounds are read from the modules that draw them now. **And CG47 and CG8** (2026-11-15): the first-run card was unreadable — its key column was sized around `ArrowUp ArrowDown ArrowLeft ArrowRight` and left the explanations 56 px of a 440 px card, where the help dialog beside it had drawn `↑ ↓ ← →` and read well the whole time — and there was no way to download the native client at all. There is one now: `NATIVE_DOWNLOADS` points at a folder, a `file://` URL or a release page, `/native.json` says what is on offer and `/native/<file>` streams a build as a resumable attachment, with one quiet line on the lobby. **Open:** CG7's served root, which wants the deploy's own allowlist, and the P3/P4 tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
 
 None of them was visible from inside: 2,188 tests, sixteen gate sets and a 200-game sweep ask
 whether the game does what this project meant, and a second implementation asks what the server

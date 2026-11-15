@@ -20,6 +20,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fasciaQuad, floorBand } from "../client/render/facade.js";
+import { AWNING_TOP_DROP } from "../client/render/trade-parts.js";
 
 /** A shop lot facing north, in the shape `facade-spec.js` hands over. */
 function shopSpec(over = {}) {
@@ -52,13 +53,29 @@ test("a shop's sign hangs under its shelf, not inside it (S24's find)", () => {
   }
 });
 
+test("and it stops where the shopfront's furniture starts (the sweep on the fix)", () => {
+  // **The same defect one surface lower, and the fix for the first one made
+  // it.** Moving the sign's top down out of the shelf moved its bottom down
+  // too — onto the awning line at `groundTop - 0.55`, under a canvas 1.1 m
+  // deep, 16 cm of sign behind it. The board is what fits BETWEEN the shelf
+  // and the awning, and both numbers now live where the things themselves are
+  // measured.
+  const spec = shopSpec();
+  const groundTop = spec.seat + spec.groundH;
+  const bottom = Math.min(...ys(fasciaQuad(spec, spec.edges[0], 0.75, 7.25)));
+  assert.ok(bottom >= groundTop - AWNING_TOP_DROP,
+    `the sign hangs ${((groundTop - AWNING_TOP_DROP) - bottom).toFixed(3)} m below the awning line`);
+});
+
 test("and the sign is still a sign: tall enough, above the pavement", () => {
   // The other way to satisfy the row above is to shrink it to nothing.
   const spec = shopSpec();
   const quad = fasciaQuad(spec, spec.edges[0], 0.75, 7.25);
   const top = Math.max(...ys(quad));
   const bottom = Math.min(...ys(quad));
-  assert.ok(top - bottom > 0.4, `a sign ${(top - bottom).toFixed(2)} m tall is not a sign`);
+  // 0.36 m is what fits between the shelf and the awning, which is what a
+  // fascia board IS — the 0.52 it asked for never fitted.
+  assert.ok(top - bottom > 0.3, `a sign ${(top - bottom).toFixed(2)} m tall is not a sign`);
   assert.ok(bottom > spec.seat + 1.5, "the sign hangs into the shopfront's own glass");
 });
 

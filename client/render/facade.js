@@ -17,7 +17,7 @@ import { sink } from "./solid.js";
 import { EDGES, originOf, outwardQuad } from "./edges.js";
 import { roof } from "./roof-kit.js";
 import { buildHouseParts } from "./house-parts.js";
-import { buildShopParts, buildWorksParts } from "./trade-parts.js";
+import { buildShopParts, buildWorksParts, AWNING_TOP_DROP } from "./trade-parts.js";
 import { buildCivic, buildAge } from "./civic-parts.js";
 import { windowTreatment, windowLit, CURTAIN_TONES, INSET } from "../world/windows.js";
 // Re-exported so `signs.js` and anything else that draws on a wall keeps one
@@ -214,7 +214,12 @@ export function fasciaQuad(spec, front, from, to, lift = 0) {
   // A centimetre of air under the shelf: the two surfaces are parallel and
   // meeting them exactly is a z-fight at a grazing angle.
   const y1 = groundTop - floorBand(spec, "#000000").h - 0.01;
-  const y0 = y1 - 0.52;
+  // **And it stops where the shopfront's furniture starts** (the sweep on this
+  // slice, 2026-11-15). Moving the sign's top down out of the shelf moved its
+  // bottom down too, onto the awning line — 16 cm of sign behind a canvas 1.1 m
+  // deep, which is the same defect one surface lower and would have shipped in
+  // the fix for it. The board is what fits between the shelf and the awning.
+  const y0 = Math.max(y1 - 0.52, groundTop - AWNING_TOP_DROP);
   // A hair proud of the wall, or it z-fights with the panel behind it — and
   // LESS proud than the band, because the band is the shelf this hangs under.
   const out = 0.06;

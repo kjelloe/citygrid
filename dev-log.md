@@ -18639,3 +18639,22 @@ box said *where* the change was before the picture was looked at.
 machine's own few per cent — and `street_shots` green at the second camera,
 where the same names had read the same way. `window_shots` is the gate that owns
 the subject and it is green on both sides of the change.
+
+**And the sweep on the fix found the same defect one surface lower.** Moving the
+sign's top down out of the shelf moved its **bottom** down too — from
+`groundTop - 0.62` to `-0.71` — and the awning hangs at `groundTop - 0.55`, 1.1 m
+deep over the pavement. **16 cm of every awninged shop's sign behind a canvas**,
+and it would have shipped inside the fix for the first one. The overlap existed
+before at 7 cm; the fix doubled it.
+
+The board is what fits BETWEEN the shelf and the awning: 0.36 m, not the 0.52 it
+asked for. `AWNING_TOP_DROP` is exported from `trade-parts.js` — where the
+awning is drawn — and `fasciaQuad` clamps to it, so the two numbers live where
+the two things are measured and the sign cannot grow into either of them again.
+Three surfaces, three modules, one law each, and a test row per law.
+
+**Measured, again.** `smoke-S7-day.png` moved another **5,695 px of 2,073,600
+(0.27 %), in a 1,019×38 band at (188, 492)** — the sign's bottom edge coming up
+off the awning line across the whole parade, and nothing else. The names read
+white on dark with the shelf above them and the canvas below. Suite **2,238
+twice**, `window_shots` green on both sides of the change.
