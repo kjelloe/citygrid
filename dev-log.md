@@ -18658,3 +18658,38 @@ Three surfaces, three modules, one law each, and a test row per law.
 off the awning line across the whole parade, and nothing else. The names read
 white on dark with the shelf above them and the canvas below. Suite **2,238
 twice**, `window_shots` green on both sides of the change.
+
+### slice-CG28: the arrow that went flat at the first mouse move (2026-11-15)
+
+`topBar` compares the seat's treasury with the HUD's remembered one, and `tick`
+set that remembered value to the **current** treasury immediately after drawing.
+So the arrow beside the money was right for the instant of a tick and a dash
+from the next `refresh()` on — and `refresh()` runs on every tool, view and
+camera change, on a resync, on a load, and (since CG29, yesterday) on every
+command's own answer. What a player saw was a dash: *"the arrow is right for the
+instant after a tick and gone at the first mouse move or key"* (fastengine's
+CG28, measured on our own `hud.js` with a stand-in DOM — of the first twelve
+ticks of their run, the eight that showed ▲ or ▼ read `—` after one refresh).
+
+**Two values, not one.** `advanceTrend(memory, treasury)` keeps the treasury at
+the last tick AND the one before it; the baseline a refresh reads is the older,
+so the arrow says *since the tick before this one* and keeps saying it until the
+next tick moves both along. It is in `hud-model.js` where the comparison is, and
+`tick()` advances it **before** `notice(events)` rather than after.
+
+**The node test cannot see the fix, and that is worth saying out loud.** The
+baseline is a variable inside `createHud`; putting the old line back leaves
+`test/hud.test.js` green — it was tried. The pure half has its laws (a session's
+first tick has nothing to compare with; the baseline is the tick before; three
+refreshes in a row read the same direction), and the WIRING has two rows in
+`ui_smoke`: the arrow points somewhere after a tick, and it is still pointing
+after a tool change and an explicit `refresh()`.
+
+**Measured.** Suite **2,240 twice** (+5: three laws for the baseline, two for
+what a redraw reads). `screens` green — ui_smoke 247 s, play_smoke 111 s,
+**358 s of a 360 s budget**, which is a finding rather than a pass: the two new
+rows cost about four seconds of it and the set is now at 99 %. It is restated
+from a measured pair the next time it is run alone, the way `quick`, `kits` and
+`access` were this round; raising it on one reading is what M2's rule forbids.
+The rows read *the money's arrow points somewhere after a tick ("▲")* and
+**tick "▲" → tool "▲" → refresh "▲"**, which is the whole item in one line.

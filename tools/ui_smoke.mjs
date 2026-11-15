@@ -172,6 +172,41 @@ try {
   check("the fixture city is worth photographing", !city.reason && city.buildings > 2,
     city.reason ?? `${city.buildings} buildings, pop ${city.population}, ${city.pollution} polluted, ${city.powered} powered, ${city.watered} watered`);
 
+  // --- CG28: the arrow beside the money, after the first mouse move --------
+  //
+  // `topBar` compares the treasury with the HUD's remembered one, and the HUD
+  // used to set that to the CURRENT treasury straight after drawing — so the
+  // arrow was right for the instant of a tick and a dash from the next
+  // `refresh()` on. `refresh()` runs on every tool, view and camera change, on
+  // a resync, on a load, and since CG29 on every command's own answer, so what
+  // a player actually saw was a dash. **No node test can see this**: the
+  // baseline is `hud.js`'s own variable, and putting the old line back leaves
+  // `test/hud.test.js` green (it was tried).
+  const arrow = await page.evaluate(async () => {
+    const read = () => document.querySelector(".hud-trend")?.textContent ?? "";
+    globalThis.CITY.pause();
+    // A tick that moves the money: a city this size is earning.
+    await globalThis.CITY.tick(12);
+    const afterTick = read();
+    // Now a refresh with no tick in it — the controller calls one on every tool
+    // change, which is the first thing a player does after watching a tick.
+    // A tool button is identified by what it arms, not by an id.
+    const road = document.querySelector('.tool[data-tool="road"]');
+    road?.click();
+    await new Promise((done) => setTimeout(done, 60));
+    const afterTool = read();
+    road?.click();
+    globalThis.CITY.hud.refresh();
+    const afterRefresh = read();
+    return { afterTick, afterTool, afterRefresh };
+  });
+  check("the money's arrow points somewhere after a tick (CG28)",
+    arrow.afterTick === "▲" || arrow.afterTick === "▼",
+    `"${arrow.afterTick}" — a dash here means the city earned and spent exactly nothing`);
+  check("and it is still pointing after a refresh that is not a tick (CG28)",
+    arrow.afterTool === arrow.afterTick && arrow.afterRefresh === arrow.afterTick,
+    `tick "${arrow.afterTick}" → tool "${arrow.afterTool}" → refresh "${arrow.afterRefresh}"`);
+
   // --- 0. the minimap and the statistics screen ----------------------------
   //
   // Both are read-only views of state, so the thing worth checking is that they

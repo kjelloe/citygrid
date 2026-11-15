@@ -44,6 +44,24 @@ function seatOf(state, seat) {
  *   built, which is what turns a balance into a trend. Held by the caller
  *   rather than by the model, because a model that remembered would be state.
  */
+/** The trend arrow's memory, advanced one tick (CG28).
+ *
+ * `topBar` compares the treasury with `previous.lastTreasury`, and the HUD used
+ * to set that to the CURRENT treasury straight after drawing — so the arrow was
+ * right for the instant of the tick and flat from the next `refresh()` on, which
+ * the controller calls on every tool, view and camera change, `game.js` calls on
+ * a resync and a load, and (since CG29) every command's own answer reaches too.
+ * The arrow beside the money was a dash for all but a few frames a second.
+ *
+ * Two values, not one: what the treasury was at the last tick, and what it was
+ * at the tick before. The baseline a refresh reads is the OLDER of them, so the
+ * arrow says "since the tick before this one" and keeps saying it until the next
+ * tick moves both along.
+ */
+export function advanceTrend(memory, treasury) {
+  return { lastTreasury: memory.atLastTick, atLastTick: treasury };
+}
+
 export function topBar(state, seat, previous = {}) {
   const player = seatOf(state, seat);
   // The SEAT's money, not `state.treasury`. The two look alike, and picking the

@@ -428,3 +428,13 @@ ground line (`groundTop - …`) and reading the three numbers together.
 So after moving any edge, list what is adjacent in that axis and compare the numbers — and when the
 answer is "it fits between these two things", say exactly that in code: take both bounds from the
 modules that draw them, so the shape cannot grow into either again.
+
+**Say which half of a fix the suite can see.** CG28's defect was one line in `hud.js` — a baseline
+advanced after drawing instead of before — and the pure law moved into `hud-model.js` where a node
+test can hold it. But the WIRING is a variable inside `createHud`: putting the old line back leaves
+the suite green, which was tried rather than assumed. So the slice carries both halves and says so:
+three laws in `test/hud.test.js`, two rows in `ui_smoke` watching the arrow survive a tool change.
+
+When a fix lands partly in a module node cannot import, write down what the suite is blind to in the
+dev-log entry — the next person to touch it needs to know which green means what
+([[suite-green-page-broken]], [[a-baseline-that-advances-too-soon]]).

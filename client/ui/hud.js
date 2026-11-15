@@ -15,7 +15,7 @@
 // build toolbar, budget. §13.2's mobile layout is the same DOM with a different
 // stylesheet, not a fork.
 
-import { topBar, formatMoney } from "./hud-model.js";
+import { topBar, formatMoney, advanceTrend } from "./hud-model.js";
 import { rciBars } from "./rci-model.js";
 import { createAlerts, pushAlerts, expireAlerts, visibleAlerts, SEVERITY } from "./alerts-model.js";
 import { inspect, ownerLine } from "./inspector-model.js";
@@ -91,7 +91,7 @@ export function createHud(root, {
 }) {
   root.innerHTML = "";
   const alerts = createAlerts();
-  let previous = {};
+  let previous = {};   // { lastTreasury, atLastTick } — CG28's two values
   /** What the player picked from the overlay menu — a name, `AUTO`, or nothing.
    * What is DRAWN is `activeOverlay()`, which is the same thing unless Auto is
    * chosen, in which case it follows the tool. */
@@ -1535,11 +1535,15 @@ export function createHud(root, {
   }
 
   function tick(events) {
+    // **Advanced BEFORE the refresh, by one tick** (CG28). This used to set the
+    // baseline to the current treasury after drawing, so the arrow was right
+    // for the instant of the tick and a dash from the next `refresh()` on — and
+    // `refresh()` runs on every tool, view and camera change, on a resync, on a
+    // load, and on every command's own answer since CG29. `advanceTrend` keeps
+    // the treasury at the last tick AND the one before it, and the arrow reads
+    // the older, so it says the same thing until the next tick.
+    previous = advanceTrend(previous, topBar(state, seat).treasury);
     notice(events);
-    // Remembered AFTER the refresh above, so the arrow was drawn against last
-    // tick's treasury. The other order compares the treasury with itself and
-    // the trend arrow is permanently flat.
-    previous = { lastTreasury: topBar(state, seat).treasury };
   }
 
   function setStatus(text) {

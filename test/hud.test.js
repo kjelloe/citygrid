@@ -13,7 +13,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { topBar, formatMoney, cityDate } from "../client/ui/hud-model.js";
+import { topBar, formatMoney, cityDate, advanceTrend } from "../client/ui/hud-model.js";
 import { rciBars } from "../client/ui/rci-model.js";
 import { pushAlerts, createAlerts, visibleAlerts, SEVERITY, alertKeys, alertKinds,
   CLIENT_KINDS } from "../client/ui/alerts-model.js";
@@ -478,4 +478,46 @@ test("every client-raised kind is actually raised somewhere in the client (X6)",
   for (const kind of CLIENT_KINDS) {
     assert.ok(sources.includes(`"${kind}"`), `nothing in the client raises ${kind}`);
   }
+});
+
+// --- CG28: the arrow that went flat at the first mouse move -----------------
+
+test("the trend baseline is the tick BEFORE this one (CG28)", () => {
+  // `topBar` compares the treasury with `previous.lastTreasury`, and the HUD
+  // set that to the CURRENT treasury straight after drawing: the arrow was
+  // right for the instant of the tick and a dash from the next `refresh()` on
+  // — and `refresh()` runs on every tool, view and camera change, on a resync,
+  // on a load, and since CG29 on every command's own answer. The arrow beside
+  // the money was a dash for all but a few frames a second.
+  //
+  // Two values, not one. The baseline a refresh reads is the OLDER of them.
+  let memory = {};
+  memory = advanceTrend(memory, 1000);          // the first tick a session sees
+  assert.equal(memory.lastTreasury, undefined, "a session's first tick has nothing to compare with");
+  assert.equal(memory.atLastTick, 1000);
+
+  memory = advanceTrend(memory, 1200);          // the city earned 200
+  assert.equal(memory.lastTreasury, 1000, "the baseline is not the tick before");
+  assert.equal(memory.atLastTick, 1200);
+
+  memory = advanceTrend(memory, 900);
+  assert.equal(memory.lastTreasury, 1200);
+});
+
+test("so the arrow says the same thing until the next tick (CG28)", () => {
+  // The symptom, stated as the sequence that produced it: tick, draw, draw,
+  // draw. Every draw between two ticks must read the same direction.
+  const state = blank();
+  state.players[0].treasury = 1200;
+  let memory = advanceTrend(advanceTrend({}, 1000), 1200);
+  const first = topBar(state, 1, memory);
+  assert.equal(first.trend, 1, "the tick that earned 200 drew no arrow");
+  // Three more refreshes with nothing happening in between — a tool change, a
+  // camera move, a command's own answer.
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal(topBar(state, 1, memory).trend, 1, `refresh ${i + 1} lost the arrow`);
+  }
+  // And the next tick moves it along rather than forgetting it.
+  memory = advanceTrend(memory, 1200);
+  assert.equal(topBar(state, 1, memory).trend, 0, "a tick that changed nothing still drew an arrow");
 });
