@@ -549,6 +549,7 @@
  "lobby.start": "Start this city",
  "lobby.host": "Host a room",
  "lobby.hostSave": "Host this city",
+ "lobby.native": "Native client:",
  "lobby.join": "Join somebody's room",
  "lobby.join.code": "Join code",
  "lobby.join.code.hint": "ABC-123",

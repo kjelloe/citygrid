@@ -406,3 +406,15 @@ Same round, same gate, the height check: I invented "at most 70 % of the window"
 the three dialogs one screen over already answer *uses the window before it scrolls*. Before writing
 a threshold, look for the claim the neighbouring panels are already held to — a second rule for one
 idea is two rules that can disagree, in the gate as much as in the code.
+
+**A test that HANGS is a different finding from a test that fails.** CG8's first cut passed a copy
+of a node request into the download handler (`{ ...req, url: path }`), which drops `headers` and
+`method` — they are on the prototype — so the handler threw inside an unawaited async function and
+never wrote a response. The socket stayed open and the whole file timed out with no assertion
+output. The same slice hung twice more: node's `fetch` keeps its socket alive, so `server.close()`
+waits for it, and a test that opens a real server must `closeAllConnections()` first.
+
+So when a node test hangs, look in this order: a response that was never written, a socket that was
+never closed, a promise nobody settles ([[a-request-is-not-an-object-you-copy]]). And isolate it
+with a plain script before reaching for the runner — the probe that found this took thirty seconds
+and printed the stack the runner was swallowing.

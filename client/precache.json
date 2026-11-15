@@ -1,6 +1,6 @@
 {
- "version": "d5028bd92341",
- "build": "b3f9259cfabe",
+ "version": "9fafc7887ff7",
+ "build": "ae8e1d1d3262",
  "generated": "2026-11-15",
  "files": [
   "./client/audio/audio-model.js",

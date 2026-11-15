@@ -65,6 +65,13 @@ export function serverConfig(env = {}) {
     // it tighter sets `MAX_SOCKETS_PER_IP`.
     maxSocketsPerIp: intOr(env.MAX_SOCKETS_PER_IP, LIMITS.SEATS_MAX, { min: 1, max: 1024 }),
     allowedOrigins: (env.ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    // **Where the native client's builds are** (CG8). A folder (absolute or
+    // relative to the repository), a `file://` URL, or an `http(s)://` page to
+    // link as it stands. Empty on a box that has none, which is most of them,
+    // and then the lobby shows no link at all. The string is kept rather than
+    // resolved here, because `server/native.js` owns what it means and this
+    // module is pure of the disk.
+    nativeDownloads: typeof env.NATIVE_DOWNLOADS === "string" ? env.NATIVE_DOWNLOADS.trim() : "",
   };
 }
 

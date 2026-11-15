@@ -20,10 +20,10 @@ somebody else read the server.** fastengine's audit is CG1–CG102 and still gro
 and moves hashed state; the P2s and a long P3/P4 tail are filed. The status block below described the lane for a day after that stopped being true —
 which is what these blocks are for, so it is corrected rather than deleted.
 
-**Status 2026-11-15.** CG1, CG4, CG5, CG6, CG7b, CG25, CG29, CG47, CG65, CG66, CG67, CG68, CG96–CG100 and CG102 are
+**Status 2026-11-15.** CG1, CG4, CG5, CG6, CG7b, CG8, CG25, CG29, CG47, CG65, CG66, CG67, CG68, CG96–CG100 and CG102 are
 built on top of that: every P1 is closed, the whole menu-and-keyboard review is closed, and what is
 left of the audit in this lane is **CG7's last half** (the repo root is served, which wants the
-deploy's own allowlist), **one P2 — CG8, the native download pages** — and the P3/P4 tail. **CG6 was the
+deploy's own allowlist) and the P3/P4 tail. **Every P1 and every P2 is built.** **CG6 was the
 one that could end an evening**: only the host may Start a room or turn its clock, and a host who
 closed their tab left a room that could do neither, for ever. **CG66 was the last of them**: the
 Load button inside a room shut the socket's door and held every command until a reconnect.
@@ -36,6 +36,7 @@ Load button inside a room shut the socket's door and held every command until a 
 | ~~**CG4**~~ | ~~a grown city's save is over the 512 KB `create` cap, so hosting one closes the socket at 1009~~ — **built 2026-11-14**: two caps, `SAVE_BYTES` (4 MB, which is the transport's `maxPayload`) and `MESSAGE_BYTES` (128 KB, **derived** from the biggest command a client can send — 37,283 bytes, built in `test/protocol.test.js` so a bigger `CELLS_PER_COMMAND` fails a test), and `messageCap(seated)` picks between them at the door, because only the door knows whether this socket has a seat. **The era behind the old number was void**: 89 KB for a 128² was measured on a city nobody had played, and the same city at twenty years is 402 KB — re-measured ladder in `LIMITS`. The build hash moves, so every client re-pins | — |
 | ~~**CG25**~~ | ~~a reloaded tab never gets its held seat back~~ — **built 2026-11-14**: the room matches a `hello`'s token against its HELD seats before falling back to "any". **The half that was missing was not the one the item named**: the client has kept the token per tab since X4a and offers it every time, and a reload names NO seat because the address bar is `?join=<code>` — so "any" ran `firstFreeSeat`, which skips held seats on purpose, and the returning player was renumbered into a chair with none of their city. `room_smoke` navigates without the seat, which is what a player's reload actually sends | — |
 | ~~**CG6**~~ | ~~a host who leaves is never replaced, so the room cannot be started or have its speed changed~~ — **built 2026-11-14**: the room is handed to the lowest seated player when the host's HOLD expires (not when their socket drops — a reloaded tab comes back with its token and the room with it), to nobody in an empty room, and never back. `host` rides every frame beside `speed`, `started` and `ready`; it was the one of the four on the WELCOME alone. **The client half nearly shipped half-fixed**: `canSetSpeed` and `host` were read once, when the HUD was built, so a guest handed the room kept a page that could not start it | — |
+| ~~**CG8**~~ | ~~no native download pages~~ — **built 2026-11-15**: `server/native.js`, ported from CarrierDominion as the item asked. `NATIVE_DOWNLOADS` takes a folder, a `file://` URL or an `http(s)://` page; `/native.json` says what is on offer and `/native/<file>` streams a build as a resumable attachment. The folder is read per REQUEST, so a tunnelled disk that mounts later counts. Two allowlists — a name that is a name, and the folder's own listing, which is what keeps another game's zips out of a shared `dist/`. The route is in `server/static.js` because that is the handler every browser tool shares. On the lobby it is one quiet line, hidden on a touch device | — |
 | ~~**CG47**~~ | ~~the controls card is unreadable~~ — **built 2026-11-15**: the key column was `auto` and `nowrap`, so the pad's `ArrowUp ArrowDown ArrowLeft ArrowRight` took 392 px of a 440 px card and the explanations ran down it a word a line, cut off at the edge. **The help dialog had read well the whole time** — it kept a private glyph map — so the fix is one rule in `camera-model.js` that both screens read, plus a column bounded at `fit-content(40%)` so the next long key list cannot do it again. `reach_smoke` measures the two columns at 1280×800 and 1024×480, before the dismissal | — |
 | ~~**CG29**~~ | ~~a frame answering your own post drops its events, alerts included~~ — **built 2026-11-15**: one line in `client/game.js` returned for any change that was neither a tick nor a pushed frame, so the frame that ANSWERS this seat's post went nowhere with every event on it — other seats' commands, the ticks the room owed, the alerts and the cues. A ping is a command, so the player who pressed the button was the only one in the room who never saw it; `room_smoke` asserts the sender's own alert now, beside the row for the other seat. The refused half too: `session.apply` announced only on `ok`, and in a room the frame carrying my refused command carries everything else in it. `hud.notice` is a new entry point so a command's answer does not advance the trend arrow's baseline, which is CG28 and still open | — |
 | ~~**CG65**~~ | ~~a city name cut at 24 bytes can end in a space, so its own save fails its hash~~ — **built 2026-11-15**: `sanitiseText` trimmed and THEN cut, so a cut that landed on a space kept it, and `fromSave` — which rebuilds options through `defaultOptions` on purpose — sanitised and trimmed again, producing a different name in hashed state. The slot, the export, the import, `create {save}` and the autosave Continue offers all failed with *"save does not match its own hash"* for a city called "The Great Metropolis of X". One call of the sanitiser is the same as two now, and **the function had no test of its own** — `test/text.test.js` holds `f(f(x)) === f(x)` at every budget from 1 byte up, over cuts on a space, cuts between the halves of a multi-byte character, control characters and whitespace-only text. `save_smoke`'s own URL names the city at the cap, so every row it already had runs on the city that could not be loaded | — |
@@ -48,7 +49,7 @@ Load button inside a room shut the socket's door and held every command until a 
 are the reason `reach_smoke` drives a short window and opens a dialog at all. The gate's own find on
 the way: **statistics scrolled worse than either dialog the item named** (1,684 px of content, 24%
 of it visible at 1024×480) and nobody had filed it — see the audit section below. One row per item is the rule these blocks keep, so the
-rest of the P2s are a sentence rather than a row: **CG8** (the `/native` downloads), ~~**CG25**~~ (**built 2026-11-14**, and it was
+rest of the P2s are a sentence rather than a row: **CG8** (**built 2026-11-15**: `NATIVE_DOWNLOADS`, `/native.json`, `/native/<file>`, and a link on the lobby), ~~**CG25**~~ (**built 2026-11-14**, and it was
 nearly dismissed as stale: the client HAS stored the token per tab and offered it since X4a, and
 that is not the half that was missing — a reload names no seat, "any" skips held seats, and the room
 never matched the token against them), ~~**CG29**~~ (**built 2026-11-15**: the frame that answers your own post is still a frame, and
@@ -1078,11 +1079,12 @@ is 565 KB at this era and 1,022 KB at sixteen seats); ~~CG5~~ (**built 2026-11-1
 ten-second floor under the resync it asks for); ~~CG6~~ (**built 2026-11-14**: the room is handed on when the host's hold expires, `host` rides every frame, and the HUD is rebuilt for it — the client half was the one that could have shipped half-fixed); ~~CG7's two
 live halves~~ (**built 2026-11-13**: the forwarded address is nginx's appended
 entry, and a room's size is clamped at the registry's door — the repo root and
-the `resync` throttle are what is left of the item); CG8 the
-`/native` downloads; ~~CG25~~ (**built 2026-11-14**: a reload names no seat, so the
-room matches the token against its held ones); CG29 a
-~~CG29~~ (**built 2026-11-15**: every frame's events reach the page, a refused post's included); CG47 the
-~~CG47~~ (**built 2026-11-15**); ~~CG65~~ (**built 2026-11-15**: one call of the
+the `resync` throttle are what is left of the item); ~~CG8~~ (**built 2026-11-15**:
+`NATIVE_DOWNLOADS`, a listing and a resumable stream from the shared handler, and
+one quiet line on the lobby); ~~CG25~~ (**built 2026-11-14**: a reload names no seat, so the
+room matches the token against its held ones); ~~CG29~~ (**built 2026-11-15**:
+every frame's events reach the page, a refused post's included); ~~CG47~~
+(**built 2026-11-15**: one key-naming rule for the card and the help sheet); ~~CG65~~ (**built 2026-11-15**: one call of the
 sanitiser is the same as two, and it had no test of its own); ~~CG66~~ (**built 2026-11-14**: no load in a room,
 and the transport refuses a second `init` rather than shutting its own door).
 

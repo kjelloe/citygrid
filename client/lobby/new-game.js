@@ -14,7 +14,7 @@
 
 import { generateWorld } from "../../engine/worldgen.js";
 import { defaultOptions } from "../../engine/options.js";
-import { sizeAdvice } from "../capabilities.js";
+import { sizeAdvice, isCoarsePointer } from "../capabilities.js";
 import { t } from "../i18n.js";
 import { GROUPS, rowsIn, optionsFor, sanitiseChoices, paramsForChoices, SEED_MAX, NAME_MAX } from "./options-model.js";
 import { joinReady, JOIN_FIELD_MAX, hostOptions } from "./join-model.js";
@@ -42,6 +42,43 @@ function randomSeed() {
  *   generated region, so the game does not generate a second one.
  * @param onContinue optional; shown only when there is a save to continue.
  */
+/** Ask the server what native builds it has, and show a link if any (CG8).
+ *
+ * Every failure is the same answer — no link. A box with no setting, a fetch
+ * that fails, a server too old to know the route: the lobby is the first screen
+ * of the game and none of those is worth a word on it.
+ */
+async function offerNative(into) {
+  let listing;
+  try {
+    const answer = await fetch("/native.json", { headers: { accept: "application/json" } });
+    if (!answer.ok) return;
+    listing = await answer.json();
+  } catch {
+    return;
+  }
+  if (listing?.kind === "url") {
+    const link = el("a", "lobby-native-link", t("lobby.native"));
+    link.href = listing.url;
+    link.rel = "noopener";
+    into.append(link);
+  } else if (listing?.kind === "folder" && listing.files?.length > 0) {
+    into.append(el("span", "lobby-native-label", t("lobby.native")));
+    for (const file of listing.files.slice(0, 4)) {
+      const link = el("a", "lobby-native-link", file.name);
+      link.href = file.url;
+      // The server sends `content-disposition: attachment`; this says the same
+      // thing to a browser that opens the link in a new tab.
+      link.download = file.name;
+      link.title = `${Math.round(file.size / (1024 * 1024))} MB`;
+      into.append(link);
+    }
+  } else {
+    return;
+  }
+  into.hidden = false;
+}
+
 export function createNewGame(root, { choices: initial, onStart, onContinue, onSettings, onJoin, onHost, onHostSave, refused } = {}) {
   let choices = sanitiseChoices(initial ?? {});
   let world;
@@ -329,6 +366,17 @@ export function createNewGame(root, { choices: initial, onStart, onContinue, onS
     });
     actions.append(hostSave);
   }
+  // **The native client, when this box has one** (CG8). A link rather than a
+  // button, because it goes to a file; asked for ONCE, after the screen is up,
+  // so a box with nothing to offer costs the lobby nothing and a slow disk
+  // never holds the game back. Hidden on a touch device: a phone cannot run a
+  // desktop build, and an offer it cannot take is noise on the screen that
+  // matters most ([[a-control-offered-where-it-cannot-work]]).
+  const native = el("p", "lobby-native");
+  native.hidden = true;
+  actions.append(native);
+  if (!isCoarsePointer()) offerNative(native);
+
   const seedLine = el("p", "lobby-seed");
   actions.append(seedLine);
   sheet.append(actions);

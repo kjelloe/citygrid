@@ -18516,3 +18516,76 @@ would not know. Both print how far apart the two pictures are when they differ
 (`tools/lib/pixdiff.mjs`) instead of two hashes and a shrug. `ui_smoke`'s
 digests are the opposite claim — that two overlays render DIFFERENTLY — and want
 nothing.
+
+### slice-CG8: where a desktop player gets the native client (2026-11-15)
+
+The last P2 of the audit, and the one the ally is actually waiting on:
+fastengine builds Linux and Windows clients against this **unchanged** server,
+and they have to reach a player from the page they are already on.
+
+Ported from CarrierDominion's `server/native.js`, which is what CG8 asked for,
+with this game's name and this project's quoting. One setting:
+
+    NATIVE_DOWNLOADS=            nothing, and no link on the lobby
+    NATIVE_DOWNLOADS=dist        a folder, relative to the repository
+    NATIVE_DOWNLOADS=/mnt/builds an absolute folder
+    NATIVE_DOWNLOADS=file:///…   the same, as a URL
+    NATIVE_DOWNLOADS=https://…   linked as it stands: a release page, a LAN box
+
+`/native.json` answers `{kind:"none"}`, `{kind:"url", url}` or
+`{kind:"folder", files}`; `/native/<file>` streams one build as an attachment,
+**resumably**, because a build is a large zip over a tunnel and a download cut
+at 90 % should not start again from nothing. The folder is read **per request**
+rather than at boot: the box's owner tunnels a remote disk onto it, so one that
+mounts later still counts and one that goes away just makes the link disappear.
+
+**Two allowlists, not one.** A name must look like a name
+(`/^[A-Za-z0-9][A-Za-z0-9._-]*$/` — no separators, no leading dot, nothing to
+decode) **and** be in the folder's own listing, which is also what proves it is
+one of ours: `package.sh` writes `<product>-<version>-<target>.zip` into a
+shared `dist/` for the whole family, and a folder holding CarrierDominion's or
+boombrawl's zips must not offer them here. `test/native.test.js` drives eight
+shapes of traversal and the four shapes of the setting; a malformed one is no
+link, never a server that will not start.
+
+**The route lives in `server/static.js`, not in `server/index.js`.** That is the
+one handler the whole project shares — sixteen browser tools call it — and a
+route only the real server had would be a route no gate could drive
+(`one-handler-serves-the-tree`). `/native.json` answers on every box, configured
+or not, so the lobby has one case for "no link" instead of a 404 in the console
+of every development build.
+
+**On the lobby, and only where it can be taken.** A line under the buttons,
+asked for once after the screen is up, hidden on a coarse pointer — a phone
+cannot run a desktop build, and an offer it cannot take is noise on the screen
+that matters most. Every failure is the same answer: no link.
+
+**The bug this slice shipped and caught in four minutes.** The first cut passed
+`{ ...req, url: path }` into the handler. Spreading a node `IncomingMessage`
+drops `headers` and `method` — they live on the prototype — so the handler read
+`undefined.range`, threw, and **left the socket open**: the test hung rather
+than failed, which is the worse of the two. The path is an argument now and the
+request is never copied. Two more of the same kind on the way: node's `fetch`
+keeps its socket alive, so `server.close()` waits for it and the test hung at
+its own cleanup with every assertion passed (`closeAllConnections()` first), and
+`test/static.test.js`'s request double had no `method` or `headers` at all,
+which the real one always has — a double that is less than the real thing passes
+for the wrong reason.
+
+**Measured.** Suite **2,233 twice** (+11: seven for the module, four for the
+routes over a real socket). `quick` all eight green, **161 s of the 240 s
+budget** restated this morning, with `lobby_smoke` reading *the lobby offers the
+native builds this box has (2 links)*, *and names no other game's build*, *each
+link downloads rather than navigates*, and *the build itself comes back, as a
+zip ({"status":200,"type":"application/zip","size":1024})*. `release`
+(`room_eight`) green at 48 s.
+
+**Two things the suite caught that the slice had not thought about**, both of
+them the suite doing its job: `NATIVE_DOWNLOADS` had to be documented —
+`test/deploy.test.js` compares `serverConfig`'s variables with DEPLOYING.md's
+table, and a knob in one and not the other is either undocumented or does
+nothing — and **RELEASE.md was 51 commits behind** its own stamp, one past the
+fifty `test/docs.test.js` fails at. It is re-stamped at `229dbf1` with what
+landed in between: every P1 and every P2 of the audit, the menu review, and
+S24's windings. The balance era is untouched and says so, because none of those
+items changed a rule the deputy plays by.

@@ -1431,6 +1431,21 @@ button, [role="button"] {
 .lobby-continue { background: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--fg); box-shadow: none; }
 .lobby-start:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
 .lobby-seed { flex-basis: 100%; margin: 0.1rem 0 0; opacity: 0.45; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+/* The native client's download links (CG8): a line under the buttons, quiet
+   until there is something to say. `flex-basis: 100%` for the same reason the
+   seed line has it — the actions row is a flex row and this is a row of its
+   own. */
+.lobby-native {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
+  align-items: baseline;
+  margin: 0.3rem 0 0;
+  font-size: 0.82rem;
+}
+.lobby-native-label { opacity: 0.7; }
+.lobby-native-link { color: var(--accent, #7fb2ff); }
 
 .lobby, .lobby-row, .lobby-choices, .lobby-preview, .lobby-actions { min-width: 0; }
 .lobby-preview .region-problem, .lobby-head .tagline { overflow-wrap: anywhere; }

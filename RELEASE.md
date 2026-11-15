@@ -4,7 +4,14 @@
 other document in this repository says what the game is meant to be. This one says what was
 measured when somebody last looked, which is a different claim and the only one you can check.*
 
-- **Commit:** `4d4bacd` on `dev_night`, after **the whole of v1.0 bar the evening**: the room a
+- **Commit:** `229dbf1` on `dev_night`, after **the whole of v1.0 bar the evening, and the whole
+  of fastengine's audit bar one half of one item**. Re-stamped 2026-11-15 from `4d4bacd`, which this
+  page had named since 2026-10-13 and which was 51 commits behind — `test/docs.test.js` is what
+  said so, at the fifty it fails past. What landed in between: **every P1 and every P2 of the
+  native-client audit** (CG1–CG8, CG25, CG29, CG47, CG65–CG68), the menu and keyboard review
+  (CG95–CG102), and S24/CG90, which found every box in the renderer wound inside out. The claims
+  below were re-read against this commit; the balance era is untouched, because none of those items
+  changed a rule the deputy plays by. What `4d4bacd` was, and still is under it: the room a
   player can host, join and play in (X0–X4i), the deployed server and its gates (M12, K6d), **the
   phone before the evening** (K6a–d, K7, K8 — gestures instead of key names, one rail, Copy link,
   a save a finger can load, every control at 44 px), a shadow you can see (S22d), and the rules a
@@ -15,7 +22,7 @@ measured when somebody last looked, which is a different claim and the only one 
   behind** until 2026-10-04, with every number on it measured against a game that no longer
   existed, so `test/docs.test.js` fails past fifty commits of drift rather than printing a note
   nobody reads (M7).
-- **Date:** 2026-10-13
+- **Date:** 2026-11-15 (the claims above; the balance era below is 2026-10-09's)
 - **Balance era:** era 31 (`reports/balance-era31.md` and `reports/region-era31.md`), measured
   2026-10-09. X4g made the three multiplayer options that divide a region into rules — `splitRule`,
   `mutualAid`, `disasterAid` — which **no single-seat sweep could have measured**, because at one
@@ -44,10 +51,10 @@ measured when somebody last looked, which is a different claim and the only one 
   numbers further down are renderer measurements, which belong to no balance era. This line said
   "era 1" until P91, five eras after the data stopped agreeing with it, because the doc test was
   pinning the words rather than reading `data/balance.json`.
-- **310 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
+- **412 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
   reconstructed in one sitting from two days of uncommitted work, which is a thing this page records
   rather than hides: see `dev-log.md`, "The two days, committed".
-- **2,219 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
+- **2,233 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
   `quick`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`, `sim`, `sweep`, `region`,
   `release`, `film` and `room` — every one of their budgets re-measured on a quiet machine at
   era 30 (M9), most of them downwards. `region` is era 31's: a four-seat city played five ways,
@@ -266,7 +273,7 @@ player who builds every few seconds saw almost no alert. **S24/CG90** (2026-11-1
 renderer was wound inside out — `box()` promised outward normals and gave six inward ones at
 forty-eight call sites, so with front-side materials the near faces were culled and the far inside
 faces drawn. The clinic and the coal plant were open shells you could see through; they are closed
-buildings now. **Open:** CG8, CG47, and the P3/P4 tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
+buildings now. **And CG47 and CG8** (2026-11-15): the first-run card was unreadable — its key column was sized around `ArrowUp ArrowDown ArrowLeft ArrowRight` and left the explanations 56 px of a 440 px card, where the help dialog beside it had drawn `↑ ↓ ← →` and read well the whole time — and there was no way to download the native client at all. There is one now: `NATIVE_DOWNLOADS` points at a folder, a `file://` URL or a release page, `/native.json` says what is on offer and `/native/<file>` streams a build as a resumable attachment, with one quiet line on the lobby. **Open:** CG7's served root, which wants the deploy's own allowlist, and the P3/P4 tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
 
 None of them was visible from inside: 2,188 tests, sixteen gate sets and a 200-game sweep ask
 whether the game does what this project meant, and a second implementation asks what the server

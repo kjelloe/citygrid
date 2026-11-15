@@ -549,6 +549,7 @@
  "lobby.start": "Start denne byen",
  "lobby.host": "Vert for et rom",
  "lobby.hostSave": "Vert denne byen",
+ "lobby.native": "Nedlastbar klient:",
  "lobby.join": "Bli med i et rom",
  "lobby.join.code": "Romkode",
  "lobby.join.code.hint": "ABC-123",

@@ -32,6 +32,7 @@ import { C2S, S2C, REFUSAL, LIMITS, messageCap } from "../shared/protocol.js";
 import { setBuildHash, buildHash } from "../shared/build-hash.js";
 import { serverConfig, originAllowed, clientAddress } from "./config.js";
 import { makeStatic } from "./static.js";
+import { nativeSource } from "./native.js";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 /** The build hash the handshake compares, read from the manifest the client
@@ -129,7 +130,12 @@ export async function startServer({
     };
   }
 
-  const http = createServer(makeStatic({ health }));
+  // **The native client's builds, if this box has any** (CG8). Resolved once
+  // here against the repository root; the FOLDER is read per request, so a
+  // tunnelled disk that mounts later still counts.
+  const native = nativeSource(config.nativeDownloads,
+    resolve(fileURLToPath(new URL("..", import.meta.url))));
+  const http = createServer(makeStatic({ health, native }));
   const sockets = new WebSocketServer({
     server: http,
     path: "/ws",

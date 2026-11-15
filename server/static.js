@@ -20,6 +20,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { serveNative } from "./native.js";
 
 const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -90,7 +91,7 @@ export async function contentPolicy(target) {
  * `health` is passed in rather than read from a module, because what it reports
  * belongs to the running rooms and this function is reused by nothing else.
  */
-export function makeStatic({ health, root = repoRoot } = {}) {
+export function makeStatic({ health, native, root = repoRoot } = {}) {
   return function serveStatic(req, res) {
     // **Concatenated, not based** (the CG3 sweep, 2026-11-12). With
     // `new URL(req.url, "http://localhost")` a request line of `//evil/x` —
@@ -123,6 +124,22 @@ export function makeStatic({ health, root = repoRoot } = {}) {
       const body = JSON.stringify(health(), undefined, 1);
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
       res.end(body);
+      return;
+    }
+    // **Where the native client is downloaded from** (CG8). Here rather than in
+    // `index.js` because this is the one handler the whole project shares —
+    // sixteen browser tools call it, and a route that only the real server had
+    // would be a route no gate could drive. `/native.json` answers on every box
+    // whether one is configured or not: the lobby asks once, and
+    // `{kind:"none"}` is an answer where a 404 would be a fetch error in the
+    // console of every development build.
+    if (path === "/native.json" || path.startsWith("/native/")) {
+      // The promise is deliberately not awaited: this handler is synchronous
+      // for every other route, and `serveNative` owns the whole response —
+      // including its failures, which are a status rather than a throw. The
+      // decoded path is handed over; `req` itself is NOT copied, because a
+      // spread of a node request drops the prototype's `headers` and `method`.
+      serveNative(req, res, native, path);
       return;
     }
     if (path.endsWith("/")) path += "index.html";

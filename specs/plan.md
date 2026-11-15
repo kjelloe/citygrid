@@ -545,6 +545,15 @@ pinned rather than deleted because `options` is hashed state — removing a fiel
 and a fixture re-pin for no gameplay gain — and left declared rather than ignored because a number
 nothing reads is indistinguishable from a number that *stopped* being read.
 
+- **Where the native client comes from** (CG8). fastengine's Linux and Windows builds have to reach
+  a player from the page they are already on, so the server offers them: `NATIVE_DOWNLOADS` names a
+  folder (served by this process, so a tunnelled disk never has to be copied anywhere public), a
+  `file://` URL, or an `http(s)://` page linked as it stands. `/native.json` is the listing and
+  `/native/<file>` is one build, as a resumable attachment. The folder is read **per request**, two
+  allowlists guard the name (a name that is a name, and the folder's own listing), and the route
+  lives in `server/static.js` — the one handler every browser tool shares — so a gate can drive it.
+  The lobby shows one quiet line, hidden on a touch device and when there is nothing to offer.
+
 ### 3.10 Ops
 
 Single small VM, one Node process under systemd, caddy/nginx for TLS, rsync **allowlist** deploys

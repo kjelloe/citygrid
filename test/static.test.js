@@ -13,23 +13,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { makeStatic, TYPES, contentPolicy } from "../server/static.js";
+import { nativeSource } from "../server/native.js";
+import { createServer } from "node:http";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { repoRoot } from "./helpers/sources.js";
 
-function ask(handler, url) {
+/** One request. **The double carries a method and headers**, as node's own
+ * request does: a stand-in that is missing what the real thing always has is a
+ * stand-in that passes for the wrong reason (`a-double-must-be-as-lossy-as-the-real-thing`). */
+function ask(handler, url, { method = "GET", headers = {} } = {}) {
   return new Promise((resolve) => {
     let status = 0;
-    let headers = {};
+    let sent = {};
     const res = {
       writeHead(code, given) {
         status = code;
-        headers = given ?? {};
+        sent = given ?? {};
         return res;
       },
       end(body) {
-        resolve({ status, headers, body: body === undefined ? "" : String(body) });
+        resolve({ status, headers: sent, body: body === undefined ? "" : String(body) });
       },
     };
-    handler({ url }, res);
+    handler({ url, method, headers }, res);
   });
 }
 
@@ -131,5 +139,81 @@ test("a page's policy is its own inline scripts, hashed", async () => {
     assert.match(policy, /connect-src 'self'/);
     assert.doesNotMatch(policy, /'unsafe-inline'[^;]*script/);
     assert.doesNotMatch(policy, /script-src[^;]*'unsafe-inline'/);
+  }
+});
+
+// --- CG8: the native client's download routes -------------------------------
+
+test("/native.json answers on a box with nothing configured (CG8)", async () => {
+  // One case for "no link": the lobby asks once at boot, and a 404 here would
+  // be a fetch error in the console of every development build.
+  const answer = await ask(makeStatic({ root: repoRoot }), "/native.json");
+  assert.equal(answer.status, 200);
+  assert.equal(answer.headers["content-type"], "application/json; charset=utf-8");
+  assert.deepEqual(JSON.parse(answer.body), { kind: "none" });
+});
+
+test("a configured page is linked as it stands, and no file route exists (CG8)", async () => {
+  const serveUrl = makeStatic({ root: repoRoot, native: nativeSource("https://builds.example/x", repoRoot) });
+  assert.deepEqual(JSON.parse((await ask(serveUrl, "/native.json")).body),
+    { kind: "url", url: "https://builds.example/x" });
+  // Nothing is served from here when the builds are somebody else's page.
+  assert.equal((await ask(serveUrl, "/native/citygrid-1.0.0-linux.zip")).status, 404);
+});
+
+test("only GET and HEAD reach the download routes (CG8)", async () => {
+  const serve404 = makeStatic({ root: repoRoot });
+  for (const method of ["POST", "PUT", "DELETE"]) {
+    const answer = await ask(serve404, "/native.json", { method });
+    assert.equal(answer.status, 405, `${method} was answered`);
+  }
+});
+
+test("a build is streamed, resumably, and nothing else is (CG8)", async () => {
+  // Over a real socket, because the whole of this route is headers and a
+  // stream: the fake response above has no `pipe`, and a 206 that writes the
+  // wrong bytes would pass every test that only reads a status.
+  const dir = await mkdtemp(join(tmpdir(), "citygrid-native-route-"));
+  try {
+    const name = "citygrid-9.9.9-linux.zip";
+    const body = "0123456789abcdef";
+    await writeFile(join(dir, name), body);
+    await writeFile(join(dir, "boombrawl-1.0-linux.zip"), "not ours");
+    const server = createServer(makeStatic({ root: repoRoot, native: nativeSource(dir, repoRoot) }));
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      const listing = await (await fetch(`${base}/native.json`)).json();
+      assert.deepEqual(listing.files.map((f) => f.name), [name], "another game's zip was offered");
+
+      const whole = await fetch(`${base}/native/${name}`);
+      assert.equal(whole.status, 200);
+      assert.equal(whole.headers.get("content-type"), "application/zip");
+      assert.equal(whole.headers.get("accept-ranges"), "bytes");
+      assert.match(whole.headers.get("content-disposition"), /attachment; filename="citygrid-9\.9\.9-linux\.zip"/);
+      assert.equal(await whole.text(), body);
+
+      // The resumed half: the bytes have to be the RIGHT bytes, not just a 206.
+      const part = await fetch(`${base}/native/${name}`, { headers: { range: "bytes=4-7" } });
+      assert.equal(part.status, 206);
+      assert.equal(part.headers.get("content-range"), `bytes 4-7/${body.length}`);
+      assert.equal(await part.text(), "4567");
+
+      const past = await fetch(`${base}/native/${name}`, { headers: { range: `bytes=${body.length}-` } });
+      assert.equal(past.status, 416);
+      assert.equal(past.headers.get("content-range"), `bytes */${body.length}`);
+
+      for (const asked of ["boombrawl-1.0-linux.zip", "..%2F..%2Fpackage.json", "nothing.zip"]) {
+        assert.equal((await fetch(`${base}/native/${asked}`)).status, 404, `${asked} was served`);
+      }
+    } finally {
+      // **`closeAllConnections` first.** node's `fetch` keeps its socket alive,
+      // and `server.close()` waits for idle connections to end — so without
+      // this the test hangs at its own cleanup with every assertion passed.
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

@@ -15,12 +15,27 @@
 import { chromium } from "playwright";
 import { ROWS } from "../client/lobby/options-model.js";
 import { makeStatic } from "../server/static.js";
+import { nativeSource } from "../server/native.js";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 import { createServer } from "node:http";
 
 import { settle } from "./lib/settle.mjs";
 
+/** **With a folder of native builds** (CG8), so the lobby's link has something
+ * to show: the gate makes two zips that are this game's and one that is
+ * another game's, which is the shape of the family's shared `dist/`. */
+const nativeDir = await mkdtemp(join(tmpdir(), "citygrid-lobby-native-"));
+await writeFile(join(nativeDir, "citygrid-1.0.0-linux.zip"), "x".repeat(1024));
+await writeFile(join(nativeDir, "citygrid-1.0.0-win.zip"), "y".repeat(2048));
+await writeFile(join(nativeDir, "boombrawl-1.0-linux.zip"), "z");
+
 function serve() {
-  return createServer(makeStatic());
+  return createServer(makeStatic({ native: nativeSource(nativeDir, repoRoot) }));
 }
 
 let failures = 0;
@@ -435,10 +450,58 @@ try {
     await context.close();
   }
 
+  // --- CG8: the native client's link ----------------------------------------
+  //
+  // fastengine's builds have to reach a player from the page they are on. The
+  // server has a folder of them (above), so the lobby must offer them — named,
+  // downloadable, and **this game's only**: the family's `package.sh` writes
+  // every game's zips into one shared `dist/`, and a link to boombrawl's build
+  // on City Grid's lobby would be the audit's own warning come true.
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => pageErrors.push(`native — ${e.message}`));
+    await page.goto(base);
+    await page.waitForSelector(".lobby");
+    const offered = await page.waitForFunction(() => {
+      const line = document.querySelector(".lobby-native");
+      if (!line || line.hidden) return false;
+      return {
+        links: [...line.querySelectorAll("a")].map((a) => ({
+          text: a.textContent.trim(),
+          href: a.getAttribute("href"),
+          download: a.hasAttribute("download"),
+        })),
+        words: line.textContent.trim(),
+      };
+    }, undefined, { timeout: 15000 }).then((handle) => handle.jsonValue())
+      .catch((error) => ({ links: [], words: String(error.message ?? error) }));
+    check("the lobby offers the native builds this box has",
+      offered.links.length === 2, `${offered.links.length} link(s): ${offered.words}`);
+    check("and names no other game's build",
+      offered.links.every((l) => l.text.toLowerCase().startsWith("citygrid")),
+      offered.links.map((l) => l.text).join(", "));
+    check("and each link downloads rather than navigates",
+      offered.links.every((l) => l.download && l.href.startsWith("/native/")),
+      JSON.stringify(offered.links));
+
+    // The bytes, from the page's own origin: a link is only an offer if the
+    // file comes back.
+    const fetched = await page.evaluate(async (href) => {
+      const answer = await fetch(href);
+      return { status: answer.status, type: answer.headers.get("content-type"), size: (await answer.blob()).size };
+    }, offered.links[0]?.href ?? "/native/none.zip");
+    check("and the build itself comes back, as a zip",
+      fetched.status === 200 && fetched.type === "application/zip" && fetched.size > 0,
+      JSON.stringify(fetched));
+    await context.close();
+  }
+
   check("no page errors", pageErrors.length === 0, pageErrors.join(" | "));
 } finally {
   await browser.close();
   server.close();
+  await rm(nativeDir, { recursive: true, force: true });
 }
 
 console.log(failures === 0 ? "\nlobby smoke ok" : `\n${failures} check(s) failed`);
