@@ -708,6 +708,21 @@ try {
   check("the other seat sees it, named and placed", heard.ok === true && heard.at === "12,14",
     heard.why ?? JSON.stringify(heard));
 
+  // **And the seat that sent it** (CG29, fastengine's audit). A ping is a
+  // command, so the frame carrying it back is the frame that ANSWERS this
+  // seat's own post — neither a tick nor a push — and `game.js` filtered that
+  // frame out: every event on it went nowhere, so the player who pressed the
+  // button was the one person in the room who saw nothing. The same line drops
+  // other seats' commands and the room's own ticks whenever this seat has a
+  // post in flight, which is what made "a seat that builds every few seconds
+  // sees almost no alert".
+  const sender = await until(a.page, "the sender never saw their own ping", () => {
+    const go = document.querySelector(".alert-go[data-ping]");
+    return { ok: go !== null, at: go?.dataset.ping ?? "", words: go?.textContent?.trim() ?? "" };
+  }, undefined, 15_000).catch((error) => ({ ok: false, why: String(error.message ?? error) }));
+  check("and so does the seat that sent it, because its own frame is still a frame",
+    sender.ok === true && sender.at === "12,14", sender.why ?? JSON.stringify(sender));
+
   // And pressing it takes them there.
   const before = await b.page.evaluate(() => ({
     x: globalThis.CITY.renderer.view.targetX, z: globalThis.CITY.renderer.view.targetZ,

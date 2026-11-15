@@ -372,6 +372,12 @@ command came from, so the room is where the actor is decided — and `server/ind
   or an open plot and can be productive within a minute, exactly the "join an active situation"
   pattern from `batch-a-refinement.md`.
 
+- **Every frame is news, including the one that answers you** (CG29). A client posts a command and
+  the room answers with the whole frame: the commands it sequenced, the ticks it owed, the events all
+  of them produced. The page's change handler filtered that frame out — it is neither a tick nor a
+  frame pushed by somebody else — so a seat with a post in flight lost every event in it. The seam
+  announces a refused post too when its frame carries events, because a refusal is still a frame.
+
 ### 3.4 Clock authority
 
 **Who calls `tick()` is a property of the session, not of the game** — settled in W4.

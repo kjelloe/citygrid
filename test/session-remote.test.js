@@ -409,3 +409,101 @@ test("outside a room a load replaces the city, through the seam (CG66)", async (
     session.dispose();
   }
 });
+
+// --- CG29: a frame that answers your own post is still a frame --------------
+
+/** A transport that answers an `apply` the way a ROOM does: with the whole
+ * frame, including events that are nothing to do with the command it is
+ * answering — and, when asked, with a refusal for the command itself. */
+function framingTransport({ result, events = [] } = {}) {
+  const echo = createEchoTransport();
+  return {
+    ...echo,
+    get pending() { return echo.pending; },
+    async post(message, transfer) {
+      const reply = await echo.post(message, transfer);
+      if (message.type !== "apply") return reply;
+      // `result` is the ROOM's answer to my command when the test names one;
+      // left out, the reducer's own answer stands — which is what makes the
+      // null arm below a real refusal rather than an overridden one.
+      return {
+        ...reply,
+        result: result ?? reply.result,
+        events: [...(reply.events ?? []), ...events],
+      };
+    },
+    onMessage() {},
+    roomClock: true,
+    roomCity: true,
+  };
+}
+
+test("the events on a frame that answers my own post are announced (CG29)", async () => {
+  // The city has already moved when this reply arrives — the mirror is patched
+  // before the caller is answered — so an announcement that never happens is
+  // news lost rather than state lost. In a room those events are other seats'
+  // commands and the ticks the room owed, which is why "a seat that builds
+  // every few seconds sees almost no alert".
+  const transport = framingTransport({ events: [{ kind: "ping", seat: 2, x: 3, z: 4 }] });
+  const session = await openMirrorSession({ options: OPTIONS }, transport);
+  try {
+    await session.apply({ type: CMD_JOIN, actor: 1, seat: 1, name: "Mayor" });
+    const heard = [];
+    session.onChange((change) => heard.push(change));
+    const done = await session.apply({ type: CMD_SET_TAX, actor: 1, rate: 9 });
+    assert.equal(done.result, RESULT.OK);
+    assert.equal(heard.length, 1, `${heard.length} announcements for one frame`);
+    assert.ok(heard[0].events.some((event) => event.kind === "ping"),
+      `the frame's own events never reached the page: ${JSON.stringify(heard[0].events)}`);
+  } finally {
+    session.dispose();
+  }
+});
+
+test("and a REFUSED post's frame is announced too, when it carries events (CG29)", async () => {
+  // The half that is easy to miss: the transport resolves my pending post with
+  // the frame, and if my command was the one the room refused, announcing only
+  // on `ok` threw the whole frame away. A refusal is still a toast and still
+  // changes nothing — the row below this one keeps that claim where it is true.
+  const transport = framingTransport({
+    result: RESULT.NOT_OWNER, events: [{ kind: "fireStarted", x: 5, y: 6 }],
+  });
+  const session = await openMirrorSession({ options: OPTIONS }, transport);
+  try {
+    await session.apply({ type: CMD_JOIN, actor: 1, seat: 1, name: "Mayor" });
+    const heard = [];
+    session.onChange((change) => heard.push(change));
+    const refused = await session.apply({ type: CMD_SET_TAX, actor: 1, rate: 11 });
+    assert.notEqual(refused.result, RESULT.OK);
+    assert.equal(heard.length, 1, "a refused post's frame was dropped with its events in it");
+    assert.equal(heard[0].result, RESULT.NOT_OWNER, "the refusal did not travel with the change");
+    assert.ok(heard[0].events.some((event) => event.kind === "fireStarted"),
+      `the frame's events were lost: ${JSON.stringify(heard[0].events)}`);
+  } finally {
+    session.dispose();
+  }
+});
+
+test("a refusal with nothing in its frame is still announced to nobody (CG29)", async () => {
+  // The other arm, and the one the older test states for singleplayer: on a
+  // transport with no room behind it a refusal carries no events, so there is
+  // nothing to say and nothing is said. Without this the fix above would be
+  // indistinguishable from "announce every refusal".
+  // The refusal comes from the REDUCER here (a seat that does not exist, the
+  // shape every illegal command has on the wire) rather than from an override,
+  // so the reply is empty for the same reason a real one would be — a command
+  // the room refuses produces no events. An override would have left the
+  // accepted command's own events in the reply and proved nothing.
+  const transport = framingTransport();
+  const session = await openMirrorSession({ options: OPTIONS }, transport);
+  try {
+    await session.apply({ type: CMD_JOIN, actor: 1, seat: 1, name: "Mayor" });
+    const heard = [];
+    session.onChange((change) => heard.push(change));
+    const refused = await session.apply(road(99, 2, 2, 3));
+    assert.notEqual(refused.result, RESULT.OK, "the command was accepted; the arm proves nothing");
+    assert.deepEqual(heard, [], "a refusal with no news was announced anyway");
+  } finally {
+    session.dispose();
+  }
+});

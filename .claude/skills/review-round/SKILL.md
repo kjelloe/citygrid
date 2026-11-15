@@ -905,3 +905,15 @@ exposure, because anything cleaned on the way in is cleaned again on the way bac
 a cleaner that cut harder would satisfy the law and ruin the feature. `sanitiseText` had no test of
 its own at all; the only tests near it drove it through chat, which has its own cap and no hash to
 disagree with ([[a-cleaner-must-be-idempotent]]).
+
+**Count the KINDS of message a handler can get, not the ones it was written for.** CG29's filter
+read `change.command.type !== CMD_TICK && change.pushed !== true` — two categories, "my tick" and
+"somebody else's frame" — and a room has a third: the frame that answers your own post. It is
+neither, so it returned, and every event on it was lost: other seats' commands, the room's own
+ticks, the alerts and the cues. A ping is a command, so the seat that pressed the button was the
+only one in the room who never saw it.
+
+The tell is a condition made of negations. When you find one, enumerate the real cases and ask what
+each one carries — here the answer was that EVENTS are news on every path while the per-tick
+bookkeeping is not, which is a different split from the one the line made
+([[every-frame-is-news]]).

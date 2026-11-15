@@ -230,7 +230,15 @@ export async function openMirrorSession(given = {}, transport) {
 
   async function apply(command) {
     const reply = await post({ type: "apply", command });
-    if (reply.result === RESULT.OK) announce(command, reply);
+    // **A refused post can still be answered by a whole frame** (CG29). In a
+    // room the frame that carries my refused command carries everything else
+    // that happened in it — other seats' accepted commands and the ticks the
+    // room owed — and the transport resolves my post with the lot. Announcing
+    // only on `ok` dropped all of it, after the mirror had already been
+    // patched: the city moved and nothing was said about it. On a transport
+    // with no room behind it a refusal carries no events, so the old claim
+    // holds there and `test/session-remote.test.js` still asserts it.
+    if (reply.result === RESULT.OK || (reply.events?.length ?? 0) > 0) announce(command, reply);
     return { result: reply.result, events: reply.events };
   }
 

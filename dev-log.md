@@ -18289,3 +18289,57 @@ nobody has edited. `room` went 240 → 360 from a measured pair where the cause
 was two new blocks; `quick` goes 180 → 240 where the cause is the machine. The
 same red line, two different findings, and only the measurement tells them
 apart.
+
+### slice-CG29: a frame that answers your own post is still a frame (2026-11-15)
+
+One line in `client/game.js`:
+
+    if (change.command.type !== CMD_TICK && change.pushed !== true) return;
+
+A frame that answers one of this seat's own posts is neither a tick nor a push.
+It fell through that gate with **every event it carried**: other seats' accepted
+commands, the ticks the room owed, and the alerts and sound cues for all of
+them. The city had already moved — the mirror is patched before the caller is
+answered — so this was news lost rather than state lost, and it is invisible
+unless you are looking for it: *a seat that builds every few seconds sees almost
+no alert* (fastengine's CG29, their `SeatCheck.PushedFrames`).
+
+**The clearest case is the one the gate now asks.** A ping is a command, so the
+frame that brings it back is the frame answering the sender's own post — which
+means the player who pressed the button was **the only person in the room who
+saw nothing**. `room_smoke` already asserted that the other seat sees it, named
+and placed; it asserts the sender does too now.
+
+**And the half the item mentions in passing: a refused post is answered the same
+way.** `session.apply` announced only on `RESULT.OK`, and in a room the frame
+that carries my refused command carries everything else in it — the transport
+resolves my pending post with the lot. So a refusal threw away the whole frame's
+events, after the mirror had been patched with them. It announces now when the
+reply carries events, which on a transport with no room behind it is never: a
+command the reducer refuses produces none, so `a rejected command is a toast,
+not a rollback` keeps its claim exactly where it was true, and a third test
+states that arm on the new path rather than leaving it to the old one.
+
+**`hud.notice(events)` rather than `hud.tick(events)` for a command's own
+answer**, because `tick` also advances the trend arrow's baseline and a command
+is not a tick. CG28 — the arrow that reads flat after the first mouse move — is
+still open, and ticking the HUD on every command would have made it worse while
+fixing this.
+
+**The followers moved up with it.** `followRoomSpeed` and `followRoomHost` were
+below the early return, so a frame answering my own post — which carries
+`speed`, `started`, `ready` and `host` like every other frame — did not update
+them either. One comparison each, and now every fact a frame carries reaches the
+page from every frame.
+
+**The instruments proved themselves on the way.** Planting the old
+`if (reply.result === RESULT.OK)` back turns the refusal test red; the first cut
+of the third test overrode the result to `ok` by default and asserted a refusal
+that never happened, which the arm's own guard caught — *the command was
+accepted; the arm proves nothing*.
+
+**Measured.** Suite **2,214 twice** (+3). `room` green, **279 s of a 360 s
+budget**, and the two rows read the same line from both ends: *the other seat
+sees it, named and placed ({"at":"12,14","words":"Mayor 1: Look at this"})* and
+*and so does the seat that sent it, because its own frame is still a frame* —
+the second of which was not true an hour ago.

@@ -534,13 +534,27 @@ export async function startGame(root, given = {}) {
     // arrives as a reply to no command of ours and would otherwise be filtered
     // out by the very line that exists to catch another seat's frames.
     if (change.resynced === true) hud.tick([{ kind: "resynced" }]);
-    if (change.command.type !== CMD_TICK && change.pushed !== true) return;
-    // The room's dial, on this page's label (X2d). Every frame carries it, so
-    // the follower costs one comparison and no message.
+    // The room's dial and whose room it is (X2d, CG6). Every frame carries
+    // both, including a frame that answers one of this seat's own posts, so the
+    // followers are above the gate below: they cost one comparison each.
     followRoomSpeed();
     followRoomHost();
-    hud.tick(change.events);
+    // **Every frame's events, not only a tick's** (CG29, fastengine's audit).
+    // A frame that answered one of this seat's posts fell through the gate
+    // below — it is neither a `tick` nor `pushed` — so every event it carried
+    // went nowhere: other seats' commands, the ticks the room owed, the alerts
+    // and the sound cues for all of them. A seat that builds every few seconds
+    // saw almost no alert. The city had already moved: the mirror is patched
+    // before the caller is answered, so this was news lost, not state lost.
+    //
+    // `notice` rather than `tick` for a command's own answer, because `tick`
+    // also advances the trend arrow's baseline and a command is not a tick
+    // (CG28).
+    const ticked = change.command.type === CMD_TICK || change.pushed === true;
+    if (ticked) hud.tick(change.events);
+    else hud.notice(change.events);
     for (const cue of cuesFor(change.events)) audio.play(cue);
+    if (!ticked) return;
     // Where the WALKER is standing, when they are down there (V8): a busy
     // arterial and a cul-de-sac two streets away are the same city and very
     // different places. `tiles.traffic` under their feet is hashed state, so

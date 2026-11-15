@@ -1519,12 +1519,26 @@ export function createHud(root, {
     readout.dataset.result = result;
   }
 
-  function tick(events) {
+  /** **News, without a tick** (CG29). Every frame a room sends carries events —
+   * other seats' commands and the ticks it owes — and a frame that answers one
+   * of THIS seat's posts used to reach nothing: `game.js` filtered it out, so a
+   * player who builds every few seconds saw almost no alert. The events belong
+   * in the list whatever kind of change brought them.
+   *
+   * Separate from `tick` because `tick` also advances the trend arrow's
+   * baseline, and a command's own answer is not a tick: moving the baseline on
+   * one would make the arrow beside the money compare a treasury with itself,
+   * which is CG28 and still open. */
+  function notice(events) {
     pushAlerts(alerts, events, state.tick);
-    // Refresh FIRST, against last tick's treasury, then remember this one.
-    // The other order compares the treasury with itself and the trend arrow is
-    // permanently flat.
     refresh();
+  }
+
+  function tick(events) {
+    notice(events);
+    // Remembered AFTER the refresh above, so the arrow was drawn against last
+    // tick's treasury. The other order compares the treasury with itself and
+    // the trend arrow is permanently flat.
     previous = { lastTreasury: topBar(state, seat).treasury };
   }
 
@@ -1603,7 +1617,7 @@ export function createHud(root, {
 
   refresh();
   return {
-    refresh, tick, showInspection, setPreview, setResult, setStatus, setSlots, offerAsk,
+    refresh, tick, notice, showInspection, setPreview, setResult, setStatus, setSlots, offerAsk,
     /** A line from the room, for `game.js` to hand on. */
     addChatLine,
     dispose() {
