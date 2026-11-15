@@ -193,8 +193,19 @@ This is the part of the design that has no singleplayer equivalent, and it decid
 
 ### 2.7 Persistence, saves and replay
 
-- **Singleplayer**: IndexedDB. Autosave every sim-year and on visibility loss, three rotating
-  autosave slots plus five manual slots, export/import as a `.citygrid` file (gamedesign §21).
+- **Singleplayer**: IndexedDB. Autosave every sim-year, **three manual slots and one autosave
+  slot**, export/import as a `.citygrid` file (gamedesign §21). *(Corrected 2026-11-15: this said
+  "three rotating autosave slots plus five manual slots" and "on visibility loss" for the life of
+  the project. What N5/K7/M6 built is three manual slots and one autosave — a rotation was dropped
+  because an autosave that overwrites the city you saved deliberately takes something it cannot give
+  back, and the autosave has its own slot for the same reason — and **nothing saves on visibility
+  loss**: there is no `visibilitychange` listener in the client at all. Filed as a work item rather
+  than left as a claim.)*
+- **The autosave clock belongs to the SESSION** (CG68). It starts at the tick the session opened on,
+  so a new city's first autosave lands a game year in and the previous city's autosave survives
+  until then. It used to start at `undefined`, which the policy read as "save now": "Start this
+  city" overwrote the city you were playing at its first tick, and Continue then offered the empty
+  new one.
   Schema version + forward migrations; a migration test per version bump, and a corpus of old
   saves kept in `test/fixtures/saves/` so migrations stay honest.
 - **In a room, saving is one-way** (CG66). The city belongs to the room: Save and Export take a

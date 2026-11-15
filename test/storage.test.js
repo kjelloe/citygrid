@@ -47,11 +47,36 @@ test("autosave fires on its interval and not on every tick", () => {
   // renderer is in the middle of. The interval is in TICKS rather than
   // milliseconds so a paused game never autosaves and a fast game does not
   // autosave four times as often for the same amount of play.
-  assert.equal(shouldAutosave(0, undefined), true, "the first tick should establish a save");
   assert.equal(shouldAutosave(1, 0), false);
   assert.equal(shouldAutosave(143, 0), false);
   assert.equal(shouldAutosave(144, 0), true, "a game year later, yes");
   assert.equal(shouldAutosave(145, 144), false);
+});
+
+test("a session with no baseline does not autosave at all (CG68)", () => {
+  // **It used to return `true`**, and `client/game.js` started every session
+  // with `lastAutosaveTick` undefined — so the first change of a session
+  // overwrote the autosave slot at once. "Start this city" replaced the city
+  // you were playing with an empty new one at its first tick, and Continue
+  // then offered that empty city; a Continue, a Load and an Import each did it
+  // again at their next tick. The comment on the slot says it holds the game
+  // you were playing.
+  //
+  // So "I have no baseline" is not a reason to write: it is a reason to wait
+  // for one. The caller sets the baseline when the session opens, which makes
+  // the FIRST autosave of a session land a game year into it, like every other
+  // one.
+  assert.equal(shouldAutosave(0, undefined), false);
+  assert.equal(shouldAutosave(5000, undefined), false,
+    "a session that has not set its baseline overwrote the previous city");
+});
+
+test("the baseline is a tick, not a flag, so a session starts its own year (CG68)", () => {
+  // A session that opens on a city at tick 5,000 — a Continue, a load, a room
+  // mid-game — gets its first autosave at 5,144 and not at 5,001.
+  assert.equal(shouldAutosave(5001, 5000), false);
+  assert.equal(shouldAutosave(5143, 5000), false);
+  assert.equal(shouldAutosave(5144, 5000), true);
 });
 
 test("autosave never fires backwards after a load", () => {

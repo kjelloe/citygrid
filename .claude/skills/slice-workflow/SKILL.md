@@ -370,3 +370,16 @@ taking City Grid shots in its own worktree on the same box**, which is the secon
 half of that line's own text. Both warnings were right and neither named the
 process; `ps -ef | grep -E "[n]ode|[c]hrome"` takes a second and turns "a timing
 or determinism red is not a finding" into a sentence you can write down.
+
+**A doc's oldest sentences are the ones nobody re-reads.** The omissions sweep on CG68 went to
+`specs/plan.md` §2.7 — the paragraph nearest the slice — and found two claims that had been wrong
+for the life of the project: "three rotating autosave slots plus five manual slots" where the game
+has three manual and one autosave, and "on visibility loss" where the client has **no
+`visibilitychange` listener at all**. Both were written before the feature existed and neither was
+ever read against it again.
+
+So: when a slice touches a subsystem, read the paragraph that DESCRIBES that subsystem, sentence by
+sentence, against the code — not the paragraph about the slice. Correct what is wrong with the date
+on it, and file what is merely unbuilt as a work item, because a plan that claims a behaviour is a
+plan nobody will think to build it from ([[an-item-outlives-its-implementation]] from the other
+side: there the docs said "to do" for shipped work, here they said "built" for work nobody had done).

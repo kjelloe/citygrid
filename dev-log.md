@@ -18198,3 +18198,60 @@ no change in either. That is a 9 s spread around a 180 s line, which is the same
 shape as the `room` budget a day ago (224 s and 251 s against 240). It wants a
 third reading and a restatement with the contents in the comment, not a raise:
 the next slice touches `save_smoke` as well, so it is measured there.
+
+### slice-CG68: the autosave that took the city you were playing (2026-11-15)
+
+`shouldAutosave(tick, lastSavedTick)` answered `true` for an undefined baseline,
+and `client/game.js` opened every session with `let lastAutosaveTick;`. So **the
+first change of any session wrote the autosave slot**: "Start this city" took
+the city you were playing and left a brand-new empty one in its place at its
+first tick, and Continue then offered the empty one. A Continue, a Load and an
+Import each did it again at their next tick. The comment on the slot says it
+holds the game you were playing.
+
+**The baseline is a tick, not a flag.** The session's clock starts at the tick
+the session OPENED on — `let lastAutosaveTick = state.tick;`, and
+`restored.tick` after a load — so a new city's first autosave lands a game year
+in, like every other one, and the previous city's autosave is there until it
+does. `shouldAutosave`'s undefined branch returns `false` now: *no baseline
+means wait, not write*, which is the reading where a forgotten baseline costs an
+autosave rather than a city.
+
+**The backwards branch stays live**, and it is worth saying why, because a
+branch kept out of caution is a branch nobody can prove runs: `tick <
+lastSavedTick` is no longer reachable through `adopt` (which sets the baseline
+to the loaded tick), but a **resync** restarts a client's reducer from the room's
+save without going through `adopt` at all, and that can move the tick backwards.
+
+**Gated on the symptom, not the rule.** `save_smoke`'s second session is a fresh
+city on the same link — which is exactly "Start this city" — and the gate now
+reads the autosave slot's own summary before and after that session's first
+ticks: *session one left an autosave for this one to leave alone* and *a fresh
+session's first ticks do not overwrite the previous city's autosave*. The
+planted old behaviour is what the unit test caught first: putting `return true`
+back turns *a session with no baseline does not autosave at all* red, which is
+the instrument proving itself before the reading.
+
+**The omissions sweep on this slice found a doc that had been wrong for the life
+of the project.** `specs/plan.md` §2.7 said singleplayer saving was "every
+sim-year and **on visibility loss**, three rotating autosave slots plus five
+manual slots". What is built is three manual slots and one autosave — the
+rotation was dropped on purpose (an autosave that overwrites a deliberate save
+takes something it cannot give back) — and there is **no `visibilitychange`
+listener in the client at all**. The paragraph now describes what exists, with
+the correction dated, and the visibility-loss autosave is a work item in
+`workitems-v1.md` instead of a claim. It matters more after this slice than
+before it: the first autosave of a session is a game year away now, and a tab
+closed inside that year is precisely what the listener would have covered.
+
+**Measured.** Suite **2,211 twice** (+2). `quick` all eight green, and
+`save_smoke` reads *session one left an autosave for this one to leave alone
+({"tick":401,"pop":468})* and *a fresh session's first ticks do not overwrite the
+previous city's autosave ({"tick":401,"pop":468} → {"tick":401,"pop":468})* — the
+same bytes, which before the fix would have been the new city's tick 3 with
+nobody in it.
+
+**This run read 211 s of a 180 s budget with `NOT ALONE: 2`** — the fastengine
+session is on this box again, and `mvp_acceptance` alone went from 33 s to 53 s
+in it, so that total is not a reading. The two clean ones from this round are
+177 s and 186 s, and the restatement they justify is the next entry.

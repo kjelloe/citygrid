@@ -157,6 +157,32 @@ try {
   check("a fresh session starts a different city", freshHash !== built.hash,
     "the new session already had the saved city, so the load below proves nothing");
 
+  // --- CG68: a new session does not take the city you were playing ----------
+  //
+  // Session one ticked 400, so there is an autosave on disk and it is city A's.
+  // This session is a FRESH city on the same link — exactly "Start this city" —
+  // and before the fix its first change wrote the autosave slot, because
+  // `lastAutosaveTick` began undefined and `shouldAutosave` read that as "yes".
+  // Continue then offered a city with nothing in it. Measured as the slot's own
+  // summary, before and after the first ticks of the new session.
+  const autoBefore = await second.evaluate(async () => {
+    const { getSave } = await import("/client/storage/db.js");
+    const record = await getSave("autosave");
+    return record ? { tick: record.summary.tick, pop: record.summary.population } : undefined;
+  });
+  check("session one left an autosave for this one to leave alone (CG68)",
+    autoBefore !== undefined && autoBefore.tick >= 144, JSON.stringify(autoBefore));
+  const autoAfter = await second.evaluate(async () => {
+    await globalThis.CITY.tick(3);
+    await new Promise((done) => setTimeout(done, 600));
+    const { getSave } = await import("/client/storage/db.js");
+    const record = await getSave("autosave");
+    return record ? { tick: record.summary.tick, pop: record.summary.population } : undefined;
+  });
+  check("a fresh session's first ticks do not overwrite the previous city's autosave (CG68)",
+    autoAfter !== undefined && autoAfter.tick === autoBefore?.tick,
+    `${JSON.stringify(autoBefore)} → ${JSON.stringify(autoAfter)}`);
+
   const listed = await second.evaluate(async () => {
     const { listSaves } = await import("/client/storage/db.js");
     return (await listSaves()).map((r) => r.slot);

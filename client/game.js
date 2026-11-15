@@ -182,7 +182,14 @@ export async function startGame(root, given = {}) {
     : TIME.some((c) => c.value === given.time) ? given.time : "day";
   /** Seconds of wall clock the light cycle has run for. */
   let daySeconds = 0;
-  let lastAutosaveTick;
+  /** Where this session's autosave clock stands (CG68). **The tick the session
+   * OPENED on**, not `undefined`: an undefined baseline used to make the first
+   * change of a session autosave at once, which took the city the player was
+   * playing — "Start this city" overwrote it with an empty new one and Continue
+   * then offered the empty one. Starting it here means a new city's first
+   * autosave lands a game year in, like every other one, and the previous
+   * city's autosave is still there until it does. */
+  let lastAutosaveTick = state.tick;
   // The live state is replaced wholesale on load, so everything that holds it
   // has to be rebuilt. `current.state` is the one place that knows which city
   // is being played.
@@ -599,7 +606,10 @@ export async function startGame(root, given = {}) {
     // copy on this thread would leave the worker playing the old city.
     const restored = await sim.load(saveData);
     if (!restored.ok) { hud.setStatus(t("status.loadFailed", { reason: restored.reason })); return false; }
-    lastAutosaveTick = undefined;
+    // The loaded city's own tick, so this session's autosave clock restarts
+    // from where the save left off (CG68). `undefined` here meant the next
+    // change autosaved over the city the player had just chosen to keep.
+    lastAutosaveTick = restored.tick;
     renderer.worldChanged();
     minimap?.worldChanged();
     hud.refresh();

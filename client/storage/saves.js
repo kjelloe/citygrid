@@ -43,8 +43,19 @@ export function slotLabel(slot) {
  * times as often for the same amount of play. */
 export const AUTOSAVE_TICKS = TICKS_PER_YEAR;
 
+/** Is it time? `lastSavedTick` is where this session's autosave clock stands:
+ * the tick of the last autosave, or — when the session has only just opened —
+ * the tick it opened on.
+ *
+ * **No baseline means WAIT, not write** (CG68). This returned `true` for an
+ * undefined baseline, and `client/game.js` opened every session with one: the
+ * first change of a session overwrote the autosave slot, so "Start this city"
+ * took the city you were playing and left an empty new one in its place, and
+ * Continue then offered the empty one. A Continue, a Load and an Import each
+ * did it again at their next tick. The slot's own comment says it holds the
+ * game you were playing. */
 export function shouldAutosave(tick, lastSavedTick) {
-  if (lastSavedTick === undefined) return true;
+  if (lastSavedTick === undefined) return false;
   // A tick BEFORE the last save means the player loaded an older game. Without
   // this the subtraction stays negative forever and autosave silently stops for
   // the rest of the session.
