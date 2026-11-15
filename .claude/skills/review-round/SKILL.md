@@ -917,3 +917,15 @@ The tell is a condition made of negations. When you find one, enumerate the real
 each one carries — here the answer was that EVENTS are news on every path while the per-tick
 bookkeeping is not, which is a different split from the one the line made
 ([[every-frame-is-news]]).
+
+**When one screen reads well and another does not, the formatter is in the wrong place.** CG47's
+first-run card printed `ArrowUp ArrowDown ArrowLeft ArrowRight` and broke its own layout while the
+help dialog, describing the same table, drew `↑ ↓ ← →` and had read well for months. Both screens
+already derived their rows from one table — the DATA was shared and the PRESENTATION was not, and
+the presentation is where the width lives.
+
+So when the sweep finds a screen that looks wrong, find the other screen that shows the same thing
+and compare them before touching CSS: if they disagree, the fix is one formatter beside the table
+and a test that says *for every row, screen A's string equals screen B's*
+([[two-readers-one-screen]]). Then bound the layout anyway — the test above still passes when the
+next long value arrives.

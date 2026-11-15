@@ -11,7 +11,7 @@
 // roles.
 
 import { TOOLS } from "../input/tools.js";
-import { CAMERA_BUTTONS } from "./camera-model.js";
+import { keyLabel, CAMERA_BUTTONS } from "./camera-model.js";
 import { GESTURE_ROWS } from "./controls-card.js";
 
 /** Fixed bindings, each one asserted against the controller by
@@ -26,10 +26,13 @@ export const CAMERA_KEYS = deriveCameraKeys();
  * The table is the single source; `test/help.test.js` checks the controller
  * binds what this claims. */
 function deriveCameraKeys() {
-  const GLYPH = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" };
   const rows = [];
   for (const button of CAMERA_BUTTONS) {
-    const keys = button.keys.map((k) => GLYPH[k] ?? (k.length === 1 ? k.toUpperCase() : k));
+    // `keyLabel` lives beside the table now (CG47): the card had a rule of its
+    // own and wrote `ArrowUp ArrowDown ArrowLeft ArrowRight` where this wrote
+    // four arrows, which is two readers of one idea disagreeing in the one
+    // place a new player looks first.
+    const keys = button.keys.map(keyLabel);
     // One row per movement, not one per key: the card is read by a person, and
     // "↑ ↓ ← →  Move" is a row where four rows would be a list.
     rows.push({ keys, labelKey: button.labelKey });

@@ -46,6 +46,31 @@ export const ZOOM_PER_SECOND = 1.2;
  * `intent` is what the controller is asked to do; the cluster never reaches
  * into the camera itself, so a button and a key cannot disagree (ruling 042 §1).
  */
+/** How a key NAME is written where a player reads it (CG47).
+ *
+ * One rule, beside the table whose keys it names, because there were two: the
+ * help sheet kept a private glyph map and drew the pad as `↑ ↓ ← →`, and the
+ * first-run card upper-cased single characters and printed the raw DOM names —
+ * `ArrowUp ArrowDown ArrowLeft ArrowRight`, bold and nowrap, 392 px of a 440 px
+ * card. The explanation column was left 56 px, so every sentence ran down the
+ * card a word a line with its last word cut off by the edge. The card is the
+ * first thing a new player sees.
+ *
+ * Only the arrows become symbols: a letter is upper-cased and a named key keeps
+ * its name, because `PageUp` is what is printed on the key.
+ */
+const KEY_GLYPHS = { ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" };
+
+export function keyLabel(key) {
+  return KEY_GLYPHS[key] ?? (key.length === 1 ? key.toUpperCase() : key);
+}
+
+/** A row's keys as one string — "↑ ↓ ← →", "PageUp PageDown". One row per
+ * movement, not one per key: the card is read by a person. */
+export function keysLabel(keys) {
+  return keys.map(keyLabel).join(" ");
+}
+
 export const CAMERA_BUTTONS = [
   {
     id: "pan", intent: "pan", labelKey: "camera.pan", hintKey: "camera.pan.hint",

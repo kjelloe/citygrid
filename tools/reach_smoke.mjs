@@ -125,6 +125,99 @@ for (let attempt = 0; attempt < 60; attempt += 1) {
 const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
 const problems = [];
 
+/** **The first screen a new player sees** (CG47). The card is a two-column
+ * list: the keys on the left, what they do on the right. Its key column was
+ * `auto` and its `dt` was `nowrap`, so the pad's row — `ArrowUp ArrowDown
+ * ArrowLeft ArrowRight` before the glyphs — took 392 px of a 440 px card and
+ * every sentence beside it ran down the card a word a line with its last word
+ * cut off by the edge. fastengine's menu review called it their worst screen.
+ *
+ * Three questions, and they fail separately: the explanations have room, no row
+ * is cut off, and the card does not run off the window. Measured BEFORE the
+ * dismissal, at whichever viewport the caller is at — this is a layout that was
+ * only wrong at some of them. */
+async function scanControlsCard(page, where) {
+  const out = await page.evaluate(() => {
+    const card = document.querySelector(".controls-card");
+    if (!card) return { there: false };
+    const box = card.getBoundingClientRect();
+    const style = getComputedStyle(card);
+    const inner = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const rows = [];
+    const keys = [...card.querySelectorAll("dt")];
+    const says = [...card.querySelectorAll("dd")];
+    for (let i = 0; i < keys.length; i += 1) {
+      const k = keys[i].getBoundingClientRect();
+      const d = says[i]?.getBoundingClientRect() ?? { width: 0, right: 0 };
+      rows.push({
+        key: keys[i].textContent.trim(),
+        keyWidth: Math.round(k.width),
+        saysWidth: Math.round(d.width),
+        // Cut off: the text is wider than the box it is drawn in, or it reaches
+        // past the card's own padding edge.
+        cut: says[i] ? says[i].scrollWidth > says[i].clientWidth + 1
+          || d.right > box.right - parseFloat(style.paddingRight) + 1 : false,
+      });
+    }
+    return {
+      there: true,
+      inner: Math.round(inner),
+      cardW: Math.round(box.width), cardH: Math.round(box.height),
+      // What it would take if nothing clipped it, and how many key/explanation
+      // pairs it has put on a row — the two numbers the dialogs' own rule is
+      // written in (`scanDialogs`).
+      contentH: card.scrollHeight,
+      columns: new Set(keys.map((k) => Math.round(k.getBoundingClientRect().left))).size,
+      window: { w: window.innerWidth, h: window.innerHeight },
+      offWindow: box.right > window.innerWidth + 1 || box.left < -1
+        || box.bottom > window.innerHeight + 1 || box.top < -1,
+      overflows: card.scrollWidth > card.clientWidth + 1,
+      rows,
+    };
+  });
+  if (!out.there) {
+    check(`the controls card is on screen for a new player at ${where}`, false, "no card");
+    return out;
+  }
+  const widest = out.rows.reduce((w, r) => Math.max(w, r.keyWidth), 0);
+  const narrowest = out.rows.reduce((w, r) => Math.min(w, r.saysWidth), Infinity);
+  // **Per PAIR, not per card.** The first cut of this asked whether the
+  // narrowest explanation was 45 % of the card's content box, which quietly
+  // assumed one key/explanation pair to a row — and went red the moment the
+  // card took two of them in a wide window, with the layout better than it had
+  // ever been (221 px of explanation beside 158 px of keys, in a half of 397).
+  // The claim that does not depend on the column count is the one a reader
+  // makes anyway: **the sentence gets at least as much room as the keys beside
+  // it.** At the defect it was 56 px against 392.
+  const tightest = out.rows.reduce(
+    (worst, r) => Math.min(worst, r.saysWidth / Math.max(1, r.keyWidth + r.saysWidth)), 1);
+  check(`the controls card leaves its explanations room at ${where}`,
+    tightest >= 0.45,
+    `keys up to ${widest}px, explanations down to ${narrowest}px `
+    + `(the tightest row gives its sentence ${Math.round(tightest * 100)}% of the pair) `
+    + `in a ${out.inner}px card`);
+  check(`and no row of it is cut off at ${where}`,
+    out.rows.every((r) => !r.cut) && !out.overflows,
+    out.rows.filter((r) => r.cut).map((r) => r.key).join(" | ") || `overflows: ${out.overflows}`);
+  check(`and the card itself is inside the window at ${where}`,
+    !out.offWindow, `${out.cardW}x${out.cardH} in ${out.window.w}x${out.window.h}`);
+  // **And it uses the window before it scrolls** — the rule the three dialogs
+  // next door already answer to (CG100), rather than one invented for this
+  // card. It was 480x384 at 1024x480 and 480x640 at 1280x800: 80 % of the
+  // height either way, in a 480 px column, with the rest of the window empty.
+  // A first cut of this check asked for 70 % of the height instead and was
+  // wrong twice over — it failed a card that had just been fixed, and it would
+  // have passed a narrow one that scrolled for ever.
+  const scrolls = out.contentH > out.cardH + 1;
+  const usesWidth = out.columns >= 2 || out.cardW >= out.window.w * 0.6;
+  check(`and the card uses the window before it scrolls at ${where}`,
+    !scrolls || usesWidth,
+    `${out.cardW}x${out.cardH} of ${out.contentH}px of content, ${out.columns} column(s), `
+    + `in ${out.window.w}x${out.window.h} `
+    + `(${Math.round((out.cardH / out.window.h) * 100)}% of the height)`);
+  return out;
+}
+
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
@@ -133,6 +226,7 @@ try {
   // change the mirror and leave the simulation poor (W2).
   await page.goto(`${base}?seed=1003&size=48&lock=0&funds=900000`);
   await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
+  await scanControlsCard(page, "1280x800");
   await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
 
   // A city with a quest running and money to spend, so the advisor is on screen
@@ -534,6 +628,13 @@ try {
   shortPage.on("pageerror", (e) => shortProblems.push(`short window page error — ${e.message}`));
   await shortPage.goto(`${base}?seed=1003&size=48&lock=0&funds=900000`);
   await shortPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
+  // The short window is where the card's height was the complaint as well: 80 %
+  // of 480 px, over the top bar and most of the city.
+  const shortCard = await scanControlsCard(shortPage, "1024x480");
+  if (shortCard.there) {
+    console.log(`      the card is ${shortCard.cardW}x${shortCard.cardH} `
+      + `(${Math.round((shortCard.cardH / shortCard.window.h) * 100)}% of a ${shortCard.window.h}px window)`);
+  }
   await shortPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
   await settle(shortPage);
 

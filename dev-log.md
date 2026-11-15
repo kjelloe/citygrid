@@ -18432,3 +18432,87 @@ caught `motion_shots` red for the reason above. The **`kits` budget is restated
 to 12 min** from that pair (561 s and 583 s), with the two causes separated in
 the comment: about 20 s of it is the warm-up shot this slice added, and the rest
 is the same machine that restated `quick` from 180 to 240 tonight.
+
+### slice-CG47: the first screen a new player sees (2026-11-15)
+
+The controls card is a two-column list — the keys on the left, what they do on
+the right — and its key column was `auto` with `dt { white-space: nowrap }`. The
+pad's row was `ArrowUp ArrowDown ArrowLeft ArrowRight`: **392 px of a 440 px
+card**, bold and unbreakable, which left the explanations 56 px. *"Walk or fly,
+in the street and in photo mode"* and *"Look around — nothing to hold"* ran down
+the card a word a line with the last word of each cut off by the edge.
+fastengine's menu review called it their worst screen, and it is the first thing
+a new player sees.
+
+**The help dialog has read well the whole time**, and that is the finding under
+the finding: `help-model.js` kept a private `GLYPH` map and drew the same pad as
+`↑ ↓ ← →`, while the card did `k.length === 1 ? k.toUpperCase() : k` and printed
+the raw DOM names. **Two readers of one idea, disagreeing** — the thing this
+project has a rule against — in the one screen a first-time player reads.
+
+`keyLabel(key)` and `keysLabel(keys)` live in `client/ui/camera-model.js` now,
+beside the table whose keys they name, and both screens read them. Only the four
+arrows become symbols: a letter is upper-cased and a named key keeps its name,
+because `PageUp` is what is printed on the key. The test is the law rather than
+the output — **for every button on the cluster, the card's string and the help
+sheet's are the same string** — plus the width claim a node test can hold: the
+pad is 7 characters where it was 43.
+
+**And the column is bounded as well**, because the glyphs alone would leave the
+next long key list one wrap from the same defect: `fit-content(40%) 1fr` takes
+what the keys need up to a share of the card, `dt` wraps inside its own column,
+and the phone's one-column rule below 520 px is untouched.
+
+**Gated at two viewports**, before the dismissal, because this is a layout that
+was only wrong at some of them: `reach_smoke` asks whether the explanations have
+room, whether any row is cut off (its text wider than its box, or past the
+card's padding edge), whether the card is inside the window, and whether it uses
+the window before it scrolls. Measured at 1280×800: **keys 392 px → 158, the
+tightest explanation 56 px → 221**.
+
+**The other half of the item was the card's HEIGHT**, and the gate is what
+proved it: *the card is 480×384 — 80 % of a 480 px window* — and 480×640 at
+1280×800, 80 % there too, with a 480 px column in an 800 px-wide window and the
+rest of the screen empty. So the card takes **two key/explanation pairs a row
+above 760 px**, which is CG100's answer for the three dialogs one screen over,
+and it is 433 px of an 800 px window now — 54 %.
+
+**Two mistakes of my own on the way, both caught by the gate's own numbers in
+minutes.** First, `max-width: min(52rem, 94vw)` did nothing: the card is
+`position: absolute` and therefore shrink-to-fit, so it took its CONTENT's
+width — 512 px — and the two columns split that into 95 px of keys and 120 px
+of sentence, *worse than the one column it replaced*. That is CG100's lesson
+exactly, one day later and on a box that is not a `<dialog>`; the memory says
+"any shrink-to-fit box" now. Second, my first room check asked whether the
+narrowest explanation was 45 % of the **card**, which quietly assumed one pair
+to a row and went red the moment the card took two — with the layout better than
+it had ever been. It asks what a reader actually wants instead: **the sentence
+gets at least 45 % of the pair it is in**. And the height check asks the rule
+the dialogs already answer to rather than a 70 % line I invented for this card.
+
+**Measured.** Suite **2,222 twice** (+3, all three about the key-naming rule).
+`reach_smoke` green with four new rows on the card at each of its two
+viewports — *keys up to 158 px, explanations down to 221 px (the tightest row
+gives its sentence 58 % of the pair)*, *no row cut off*, *inside the window*,
+and *832×433 of 431 px of content, 2 columns, 54 % of the height* where it was a
+480 px column at 80 %.
+
+**The `access` budget is restated to 6 min, and this one is the gate growing
+rather than the box**: reach_smoke 200 s and a11y_smoke 96 s against the 70 and
+52 of M14 — and then **169 s for the same two gates an hour later on a quiet
+machine** (101 and 68), which is the night's other finding showing up a third
+time. The budget is stated from the pair rather than from either one. `reach_smoke` has taken on four new claims since — the short-window
+pass (CG95/CG101), the three dialogs it had never opened (CG100), a room's own
+panels, and now the first-run card at two viewports — and each is a page load or
+a second browser context. That is the one case M2's rule allows a restatement
+from the contents.
+
+**And a sweep of the other gates that compare two pictures**, since
+`motion_shots` was found measuring the machine: `client_smoke` and `sun_shots`
+each hold a frozen pair too. Both are safe for the same reason — their pairs are
+taken after other shots, so neither is the process's first — and both say so in
+a comment now, because the next person to move a block to the top of a file
+would not know. Both print how far apart the two pictures are when they differ
+(`tools/lib/pixdiff.mjs`) instead of two hashes and a shrug. `ui_smoke`'s
+digests are the opposite claim — that two overlays render DIFFERENTLY — and want
+nothing.

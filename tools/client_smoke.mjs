@@ -148,6 +148,14 @@ for (const check of CHECKS) {
 // S6's item calls this "V1's gate, kept", and no tool had ever checked it —
 // `motion_shots.mjs` did, and it is too slow for any set. Here it costs two
 // small shots, in the set every slice runs.
+//
+// **Both shots are warm, and that is load-bearing** (S24's round, 2026-11-15).
+// `motion_shots` asked this question FIRST in its run and its pair differed
+// every time on a slower machine: each shot is its own page, the chunk baker
+// slices by wall clock, and a warm page bakes more of the far city in the same
+// number of frames than a cold one. This block runs after every check above it,
+// so neither of its shots is the process's first — do not move it to the top of
+// the file without a warm-up shot in front of it.
 {
   const { readFileSync } = await import("node:fs");
   const { createHash } = await import("node:crypto");
@@ -160,7 +168,12 @@ for (const check of CHECKS) {
   if (hashes[0] === hashes[1]) console.log(`ok    two frozen shots are the same bytes (${hashes[0]})`);
   else {
     failures += 1;
-    console.log(`FAIL  two frozen shots differ: ${hashes.join(" and ")} — something moves with life off`);
+    // How much and where, not just "they differ": a band in one corner is the
+    // baker still working and a change spread over the frame is something that
+    // actually moves with life off, and the two want opposite responses.
+    const { pixdiff, describeDiff } = await import("./lib/pixdiff.mjs");
+    const diff = await pixdiff("reports/.smoke-frozen-1.png", "reports/.smoke-frozen-2.png");
+    console.log(`FAIL  two frozen shots differ: ${hashes.join(" and ")} — ${describeDiff(diff)}`);
   }
 }
 

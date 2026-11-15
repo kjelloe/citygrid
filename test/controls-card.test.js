@@ -12,7 +12,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "./helpers/sources.js";
 import { POINTER_ROWS, GESTURE_ROWS, cardRows } from "../client/ui/controls-card.js";
-import { CAMERA_BUTTONS } from "../client/ui/camera-model.js";
+import { CAMERA_BUTTONS, keyLabel, keysLabel } from "../client/ui/camera-model.js";
+import { CAMERA_KEYS } from "../client/ui/help-model.js";
 import { SETTING_ROWS, defaultSettings, sanitiseSettings } from "../client/ui/settings-model.js";
 
 const read = (...parts) => readFileSync(join(repoRoot, ...parts), "utf8");
@@ -102,4 +103,47 @@ test("every camera button the cluster draws has a glyph of its own", () => {
     if (button.id === "pan") continue;   // the pad has its own four arrows
     assert.match(map, new RegExp(`["']?${button.id}["']?\\s*:`), `${button.id} has no glyph`);
   }
+});
+
+// --- CG47: the card and the help sheet name a key the same way --------------
+
+test("the card names a key exactly as the help sheet does (CG47)", () => {
+  // **Two readers, two rules.** `help-model.js` kept a private GLYPH map and
+  // rendered the pad as `↑ ↓ ← →`; the card did `k.length === 1 ? upper : k`
+  // and rendered it as `ArrowUp ArrowDown ArrowLeft ArrowRight` — 392 px of a
+  // 440 px card, bold and nowrap, which left the explanation column 56 px and
+  // ran every sentence down the card a word a line with its last word cut off
+  // (fastengine's CG47, the worst screen in their menu review).
+  //
+  // One rule now, in `camera-model.js` beside the table itself, and this is the
+  // test that keeps the two readers on it.
+  for (const button of CAMERA_BUTTONS) {
+    if (button.keys.length === 0) continue;
+    const onTheSheet = CAMERA_KEYS.find((row) => row.labelKey === button.labelKey);
+    assert.ok(onTheSheet, `${button.id} is on the cluster and not on the help sheet`);
+    assert.equal(keysLabel(button.keys), onTheSheet.keys.join(" "),
+      `${button.id}: the card says "${keysLabel(button.keys)}" and the sheet says "${onTheSheet.keys.join(" ")}"`);
+  }
+});
+
+test("the pad is four arrows, not four words (CG47)", () => {
+  const pad = CAMERA_BUTTONS.find((b) => b.id === "pan");
+  assert.deepEqual(pad.keys, ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"],
+    "the pad's keys moved; the row below is about the ones it had");
+  assert.equal(keysLabel(pad.keys), "↑ ↓ ← →");
+  // The point of the glyphs is the WIDTH. 7 characters against 43 is the whole
+  // of CG47, and a count is the only part of a layout a node test can hold —
+  // the pixels are `reach_smoke`'s.
+  assert.ok(keysLabel(pad.keys).length < 10, keysLabel(pad.keys));
+});
+
+test("a key that is not an arrow is still itself (CG47)", () => {
+  // The fix must not turn every key into a symbol nobody recognises: a letter
+  // is upper-cased, a named key keeps its name, and only the four arrows are
+  // drawn as arrows.
+  assert.equal(keyLabel("q"), "Q");
+  assert.equal(keyLabel("PageUp"), "PageUp");
+  assert.equal(keyLabel("Home"), "Home");
+  assert.equal(keyLabel("ArrowLeft"), "←");
+  assert.equal(keysLabel(["PageUp", "PageDown"]), "PageUp PageDown");
 });

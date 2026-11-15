@@ -395,3 +395,14 @@ outward normals"* — which is the tell: **test the claim the comment makes**, a
 example (`f(f(x)) === f(x)`; every face points away from the form's own centre). Worth an inventory
 rather than waiting for the next audit: list the pure modules with no test file of their own and
 write the law for each ([[a-primitive-with-no-test]]).
+
+**A gate check written for a layout is a check that pins that layout.** CG47's first room check asked
+whether the narrowest explanation was 45 % of the CARD, which quietly assumed one key/explanation
+pair to a row. The moment the card took two pairs a row — the fix — the check went red with the
+layout better than it had ever been. The claim a reader actually makes does not mention the card at
+all: *the sentence gets at least 45 % of the pair it is in.*
+
+Same round, same gate, the height check: I invented "at most 70 % of the window" for one card when
+the three dialogs one screen over already answer *uses the window before it scrolls*. Before writing
+a threshold, look for the claim the neighbouring panels are already held to — a second rule for one
+idea is two rules that can disagree, in the gate as much as in the code.

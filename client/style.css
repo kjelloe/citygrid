@@ -1685,13 +1685,23 @@ button, [role="button"] {
   pointer-events: auto;
 }
 .controls-card h2 { margin: 0 0 0.6rem; font-size: 1.1rem; }
+/* **The key column cannot eat the card** (CG47). `auto` is as wide as the
+   widest key string, and `dt` was `nowrap`: the pad's row was
+   `ArrowUp ArrowDown ArrowLeft ArrowRight`, 392 px of a 440 px content box,
+   which left the explanations 56 px — "Walk or fly, in the street and in photo
+   mode" ran down the card a word a line with its last word cut off by the edge.
+   The names are glyphs now (`keyLabel`, beside the table), and the column is
+   bounded as well, because a key list this card has never had is one wrap away
+   from the same defect: `fit-content(40%)` takes what it needs up to a share of
+   the card, and a long list wraps inside its own column instead of taking the
+   sentence's. */
 .controls-card dl {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: fit-content(40%) 1fr;
   gap: 0.25rem 0.9rem;
   margin: 0 0 0.8rem;
 }
-.controls-card dt { font-weight: 600; white-space: nowrap; }
+.controls-card dt { font-weight: 600; white-space: normal; }
 .controls-card dd { margin: 0; }
 /* **A gesture is a phrase, not a key name** (K6a). The two-column grid is sized
    for `PageUp PageDown`; "One finger, tool in hand" beside it leaves the
@@ -1703,7 +1713,27 @@ button, [role="button"] {
      on a 390 px screen the moment the grid stopped holding it open. */
   .controls-card { width: 90vw; }
   .controls-card dl { grid-template-columns: 1fr; gap: 0 0; }
-  .controls-card dt { white-space: normal; margin-top: 0.55rem; }
+  .controls-card dt { margin-top: 0.55rem; }
+}
+/* **A wide window gets two pairs a row** (CG47's other half). The card was
+   480x384 at 1024x480 and 480x640 at 1280x800 — **80 % of the height either
+   way**, over the top bar and most of the city, because ten rows in one column
+   need that much and `max-height: 80vh` is what stops them. A wide window has
+   the room sideways, which is the answer the three dialogs took at CG100: ask
+   for columns rather than height. Four grid tracks is two key/explanation pairs
+   a row and the pairs still fill in order.
+
+   **And a `width`, not a `max-width`** — the same trap CG100 paid for one
+   screen over. This card is `position: absolute`, so it is shrink-to-fit: with
+   `max-width` alone it took its CONTENT's width, 512 px, and the two columns
+   split that into 95 px of keys and 120 px of sentence, which is worse than
+   the one column it replaced. Measured, both times. Below 760 px the phone's
+   one-column rule owns it. */
+@media (min-width: 760px) {
+  .controls-card { width: min(52rem, 94vw); max-width: min(52rem, 94vw); }
+  .controls-card dl {
+    grid-template-columns: fit-content(20%) minmax(0, 1fr) fit-content(20%) minmax(0, 1fr);
+  }
 }
 .controls-note { margin: 0 0 0.8rem; opacity: 0.75; font-size: 0.9em; }
 .controls-dismiss { min-height: 44px; width: 100%; }

@@ -352,7 +352,21 @@ export const BUDGET_MS = {
   screens: 6 * 60 * 1000,
   // reach_smoke 70, a11y_smoke 52 — **122 s**. Both read higher inside the old
   // `quick` (82 and 82): twelve gates in a row is a warmer machine than two.
-  access: 3.5 * 60 * 1000,
+  //
+  // **Restated to 6 min on 2026-11-15, and here the gate really did grow.**
+  // Two readings an hour apart, both all-green: **296 s** on a loaded box
+  // (reach_smoke 200, a11y_smoke 96) and **169 s** on a quiet one (101 and 68).
+  // Unlike `quick` and `kits` the same night this is not only the box:
+  // `reach_smoke` has taken on four new claims since that 70 s — the
+  // short-window pass (CG95/CG101), the three dialogs it had never opened
+  // (CG100), the room's own panels, and the first-run card at two viewports
+  // (CG47) — each of which is a page load or a second browser context. A gate
+  // that grew because it asks MORE is the one case M2's rule allows a
+  // restatement from the contents.
+  // 360 s is 2.1× the quiet reading and 1.2× the loaded one; the pair is also
+  // this machine's own spread, which is the finding that restated `quick` and
+  // `kits` the same night.
+  access: 6 * 60 * 1000,
   // Measured after the split (B3a): walkthrough 2, passability 0, lanes_dump 60.
   // Restated at H7, when the FIXTURE changed: `saturatedCity` plays the deputy
   // now, so the lane graph is 7,694 links against 2,436 and the walk is 405 real

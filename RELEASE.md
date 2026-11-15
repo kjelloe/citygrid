@@ -47,7 +47,7 @@ measured when somebody last looked, which is a different claim and the only one 
 - **310 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
   reconstructed in one sitting from two days of uncommitted work, which is a thing this page records
   rather than hides: see `dev-log.md`, "The two days, committed".
-- **2,209 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
+- **2,219 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
   `quick`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`, `sim`, `sweep`, `region`,
   `release`, `film` and `room` — every one of their budgets re-measured on a quiet machine at
   era 30 (M9), most of them downwards. `region` is era 31's: a four-seat city played five ways,
@@ -257,8 +257,16 @@ and then cut at 24 bytes could end in a space, `fromSave` sanitises a save's opt
 trimmed it away, and the name is hashed — so the city's own save, export, import and autosave were
 all refused as *"save does not match its own hash"* for a city called "The Great Metropolis of X".
 One call of the sanitiser is the same as two now, and the function that every piece of
-player-authored text passes through has tests of its own for the first time. **Open:** CG8, CG29,
-CG47, and the P3/P4 tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
+player-authored text passes through has tests of its own for the first time. **CG68** went with it:
+the autosave clock belongs to the session, so starting a new city no longer overwrote the autosave
+of the city you were playing at its first tick. **CG29** (2026-11-15): the frame that answers one of
+your own commands is neither a tick nor another seat's frame, and the page dropped it whole — every
+event on it, so the seat that pressed Ping was the only one in the room who never saw it, and a
+player who builds every few seconds saw almost no alert. **S24/CG90** (2026-11-15): every box in the
+renderer was wound inside out — `box()` promised outward normals and gave six inward ones at
+forty-eight call sites, so with front-side materials the near faces were culled and the far inside
+faces drawn. The clinic and the coal plant were open shells you could see through; they are closed
+buildings now. **Open:** CG8, CG47, and the P3/P4 tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
 
 None of them was visible from inside: 2,188 tests, sixteen gate sets and a 200-game sweep ask
 whether the game does what this project meant, and a second implementation asks what the server

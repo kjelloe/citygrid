@@ -232,7 +232,15 @@ if (lit.length === HOURS.length) {
   const again = await frame("noon-again", HOURS[1][1]);
   const noon = frames.find((f) => f.label === "noon");
   if (noon?.digest !== again.digest) {
-    problems.push(`the same frozen hour gave two different frames (${noon?.digest} and ${again.digest})`);
+    // **How far apart** (S24's round): `motion_shots` printed two hashes and
+    // nobody could tell a sun that moved from a far chunk that had not finished
+    // baking — the second of which is the instrument, not the light. Both
+    // frames here are warm (this is the eighth shot of the run and `noon` was
+    // the second), which is why this pair has held where that one did not.
+    const { pixdiff, describeDiff } = await import("./lib/pixdiff.mjs");
+    const diff = noon?.file ? await pixdiff(noon.file, again.file) : { error: "no noon frame" };
+    problems.push(`the same frozen hour gave two different frames `
+      + `(${noon?.digest} and ${again.digest}) — ${describeDiff(diff)}`);
   } else {
     console.log(`the same frozen hour twice: ${again.digest} — identical`);
   }

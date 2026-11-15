@@ -15,7 +15,7 @@
 // from memory describes the controls of an earlier build.
 
 import { t } from "../i18n.js";
-import { CAMERA_BUTTONS } from "./camera-model.js";
+import { CAMERA_BUTTONS, keysLabel } from "./camera-model.js";
 import { isCoarsePointer } from "../capabilities.js";
 
 /** What the mouse does, per mode. Not derivable from the camera table — these
@@ -99,9 +99,8 @@ export function createControlsCard(root, { shown = true, onDismiss } = {}) {
   for (const button of coarse ? [] : CAMERA_BUTTONS) {
     if (button.keys.length === 0) continue;
     const key = document.createElement("dt");
-    key.textContent = button.keys
-      .map((k) => (k.length === 1 ? k.toUpperCase() : k))
-      .join(" ");
+    // The same words as the help sheet, from the same rule (CG47).
+    key.textContent = keysLabel(button.keys);
     const what = document.createElement("dd");
     what.textContent = t(button.labelKey);
     list.append(key, what);
