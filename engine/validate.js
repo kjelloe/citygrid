@@ -59,5 +59,13 @@ export function sanitiseText(value, maxBytes) {
     out += ch;
     bytes += width;
   }
-  return out;
+  // **Trimmed AFTER the cut, so that sanitising is idempotent** (CG65). The
+  // trim above is before it, which left a cut that landed on a space holding
+  // the space: "The Great Metropolis of X" became "The Great Metropolis of ".
+  // `fromSave` rebuilds a save's options through `defaultOptions`, which runs
+  // this again and trims again — a different name, and the name is hashed, so
+  // the city's own save was refused as "save does not match its own hash". One
+  // call of this must be the same as two for every piece of player text in the
+  // game; `test/text.test.js` holds that law at every budget.
+  return out.trim();
 }

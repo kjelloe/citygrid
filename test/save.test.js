@@ -257,3 +257,43 @@ test("a version 7 save that was already split is left alone (A142)", () => {
   assert.equal(back.state.options.splitRule, "population",
     "the migration overwrote a rule the save had chosen");
 });
+
+// --- CG65: a city whose own name made its save unloadable -------------------
+
+test("a city named at the cap loads from its own save (CG65)", () => {
+  // **The audit's repro.** `sanitiseText` trimmed and THEN cut at 24 bytes, so
+  // a cut that landed on a space left the trailing space in the name — and
+  // `fromSave` rebuilds the options through `defaultOptions`, which sanitises
+  // again, trims again, and hands `createState` a different name. The name is
+  // hashed state, so the city's own save was refused as "save does not match
+  // its own hash": the slot, the export, the import, `create {save}` and the
+  // autosave that Continue offers, all of them, for a city called "The Great
+  // Metropolis of X".
+  //
+  // Driven through `generateWorld` rather than `createState` because that is
+  // the audit's own line, and because a world with a region in it is the thing
+  // a player actually saves.
+  for (const wanted of ["The Great Metropolis of X", "A B C D E F G H I J K L M",
+    "Ålesund Åsgårdstrand Åsane", "Portmeirion-by-the-Sea Town"]) {
+    const world = generateWorld(defaultOptions({ seed: 5, width: 32, height: 32, cityName: wanted }));
+    assert.ok(world.ok, world.reason);
+    const state = world.state;
+    const name = state.options.cityName;
+    assert.equal(name, name.trim(), `the city was founded as "${name}"`);
+
+    const back = fromSave(toSave(state));
+    assert.equal(back.ok, true, `"${wanted}" → ${back.reason}`);
+    assert.equal(back.state.options.cityName, name, "the name changed on the way back");
+    assert.equal(hashState(back.state), hashState(state),
+      `"${wanted}" is a different city after a round trip`);
+  }
+});
+
+test("and the name it kept is still the name, not an empty string (CG65)", () => {
+  // The fix that would pass the row above and ruin the feature: cut harder.
+  const world = generateWorld(defaultOptions({
+    seed: 5, width: 32, height: 32, cityName: "The Great Metropolis of X",
+  }));
+  assert.ok(world.ok, world.reason);
+  assert.equal(world.state.options.cityName, "The Great Metropolis of");
+});

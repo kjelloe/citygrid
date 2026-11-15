@@ -18135,3 +18135,66 @@ settle because the test had not yet handed the room the command it sent, and
 `--test-timeout=0` means such a process waits for ever. It was killed and `quick`
 ran clean. A timing run deserves a look at `ps` first, not only at the runner's
 own warning.
+
+### slice-CG65: the city whose own name made its save unloadable (2026-11-15)
+
+`sanitiseText` trimmed and **then** cut at the byte budget, so a cut that landed
+on a space left the space in: `"The Great Metropolis of X"` was held as
+`"The Great Metropolis of "`. `fromSave` rebuilds a save's options through
+`defaultOptions` — deliberately, so a field added since the save was written
+gets its default rather than becoming `undefined` — which sanitises the name
+again, trims again, and hands `createState` a different name. **The name is
+hashed state**, so the city's own save was refused as *"save does not match its
+own hash"*: the slot, the export, the import, `create {save}` and the autosave
+that Continue offers, all of them, for ever, for any city whose name happened to
+be cut on a space.
+
+**The fix is `return out.trim()`** — one call of the sanitiser must be the same
+as two — and the law is now a test: `f(f(x)) === f(x)` at **every** budget from
+1 byte to the length of the text, over the shapes that can break it (a cut on a
+space, a cut between the halves of a 2-byte or 4-byte character, control
+characters, nothing but whitespace). Asked at every budget rather than at the
+three the protocol uses, because the space in the audit's name is at byte 24
+only because `NAME_BYTES` is 24, and a title (64) and a reason (240) are one
+differently-placed space away from the same defect.
+
+**`sanitiseText` had no test of its own.** It is the one rule a city name, a
+player name, a request title, a request reason and a line of chat all pass
+through — "cap it, sanitise it, canonicalise its bytes" — and the only tests
+near it drove it through `chatFrom`, which has its own cap and no hash to
+disagree with. `test/text.test.js` is its own file now, and the first thing it
+holds is the law the function was quietly breaking. A second row asks the other
+direction too: the name must still be a NAME. A fix that returned `""` for
+anything it had to cut would pass every law above it.
+
+**The gate is `save_smoke`, aimed rather than extended.** Its URL carries
+`&city=The%20Great%20Metropolis%20of%20X` now, so every row it already had —
+save, load, export, import, the slot buttons, the autosave — runs on the city
+that could not be loaded, and one new row asserts the name arrived cut and
+trimmed so that a future edit to that URL cannot quietly remove the coverage.
+Before the fix the gate's own *"the loaded city is the SAME city, hash for
+hash"* is what would have gone red, with `Could not load: save does not match
+its own hash` on the status line.
+
+**No fixture moved**: every name in the fixtures is short, so nothing cuts. A
+city whose name is already stored with a trailing space — only possible in a
+pre-release save — still will not load, because its checksum was taken over the
+untrimmed name; there is no migration for that, and no player has one.
+
+**Measured.** Suite **2,209 twice** (+8: six for the sanitiser's laws, two for
+the save round trip). `quick` all eight green, `save_smoke` 20 s, with the CG65
+rows reading *the city was founded with the name the link asked for, cut and
+trimmed ("The Great Metropolis of")* and *the loaded city is the SAME city, hash
+for hash*. The build hash moves (`engine/validate.js`), which is why the whole
+set was run — and the precache went stale between the fix and the first suite
+run, as it does every time: `node tools/make_precache.mjs` after the last edit,
+before the suite.
+
+**And `quick` printed `OVER BUDGET by 6s` — 186 s of 180 — which is a finding
+left open rather than a budget raised to fit.** Two readings of this set on
+effectively the same code, both with no `NOT ALONE`: **177 s** last night and
+**186 s** now, with `lobby_smoke` 62.8 → 68.9 and `client_smoke` 22.1 → 24.5 for
+no change in either. That is a 9 s spread around a 180 s line, which is the same
+shape as the `room` budget a day ago (224 s and 251 s against 240). It wants a
+third reading and a restatement with the contents in the comment, not a raise:
+the next slice touches `save_smoke` as well, so it is measured there.

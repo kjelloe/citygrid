@@ -891,3 +891,17 @@ them and ask what each one does there. Answer in the layer that knows — the se
 which is where the absent `load` lives (`roomCity`, beside `roomClock`) — then gate both arms, since
 "locked in a room" is only a finding if the same control is free everywhere else
 ([[a-control-offered-where-it-cannot-work]]).
+
+**Ask of every cleaner: is `f(f(x)) === f(x)`?** CG65 was one word in the wrong order —
+`sanitiseText` trimmed and then cut at a byte budget, so a cut that landed on a space kept it — and
+because `fromSave` deliberately rebuilds a save's options through `defaultOptions`, the value was
+cleaned twice and the two cleanings disagreed. The name is hashed state, so the disagreement
+surfaced as *"save does not match its own hash"*: a city whose name happened to be 25 bytes could
+never be loaded, exported, imported or hosted.
+
+Every normaliser, sanitiser, canonicaliser and migration in a project where state is hashed has this
+exposure, because anything cleaned on the way in is cleaned again on the way back. Assert the law at
+**every** boundary, not the one the caller uses, and pair it with "the output is still the thing" —
+a cleaner that cut harder would satisfy the law and ruin the feature. `sanitiseText` had no test of
+its own at all; the only tests near it drove it through chat, which has its own cap and no hash to
+disagree with ([[a-cleaner-must-be-idempotent]]).

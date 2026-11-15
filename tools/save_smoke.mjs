@@ -91,7 +91,18 @@ const port = server.address().port;
 const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
 // `?funds=` buys the fixture city: the treasury is part of the city now rather
 // than a write to the state object this page holds (W2).
-const url = `http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0&funds=9000000`;
+// **Named at the cap, deliberately** (CG65). `city=` is the link's city name
+// (`options-model.js`), and "The Great Metropolis of X" is 25 bytes against a
+// 24-byte cap whose cut lands on a space: `sanitiseText` trimmed BEFORE the cut
+// and left the space in, `fromSave` sanitised the stored options again and
+// trimmed again, and the city's own save was refused as "save does not match
+// its own hash". So every row below — save, load, export, import, the slot
+// buttons — now runs on the city that could not be loaded, and the name is
+// asserted on arrival so that a future edit to this URL cannot quietly remove
+// the coverage.
+const CITY_NAME = "The Great Metropolis of X";
+const url = `http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0&funds=9000000`
+  + `&city=${encodeURIComponent(CITY_NAME)}`;
 
 try {
   // One CONTEXT throughout: it owns the origin's storage. Closing the context
@@ -104,6 +115,10 @@ try {
   await first.goto(url);
   await first.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
   await first.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+
+  const named = await first.evaluate(() => globalThis.CITY.state.options.cityName);
+  check("the city was founded with the name the link asked for, cut and trimmed (CG65)",
+    named === "The Great Metropolis of" && named === named.trim(), `"${named}"`);
 
   const built = await first.evaluate(BUILD);
   check("the fixture city is worth saving", !built.reason && built.buildings > 2,

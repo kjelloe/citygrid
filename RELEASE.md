@@ -47,7 +47,7 @@ measured when somebody last looked, which is a different claim and the only one 
 - **310 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
   reconstructed in one sitting from two days of uncommitted work, which is a thing this page records
   rather than hides: see `dev-log.md`, "The two days, committed".
-- **2,201 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
+- **2,209 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
   `quick`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`, `sim`, `sweep`, `region`,
   `release`, `film` and `room` — every one of their budgets re-measured on a quiet machine at
   era 30 (M9), most of them downwards. `region` is era 31's: a four-seat city played five ways,
@@ -252,8 +252,13 @@ Load button was offered inside a room, and pressing it posted an `init` the tran
 next welcome's — so the socket's door shut and every command, ready, start, speed, kick, chat and
 resync was held until a reconnect, and the load then answered with the room's city instead of the
 save's. In a room the city is the room's: Save and Export still work, Load and Import are locked
-with a sentence, and the seam has no `load` at all. **Open:** CG8, CG29, CG47, CG65, and the P3/P4
-tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
+with a sentence, and the seam has no `load` at all. **And CG65** (2026-11-15): a city name trimmed
+and then cut at 24 bytes could end in a space, `fromSave` sanitises a save's options again and
+trimmed it away, and the name is hashed — so the city's own save, export, import and autosave were
+all refused as *"save does not match its own hash"* for a city called "The Great Metropolis of X".
+One call of the sanitiser is the same as two now, and the function that every piece of
+player-authored text passes through has tests of its own for the first time. **Open:** CG8, CG29,
+CG47, and the P3/P4 tail — all filed in `workitems-multiplayer.md`'s status block and audit section.
 
 None of them was visible from inside: 2,188 tests, sixteen gate sets and a 200-game sweep ask
 whether the game does what this project meant, and a second implementation asks what the server
