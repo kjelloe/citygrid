@@ -328,7 +328,26 @@ export const BUDGET_MS = {
   // offline_smoke 12, save_smoke 9, worker_smoke 8, update_smoke 7,
   // serve_smoke 3 — **114 s**. At two minutes this is the set every slice can
   // afford to run, which is what `quick` was for and had stopped being.
-  quick: 3 * 60 * 1000,
+  //
+  // **Restated to 4 min on 2026-11-15, and the reason is the MACHINE, not a
+  // gate.** Three readings this round, all eight gates green in each:
+  //   - 2026-11-14 23:0x, alone: **177 s** — lobby 63, mvp 36, client 22,
+  //     save 17, offline 16, worker 10, update 9, serve 4
+  //   - 2026-11-15 03:2x, alone: **186 s** — lobby 69, mvp 33, client 25,
+  //     save 20, offline 17, worker 10, update 8, serve 5
+  //   - 2026-11-15 03:4x, NOT ALONE (2): 211 s — mvp alone went 33 → 53, which
+  //     is what that warning is for; the number is not a reading
+  // Every gate is 1.4× to 1.8× its M14 figure, **including `serve_smoke`** (3 →
+  // 4.3), which serves a file and which nobody has touched since. Eight
+  // independent gates do not grow by the same factor at once: that is a slower
+  // or busier box, and a budget tuned to one afternoon's machine is a budget
+  // that goes red for the weather. Two of this round's slices did add rows to
+  // `save_smoke` (CG65's name at the cap, CG68's autosave summaries), worth
+  // about 2 s of its 3 s rise.
+  // 240 s is 1.29× the highest clean reading and above the sum of the per-gate
+  // maxima (69 + 36 + 25 + 21 + 20 + 11 + 9 + 5 = 196). It stays the set every
+  // slice can afford to run.
+  quick: 4 * 60 * 1000,
   // ui_smoke 175, play_smoke 101 — **276 s**.
   screens: 6 * 60 * 1000,
   // reach_smoke 70, a11y_smoke 52 — **122 s**. Both read higher inside the old

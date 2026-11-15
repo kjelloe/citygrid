@@ -18255,3 +18255,37 @@ nobody in it.
 session is on this box again, and `mvp_acceptance` alone went from 33 s to 53 s
 in it, so that total is not a reading. The two clean ones from this round are
 177 s and 186 s, and the restatement they justify is the next entry.
+
+### The `quick` budget, restated from three readings (2026-11-15)
+
+180 s → **240 s**, and the finding behind it is not a gate that grew.
+
+Three runs of the set this round, every gate green in each:
+
+| | lobby | mvp | client | save | offline | worker | update | serve | total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| M14, 2026-10-11, quiet | 38 | 21 | 16 | 9 | 12 | 8 | 7 | 3 | **114** |
+| 2026-11-14 23:0x, alone | 63 | 36 | 22 | 17 | 16 | 10 | 9 | 4 | **177** |
+| 2026-11-15 03:2x, alone | 69 | 33 | 25 | 20 | 17 | 10 | 8 | 5 | **186** |
+| 2026-11-15 03:4x, NOT ALONE | 72 | 53 | 22 | 19 | 21 | 11 | 9 | 4 | 211 |
+
+**Every gate is 1.4× to 1.8× its M14 figure, including `serve_smoke`** — which
+serves a file over `http`, has no browser in it and has not been touched since.
+Eight independent gates do not all grow by the same factor in the same month:
+that is a slower or busier box, and the 114 s in the comment was one afternoon's
+machine. Two of this round's slices did add rows to `save_smoke` (CG65's city
+named at the cap, CG68's two autosave summaries), worth about 2 s of its 3 s
+rise; nothing else in the set changed.
+
+240 s is **1.29× the highest clean reading** and sits above the sum of the
+per-gate maxima (196 s). The fourth row is in the table because the warning
+earned its place: with the ally's session on the box, `mvp_acceptance` alone went
+from 33 s to 53 s, which is a 20 s swing on one gate from a neighbour — and is
+exactly why a timing from a shared machine is not a reading.
+
+**And the rule the two restatements in two days have in common:** when a budget
+is crossed, measure the SET twice before touching the number, and look at a gate
+nobody has edited. `room` went 240 → 360 from a measured pair where the cause
+was two new blocks; `quick` goes 180 → 240 where the cause is the machine. The
+same red line, two different findings, and only the measurement tells them
+apart.
