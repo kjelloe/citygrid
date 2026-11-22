@@ -947,3 +947,37 @@ test("the rain is priced, so a street frame can trade it away (Q112, A115)", () 
   const wet = estimate({ ...CITY, rain: 700 }, plan);
   assert.equal(wet - dry, 700 * 8, "a column of rain costs the estimate nothing");
 });
+
+// --- CG16: the ladder keeps the chunk under the camera -----------------------
+
+test("the ladder never drops the last baked street chunk (CG16)", () => {
+  // `KEEP_STREET_CHUNKS = 1` and its comment say the chunk the walker is
+  // standing in is never given up — "a street view of unbaked instanced boxes
+  // is not a cheaper picture of the same place, it is a different place". The
+  // rung read `> 0` and `AGAIN` only decides whether a rung REPEATS, so a plan
+  // that already asked for ONE chunk dropped it at the first `stepDown`, and
+  // `chunkCeiling` then remembered 0 for that view: at medium over the
+  // saturated 64's centre the four chunks shed to 1, then to 0, and the street
+  // stayed instanced.
+  const plan = { streetChunks: 4, step: 0, props: true, cars: true, peds: true };
+  const dropped = [];
+  while (stepDown(plan) && dropped.length < 8) dropped.push(plan.reason);
+  assert.equal(plan.streetChunks, 1,
+    `the ladder walked the chunks down to ${plan.streetChunks}`);
+
+  // And the case the defect was actually about: a plan that arrives at one.
+  const one = { streetChunks: 1, step: 0, props: true, cars: true };
+  assert.equal(stepDown(one), true, "the ladder gave up with rungs left");
+  assert.equal(one.streetChunks, 1, "the last chunk was dropped after all");
+  assert.equal(one.reason, "props dropped for budget",
+    `the first step was "${one.reason}" rather than the next rung down`);
+});
+
+test("and a view too far out for baked streets is still zero (CG16)", () => {
+  // The clamp is the BUDGET's rule, not the resolvability gate's: below half
+  // the L3 threshold there are no baked chunks at all, and that is a different
+  // question from "the frame is too expensive".
+  const counts = { buildings: 400, trees: 200, props: 100, bakedChunks: 9 };
+  const far = { mode: "ortho", span: 220, targetX: 32, targetZ: 32 };
+  assert.equal(choosePlan(counts, far, 720, { budget: 200000, streetChunks: 9 }).streetChunks, 0);
+});

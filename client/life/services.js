@@ -261,8 +261,33 @@ export function createServices(state, model, options = {}) {
   const byId = new Map(lanes.links.map((l) => [l.id, l]));
   const linkAt = (x, y) => nearestLink(lanes, x * tileM, y * tileM);
 
+  /** Journeys this object has already found no route for (CG10).
+   *
+   * `muster()` runs every frame and an errand with no route — an outbreak no
+   * clinic can drive to, a beat in a road island, a station on the wrong
+   * network — was searched again on every one of them: `vehicle()` tries up to
+   * eight starts by eight ends, so **64 `routeBetween` calls of up to 20,000
+   * pops each, sixty times a second**. On the saturated 96 the whole life step
+   * cost about 4.5 ms of the browser's frame, nearly all of it here.
+   *
+   * It is sound because **the lane graph is fixed for this object's life**:
+   * `scene.js` builds a new `createServices` on a world change (`worldChanged`),
+   * so a search that failed cannot start succeeding under us. Nothing is
+   * remembered about a journey that SUCCEEDED — that answer is the vehicle.
+   *
+   * `legs` is keyed by the two link ids, which is exactly what `routeBetween`
+   * reads; `errands` is keyed by the two points, which saves the
+   * `nearestLinks` fan-out as well. Neither key carries the KIND, because a
+   * road an engine cannot drive is a road an ambulance cannot drive either. */
+  const noLeg = new Set();
+  const noErrand = new Set();
+  let searches = 0;
+  let skipped = 0;
+
   const TRIES = 8;
   function vehicle(kind, from, to) {
+    const errand = `${from.x},${from.y}>${to.x},${to.y}`;
+    if (noErrand.has(errand)) { skipped += 1; return undefined; }
     // The nearest few of each, because the graph is directed and the nearest
     // lane to a door may head away from the errand — and a lane you cannot
     // drive OFF is not a place to start. Measured on the played city: the three
@@ -278,6 +303,7 @@ export function createServices(state, model, options = {}) {
         if (made) return made;
       }
     }
+    noErrand.add(errand);
     return undefined;
   }
 
@@ -287,8 +313,14 @@ export function createServices(state, model, options = {}) {
    * teleported back to the door and never appeared to move at all — the counts
    * said one patrol the whole time. */
   function leg(kind, fromId, s, toId) {
+    const pair = `${fromId}>${toId}`;
+    if (noLeg.has(pair)) { skipped += 1; return undefined; }
+    searches += 1;
     const route = routeBetween(lanes, fromId, toId);
-    if (!route) return undefined;
+    if (!route) {
+      noLeg.add(pair);
+      return undefined;
+    }
     return { kind, route, at: 0, s, speed: SPEED[kind], arrived: false };
   }
 
@@ -421,6 +453,11 @@ export function createServices(state, model, options = {}) {
       return {
         engines: engines.size, patrols: patrols.size, atTheFire: arrived,
         ambulances: ambulances.size, atTheCall: treating,
+        // What the search cost and what it did not (CG10). A counter that only
+        // went up would say nothing about whether the cache is working, so
+        // both are here: `searches` is the routes actually looked for and
+        // `skipped` is the ones a remembered failure answered.
+        searches, skipped,
       };
     },
 

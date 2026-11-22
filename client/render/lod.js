@@ -407,7 +407,17 @@ const LADDER = [
   // The farthest baked street chunk goes FIRST: it is the most expensive thing
   // in the frame and the one the player is least likely to be looking at
   // (spec §8.2, slice E2).
-  (p) => (p.streetChunks > 0 ? ((p.streetChunks -= 1), "street chunk dropped") : ""),
+  // **Down to `KEEP_STREET_CHUNKS`, not to zero** (CG16, fastengine's port
+  // audit). This read `> 0`, and `AGAIN` below only decides whether the rung
+  // REPEATS — so a plan that already asked for one chunk dropped it at the
+  // first `stepDown` and `chunkCeiling` then remembered 0 for that view. The
+  // comment on `KEEP_STREET_CHUNKS` says the chunk under the camera is never
+  // given up; this is the line that has to agree with it. A view too far out
+  // for baked streets at all is still 0, by the resolvability gate below —
+  // which is a different question from the budget's.
+  (p) => (p.streetChunks > KEEP_STREET_CHUNKS
+    ? ((p.streetChunks -= 1), "street chunk dropped")
+    : ""),
   (p) => (p.props ? ((p.props = false), "props dropped") : ""),
   // Cars go late, between props and markings: they are the thing that was
   // asked for, and a city with no traffic reads as a model rather than a place.
@@ -436,7 +446,11 @@ const LADDER = [
  * too small for the map. */
 /** The chunk the walker is standing in is never given up: it is the ground
  * under the camera, and a street view of unbaked instanced boxes is not a
- * cheaper picture of the same place, it is a different place (S1b). */
+ * cheaper picture of the same place, it is a different place (S1b).
+ *
+ * Read by the ladder's first rung AND by `AGAIN` — one number, two readers, as
+ * of CG16. It is declared after `LADDER` because that is where it reads, and
+ * the rung is a closure that runs long after this module is initialised. */
 const KEEP_STREET_CHUNKS = 1;
 
 /** Rungs that may be taken more than once, and the test for whether there is

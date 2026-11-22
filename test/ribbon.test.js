@@ -13,7 +13,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ribbon, skirt, sagCurve, dashes } from "../client/render/ribbon.js";
+import { ribbon, skirt, sagCurve, dashes, trim } from "../client/render/ribbon.js";
 
 const line = (n, step = 10) => Array.from({ length: n }, (_, i) => ({ x: i * step, z: 0 }));
 const flat = (y) => () => y;
@@ -258,4 +258,75 @@ test("dashes are the length asked for, and stop before the end of the line", () 
 
 test("a line shorter than one dash gets none", () => {
   assert.deepEqual(dashes([{ x: 0, z: 0 }, { x: 1, z: 0 }], 2, 4), []);
+});
+
+// --- CG12: trim takes a distance for EACH end --------------------------------
+//
+// It took one and both callers in `streets-l3.js` passed two, so the second was
+// dropped and both ends were cut by the first. The two consequences are written
+// in those callers' own comments: a kerb at a SEAM must not be trimmed at all
+// (ruling 043 — trimming there leaves a tile-wide hole wherever an avenue
+// becomes a street), and it was being cut by the junction's frontage whenever
+// the FAR end was the junction; and a road patch asked for "start at `at`, end
+// 3.5 m short" and got a symmetric cut around `at` — a different patch, or
+// none, because `total <= metres * 2` threw the whole thing away.
+
+const span = (points) => {
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    total += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+  }
+  return total;
+};
+
+test("trim cuts each end by its own distance (CG12)", () => {
+  const pts = line(11);                       // 100 m, point every 10 m
+  assert.equal(Math.round(span(pts)), 100);
+  const both = trim(pts, 10, 10);
+  assert.equal(Math.round(span(both)), 80, "ten off each end");
+  assert.equal(Math.round(both[0].x), 10);
+  assert.equal(Math.round(both[both.length - 1].x), 90);
+
+  // The asymmetric case, which is what every caller actually asks for.
+  const oneEnd = trim(pts, 0, 25);
+  assert.equal(Math.round(oneEnd[0].x), 0, "a zero cut leaves the start where it is");
+  assert.equal(Math.round(oneEnd[oneEnd.length - 1].x), 75);
+  const other = trim(pts, 25, 0);
+  assert.equal(Math.round(other[0].x), 25);
+  assert.equal(Math.round(other[other.length - 1].x), 100, "and the far end untouched");
+});
+
+test("and one distance still means both ends (CG12)", () => {
+  // Every other caller passes one, so the second argument defaults to the first
+  // and the old behaviour is the default rather than a thing to remember.
+  const pts = line(11);
+  assert.deepEqual(trim(pts, 10), trim(pts, 10, 10));
+});
+
+test("trim of nothing is nothing, and of everything is empty (CG12)", () => {
+  const pts = line(11);
+  assert.deepEqual(trim(pts, 0, 0), pts, "a zero trim is the line itself");
+  assert.deepEqual(trim(pts, 60, 60), [], "more than the line has leaves nothing");
+  assert.deepEqual(trim(pts, 0, 101), [], "and the same from one end");
+  assert.deepEqual(trim(undefined, 5), [], "no line, no points");
+});
+
+test("the patch a street asks for is the patch it gets (CG12)", () => {
+  // `streets-l3.js:216` asks `trim(pts, at, runLen - at - 3.5)`, which reads as
+  // "cut `at` off the front and whatever is left after 3.5 m off the back" — a
+  // **3.5 m patch starting at `at`**, which is what a road repair looks like.
+  //
+  // With one distance it was a symmetric cut around `at`: a patch 8 m into a
+  // 40 m run came back as **24 m of road** rather than 3.5 m — seven times the
+  // length, which is a resurfaced street rather than a patch — and on any run
+  // shorter than twice `at` it came back EMPTY, so the patch never appeared at
+  // all. Both of those were in every city this project has photographed.
+  const pts = line(5);                        // 40 m
+  const at = 8;
+  const runLen = span(pts);
+  const sub = trim(pts, at, runLen - at - 3.5);
+  assert.equal(Math.round(sub[0].x), at, "the patch starts where it was asked to");
+  assert.equal(Math.round(span(sub) * 10) / 10, 3.5, "and it is 3.5 m long");
+  // The old behaviour, for the record: one distance is both ends.
+  assert.equal(Math.round(span(trim(pts, at))), 24, "a symmetric cut is seven patches wide");
 });

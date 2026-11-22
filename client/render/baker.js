@@ -53,7 +53,14 @@ export function createBaker(styleName = "plain") {
       normal: normal ? normal.array : undefined,
       color: colourFor(position.count, colour),
       uv: uv ? uv.array : undefined,
-      matrix: matrix.elements,
+      // **A COPY of the elements** (CG11, fastengine's port audit). This kept
+      // the `Float32Array` by reference, and the callers reuse one `Matrix4`
+      // for every placement in a chunk — `bakeWires` makes one and calls
+      // `makeTranslation` per pole and per arm — so every part in the bucket
+      // shared the LAST translation and a chunk of street carried one pole and
+      // one arm, however long it was. Sixteen numbers per part is the price of
+      // a caller not having to know that.
+      matrix: [...matrix.elements],
     };
   }
 

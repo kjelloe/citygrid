@@ -390,6 +390,17 @@ end of it, and none of them is going anywhere. `client/life/services.js` is the 
   where the tiles beside the lane are industrial. That is the item's "trucks in proportion to the
   industrial share", and it is why a factory street reads differently from a terrace.
 
+**And a route it did not find is remembered** (CG10, 2026-11-18). "Run once an errand" was the
+intention and `muster()` runs every frame, so an errand with no route — an outbreak no clinic can
+drive to, a beat on an island, a station on the wrong network — was searched again on every frame:
+up to eight starts by eight ends is **64 Dijkstra runs of up to 20,000 pops, sixty times a second**,
+for an answer that cannot change. Two sets inside `createServices` hold the failures (`noLeg` by the
+two link ids, `noErrand` by the two points), which is sound because **the lane graph is fixed for
+that object's life** — `scene.js` builds a new one on `worldChanged`. Nothing is remembered about a
+journey that succeeded: that answer is the vehicle. Measured on the saturated 96, the same city back
+to back: **mean 7.654 ms → 0.104 ms** with an identical fleet, and `lanes_dump` prints the step with
+a 1.5 ms budget that fails the old code.
+
 **Routing on this graph needs three habits**, all learned the hard way on a played city: try the
 nearest FEW lanes at each end, because the graph is directed and the lane nearest a door may head
 away; keep only starts you can drive off (`next`) and ends you can arrive at (`preds`) — the three

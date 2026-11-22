@@ -231,6 +231,14 @@ export function createBoats(state, model, options = {}) {
       vessel.waited -= dt;
       return;
     }
+    // **A frame with no time in it has not arrived anywhere** (CG15,
+    // fastengine's port audit). The first frame of a session has no previous
+    // one, so `dt` is 0 — and a vessel starting at `at = 0` then satisfied the
+    // `at <= 0` arrival test, turned round and set `waited = dwell`: **every
+    // ferry and cargo ship sat ten seconds at its dock every time the page
+    // opened.** `sail` is unaffected: a zero step leaves a boat where it is and
+    // the turn it might make on frame 0 is the turn it would make on frame 1.
+    if (dt <= 0) return;
     vessel.at += vessel.dir * vessel.speed * dt / tileM;
     if (vessel.at >= vessel.length) { vessel.at = vessel.length; vessel.dir = -1; vessel.waited = spec.dwell; }
     if (vessel.at <= 0) { vessel.at = 0; vessel.dir = 1; vessel.waited = spec.dwell; }
@@ -312,7 +320,13 @@ export function createBoats(state, model, options = {}) {
       let posed = 0;
       const put = (pool, x, z, spin, colour, lift) => {
         if (!pool) return;
-        if (bounds && (x < bounds.x0 - 2 || x > bounds.x1 + 2 || z < bounds.z0 - 2 || z > bounds.z1 + 2)) return;
+        // **`y0`/`y1`, not `z0`/`z1`** (CG14, fastengine's port audit). The visible
+        // box from `visibleBounds` is `x0,x1,y0,y1` — its second axis is the world's
+        // z, named y because the box is a TILE rectangle — and this asked for `z0`,
+        // which is `undefined`: every comparison against it is false, so a boat was
+        // culled on x alone and posed however far off the top or bottom of the screen
+        // it was. `traffic.js`, `pedestrians.js` and `services.js` had it right.
+        if (bounds && (x < bounds.x0 - 2 || x > bounds.x1 + 2 || z < bounds.y0 - 2 || z > bounds.y1 + 2)) return;
         push(pool, x, surface(x, z) / tileM + lift, z, 1, 1, 1, colour, spin);
         posed += 1;
       };

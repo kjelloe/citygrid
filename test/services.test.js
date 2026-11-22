@@ -391,3 +391,78 @@ test("cars stop for a vehicle with its lights on, and go again when it has passe
   assert.ok(fastest > 2, `the car never resumed (fastest ${fastest.toFixed(2)} m/s)`);
   assert.ok(traffic.cars().length >= 0);
 });
+
+// --- CG10: a route that does not exist is searched once ----------------------
+//
+// `muster()` runs every frame, and an errand with no route (an outbreak no
+// clinic can drive to, a beat in a road island) was searched again on every one
+// of them: `vehicle()` tries up to eight starts × eight ends, so **64
+// `routeBetween` calls of up to 20,000 pops each, sixty times a second**. On
+// the saturated 96 of `tools/lib/saturated.mjs` the whole life step cost about
+// 4.5 ms of the browser's frame and nearly all of it was here; fastengine's
+// port measured 4.2 ms mean, 23 ms max against 0.49 ms mean, 0.8 ms max with
+// the two caches below, and their oracle gave the same fleet on three saves to
+// the last number. The lanes are FIXED for a `createServices` object's life —
+// `scene.js` makes a new one on a world change — so a search that failed fails
+// again.
+
+/** A town with a second road network, and a station stranded on it.
+ *
+ * The island is a RING rather than a dead-end row, and that is the whole
+ * fixture: `vehicle()` takes the eight nearest links that can be driven off,
+ * and the first cut of this used the row at y=21 that
+ * `test/services.test.js`'s network test uses — whose links have no `next` at
+ * all, so the filter dropped them and the fan-out reached the town five tiles
+ * away. The station answered a fire it cannot drive to, and the gate said the
+ * cache was broken. `nearest-lane-is-often-a-stub`, from the other end. */
+function stranded() {
+  const state = town();
+  const road = state.tiles.road;
+  const ring = [];
+  for (let x = 2; x <= 6; x += 1) { ring.push([x, 20]); ring.push([x, 23]); }
+  for (let y = 20; y <= 23; y += 1) { ring.push([2, y]); ring.push([6, y]); }
+  for (const [x, y] of ring) road[tileAt(state.width, x, y)] = NET_PRESENT;
+  for (const [x, y] of ring) {
+    road[tileAt(state.width, x, y)] = NET_PRESENT
+      | adjacencyMask(state.width, state.height, x, y, (i) => (road[i] & NET_PRESENT) !== 0);
+  }
+  station(state, KINDS.engine.def, 3, 21);     // inside the ring
+  light(state, 12, 6);                         // burning in the town
+  return state;
+}
+
+test("a route that does not exist is searched once, not every frame (CG10)", () => {
+  const state = stranded();
+  const model = createModel(state);
+  const services = createServices(state, model);
+
+  services.update(1 / 30);
+  const first = services.stats().searches;
+  assert.ok(first > 0, "nothing was searched at all, so this proves nothing");
+  assert.equal(services.stats().engines, 0, "the stranded station answered a fire it cannot reach");
+
+  for (let frame = 0; frame < 20; frame += 1) services.update(1 / 30);
+  assert.equal(services.stats().searches, first,
+    `the same missing route was searched again: ${first} → ${services.stats().searches}`);
+  assert.ok(services.stats().skipped >= 20,
+    `${services.stats().skipped} searches skipped over 20 frames`);
+  assert.equal(services.stats().engines, 0, "a route appeared out of nowhere");
+});
+
+test("and a route that DOES exist is still found after the cache has an opinion (CG10)", () => {
+  // The other half: a cache of failures must not answer for a journey nobody
+  // has asked about yet. The stranded city gets a second fire, in the town, on
+  // the town's own network — and the town station answers it on the next frame.
+  const state = stranded();
+  station(state, KINDS.engine.def, 6, 7);      // in the town, one road away
+  const model = createModel(state);
+  const services = createServices(state, model);
+
+  for (let frame = 0; frame < 5; frame += 1) services.update(1 / 30);
+  assert.equal(services.stats().engines, 1,
+    "the town's own station never answered the fire beside it");
+  const searched = services.stats().searches;
+  for (let frame = 0; frame < 10; frame += 1) services.update(1 / 30);
+  assert.equal(services.stats().searches, searched,
+    "an errand that is already answered was searched again");
+});

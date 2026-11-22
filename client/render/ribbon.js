@@ -313,11 +313,23 @@ export function clip(points, box) {
  * paint a kerb straight across the mouth of the side street, which is the first
  * thing anyone notices in a screenshot of a crossroads (slice E3).
  */
-export function trim(points, metres) {
-  if (!points || points.length < 2 || metres <= 0) return points ?? [];
+/** **Both ends, each by its own distance** (CG12, fastengine's port audit).
+ * This took one distance and both callers in `streets-l3.js` passed two, so the
+ * second was dropped and both ends were cut by the FIRST. The two consequences
+ * are in the callers' own comments: a kerb at a SEAM must not be trimmed at all
+ * (ruling 043 — trimming there leaves a tile-wide hole wherever an avenue
+ * becomes a street) and it was being trimmed by the junction's frontage
+ * whenever the far end was the junction; and a road patch asked for
+ * `trim(pts, at, runLen - at - 3.5)` — "start here, end 3.5 m short" — and got a
+ * symmetric cut around `at`, which is a different patch or none at all. */
+export function trim(points, fromMetres, toMetres = fromMetres) {
+  if (!points || points.length < 2) return points ?? [];
+  if (fromMetres <= 0 && toMetres <= 0) return points;
+  const from = Math.max(0, fromMetres);
+  const to = Math.max(0, toMetres);
   const cum = arcLengths(points);
   const total = cum[cum.length - 1];
-  if (total <= metres * 2) return [];
+  if (total <= from + to) return [];
   const at = (distance) => {
     let i = 1;
     while (i < cum.length - 1 && cum[i] < distance) i += 1;
@@ -328,10 +340,10 @@ export function trim(points, metres) {
       z: points[i - 1].z + (points[i].z - points[i - 1].z) * t,
     };
   };
-  const out = [at(metres)];
+  const out = [at(from)];
   for (let i = 0; i < points.length; i += 1) {
-    if (cum[i] > metres && cum[i] < total - metres) out.push(points[i]);
+    if (cum[i] > from && cum[i] < total - to) out.push(points[i]);
   }
-  out.push(at(total - metres));
+  out.push(at(total - to));
   return out;
 }

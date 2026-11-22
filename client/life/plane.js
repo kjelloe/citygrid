@@ -168,7 +168,13 @@ export function createPlanes(state, model, options = {}) {
         const at = poseOf(entry);
         const x = at.x / tileM;
         const z = at.z / tileM;
-        if (bounds && (x < bounds.x0 - 4 || x > bounds.x1 + 4 || z < bounds.z0 - 4 || z > bounds.z1 + 4)) continue;
+        // **`y0`/`y1`, not `z0`/`z1`** (CG14, fastengine's port audit). The visible
+        // box from `visibleBounds` is `x0,x1,y0,y1` — its second axis is the world's
+        // z, named y because the box is a TILE rectangle — and this asked for `z0`,
+        // which is `undefined`: every comparison against it is false, so an aircraft was
+        // culled on x alone and posed however far off the top or bottom of the screen
+        // it was. `traffic.js`, `pedestrians.js` and `services.js` had it right.
+        if (bounds && (x < bounds.x0 - 4 || x > bounds.x1 + 4 || z < bounds.y0 - 4 || z > bounds.y1 + 4)) continue;
         const ground = model.heightAt(at.x, at.z) ?? 0;
         push(pools.plane, x, (ground + at.y + 1.6) / tileM, z, 1, 1, 1, spec.planeColour, at.turn);
         posed += 1;

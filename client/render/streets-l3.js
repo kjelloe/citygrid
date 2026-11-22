@@ -297,8 +297,12 @@ export function bakeStreetCorridors(baker, state, model, corridors, from, stop, 
             addStrip(baker, ribbon(run.points, vergeHalf, height, { lift: 0.02 }), wallColour);
             // The coping: a band at the kerb edge of the face, in the pavement's
             // own concrete, so the wall has a top.
-            const cap = run.points.map((p, k) => {
-              const back = inner[line.indexOf(run.points[k])] ?? p;
+            // `p.at` rather than `line.indexOf(p)` (CG13): the run's points are
+            // COPIES, so the search was -1 every time and `back` was `p` — the
+            // coping sat on the wall's own line instead of halfway to the kerb,
+            // and the wall had no top at all.
+            const cap = run.points.map((p) => {
+              const back = inner[p.at] ?? p;
               return { x: (p.x + back.x) / 2, z: (p.z + back.z) / 2 };
             });
             addStrip(baker, ribbon(cap, cfg.road.coping / 2, height, { lift: 0.03 }), concrete);

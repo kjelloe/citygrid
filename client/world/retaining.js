@@ -46,7 +46,14 @@ export function retainingRuns(line, tops, feet, { minDrop = 1.2, maxDrop = 40 } 
   for (let i = 0; i < line.length; i += 1) {
     if (drops[i] > 0) {
       if (!points) { points = []; depths = []; }
-      points.push({ ...line[i], top: tops[i] });
+      // **`at` is which point of the LINE this is** (CG13, fastengine's port
+      // audit). These are copies, so a caller that wanted the matching point of
+      // a parallel line did `line.indexOf(run.points[k])` and got **-1** every
+      // time: `streets-l3.js`'s coping fell back to the wall's own points, so
+      // the band that is supposed to sit between the wall face and the kerb sat
+      // exactly on the face, and the wall had no top. An index is cheaper than
+      // a search and cannot be -1.
+      points.push({ ...line[i], top: tops[i], at: i });
       depths.push(drops[i]);
       continue;
     }
@@ -54,7 +61,7 @@ export function retainingRuns(line, tops, feet, { minDrop = 1.2, maxDrop = 40 } 
     // it the face stops a span early and the last metres of fill are grass
     // again, which is the join every wall in this project has to make.
     if (points) {
-      points.push({ ...line[i], top: tops[i] });
+      points.push({ ...line[i], top: tops[i], at: i });
       depths.push(0);
       if (points.length >= 2) runs.push({ points, drops: depths });
       points = undefined;

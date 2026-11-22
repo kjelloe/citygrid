@@ -121,6 +121,37 @@ function withTerminal(def = "ferryTerminal") {
   return { state, placed };
 }
 
+test("a ferry does not start its day waiting (CG15)", () => {
+  // **The first frame of a session has no previous one, so `dt` is 0** — and a
+  // vessel starting at `at = 0` satisfied the `at <= 0` arrival test, turned
+  // round and set `waited = dwell`. Every ferry and cargo ship sat ten seconds
+  // at its dock every time the page opened, which is the first ten seconds a
+  // player looks at the water.
+  //
+  // Measured as the thing a player sees: where the ferry is one second in,
+  // with a zero-length first frame and without one.
+  const { state } = withTerminal();
+  const model = createModel(state);
+
+  const cold = createBoats(state, model);
+  cold.update(0);                             // the frame a page opens with
+  for (let i = 0; i < 30; i += 1) cold.update(1 / 30);
+  const warm = createBoats(state, model);
+  for (let i = 0; i < 30; i += 1) warm.update(1 / 30);
+
+  const where = (boats) => boats.fleet().find((h) => h.kind === "ferry");
+  const a = where(cold);
+  const b = where(warm);
+  assert.ok(a && b, "no ferry to watch");
+  assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1e-9,
+    `a zero first frame put the ferry at ${a.x.toFixed(3)},${a.z.toFixed(3)} `
+    + `against ${b.x.toFixed(3)},${b.z.toFixed(3)}`);
+  // And it has actually gone somewhere, or this proves nothing.
+  const start = createBoats(state, model).fleet().find((h) => h.kind === "ferry");
+  assert.ok(Math.hypot(a.x - start.x, a.z - start.z) > 0.05,
+    `the ferry has not moved in a second (${start.x.toFixed(3)},${start.z.toFixed(3)})`);
+});
+
 test("a ferry runs from its terminal to the edge and back", () => {
   const { state, placed } = withTerminal();
   assert.equal(placed.result, "ok", "the terminal was refused");

@@ -238,7 +238,13 @@ export function createTrains(state, model, options = {}) {
           sampleLine(line.points, line.cum, s, OUT, model.railHeightAt ?? model.heightAt);
           const tx = OUT.x / tileM;
           const tz = OUT.z / tileM;
-          if (bounds && (tx < bounds.x0 - 2 || tx > bounds.x1 + 2 || tz < bounds.z0 - 2 || tz > bounds.z1 + 2)) continue;
+          // **`y0`/`y1`, not `z0`/`z1`** (CG14, fastengine's port audit). The visible
+          // box from `visibleBounds` is `x0,x1,y0,y1` — its second axis is the world's
+          // z, named y because the box is a TILE rectangle — and this asked for `z0`,
+          // which is `undefined`: every comparison against it is false, so a train was
+          // culled on x alone and posed however far off the top or bottom of the screen
+          // it was. `traffic.js`, `pedestrians.js` and `services.js` had it right.
+          if (bounds && (tx < bounds.x0 - 2 || tx > bounds.x1 + 2 || tz < bounds.y0 - 2 || tz > bounds.y1 + 2)) continue;
           push(k === 0 ? head : pool, tx, (OUT.y + spec.lift) / tileM, tz, 1, 1, 1,
             k === 0 ? 0xb03a30 : 0xd8d4cc, Math.atan2(-(line.dir * OUT.tz), line.dir * OUT.tx));
           posed += 1;

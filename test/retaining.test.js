@@ -136,3 +136,27 @@ test("lowering the threshold by a metre faces the shoulders between them", () =>
     }
   }
 });
+
+test("a run says which point of the line each of its points came from (CG13)", () => {
+  // The coping — the band between the wall's face and the kerb — asked for the
+  // matching point of a parallel line with `line.indexOf(run.points[k])`, and
+  // these points are COPIES, so the answer was **-1 every time**: the fallback
+  // put the band on the wall's own line and the wall had no top at all, in
+  // every city with an embankment in it.
+  //
+  // An index is cheaper than a search and cannot be -1. Asserted as the
+  // property the caller needs: `line[p.at]` is the point `p` was made from.
+  const line = Array.from({ length: 8 }, (unused, i) => ({ x: i * 10, z: 0 }));
+  const tops = line.map((unused, i) => (i >= 2 && i <= 5 ? 10 : 0));
+  const feet = line.map(() => 0);
+  const runs = retainingRuns(line, tops, feet, { minDrop: 1.2, maxDrop: 40 });
+  assert.equal(runs.length, 1, "one embankment");
+  for (const point of runs[0].points) {
+    assert.equal(typeof point.at, "number", "a point with no index is a search again");
+    assert.equal(line[point.at].x, point.x, "the index names another point entirely");
+    assert.equal(line[point.at].z, point.z);
+  }
+  // And the search it replaces: these are copies, so `indexOf` cannot work.
+  assert.equal(line.indexOf(runs[0].points[0]), -1,
+    "if indexOf starts working, the copies have gone and this rule can go with them");
+});
