@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { problemsIn } from "../client/world/film.js";
 import { PALETTES } from "../client/render/palettes.js";
 import { PRESET_NAMES } from "../client/render/time-of-day.js";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const arg = (name, fallback) => {
@@ -50,9 +51,7 @@ if (problemsFound.length > 0) {
   console.error(`FAIL  ${LIST} is not a shot list:\n      ${problemsFound.join("\n      ")}`);
   process.exit(1);
 }
-const browser = await chromium.launch({
-  args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--disable-dev-shm-usage", "--no-sandbox"],
-});
+const browser = await launchBrowser(chromium);
 const problems = [];
 try {
   const page = await browser.newPage({ viewport: { width: W, height: H } });

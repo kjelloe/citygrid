@@ -25,6 +25,7 @@ const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 import { createServer } from "node:http";
 
 import { settle } from "./lib/settle.mjs";
+import { launchBrowser, started} from "./lib/browser.mjs";
 
 /** **With a folder of native builds** (CG8), so the lobby's link has something
  * to show: the gate makes two zips that are this game's and one that is
@@ -49,15 +50,8 @@ const server = serve();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
 const base = `http://127.0.0.1:${port}/index.html`;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 const pageErrors = [];
-
-/** Waits for the city, then puts the first-run controls card away — in the
- * helper, because this gate opens the game eight times (K3, A58). */
-const started = async (page) => {
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
-};
 
 try {
   for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {

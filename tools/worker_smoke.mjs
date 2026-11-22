@@ -15,6 +15,7 @@
 import { chromium } from "playwright";
 import { makeStatic } from "../server/static.js";
 import { createServer } from "node:http";
+import { launchBrowser, started, waitForCity} from "./lib/browser.mjs";
 
 function serve() {
   return createServer(makeStatic());
@@ -108,8 +109,13 @@ const PLAY = async () => {
 const server = serve();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
-const url = (extra) => `http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0&life=0&funds=9000000${extra}`;
+const browser = await launchBrowser(chromium);
+// `paused=1` because this gate compares its two arms TICK FOR TICK, and
+// `CITY.pause()` inside the page is one tick too late: the clock has been
+// running at 400 ms a tick since boot, so whether a tick lands before the
+// pause depends on how busy the machine is — which read **201 vs 202** on a
+// loaded box and is a gate going red for the weather.
+const url = (extra) => `http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0&life=0&paused=1&funds=9000000${extra}`;
 
 const arms = {};
 try {
@@ -119,8 +125,7 @@ try {
     page.on("pageerror", (error) => problems.push(`${name}: page error — ${error.message}`));
     page.on("console", (m) => { if (m.type() === "error") problems.push(`${name}: console — ${m.text()}`); });
     await page.goto(url(extra));
-    await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-    await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await started(page);
     arms[name] = await page.evaluate(PLAY);
     check(`${name}: the fixture city is worth comparing`,
       !arms[name].reason && arms[name].buildings > 2 && arms[name].population > 0,
@@ -153,7 +158,7 @@ try {
   const page = await swap.newPage();
   page.on("pageerror", (error) => problems.push(`swap: page error — ${error.message}`));
   await page.goto(url(""));
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
+  await waitForCity(page);
   const restored = await page.evaluate(async (text) => {
     const ok = await globalThis.CITY.importSave(text);
     return { ok, hash: await globalThis.CITY.hash(), worker: globalThis.CITY.worker };

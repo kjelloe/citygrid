@@ -22,6 +22,7 @@ import { readFile } from "node:fs/promises";
 import { join, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeStatic, TYPES } from "../server/static.js";
+import { launchBrowser, started} from "./lib/browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -54,9 +55,7 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
 const base = `http://127.0.0.1:${port}`;
 
-const browser = await chromium.launch({
-  args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"],
-});
+const browser = await launchBrowser(chromium);
 
 const MARKER = "// deployed by update_smoke\n";
 const PROBE = "/client/ui/hud.js";
@@ -65,8 +64,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1000, height: 700 } });
   const page = await context.newPage();
   await page.goto(`${base}/index.html?seed=91&size=32&lock=0`);
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(page);
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null,
     undefined, { timeout: 60000 });
 

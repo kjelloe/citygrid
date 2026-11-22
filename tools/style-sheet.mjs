@@ -12,6 +12,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { shoot } from "./screenshot.mjs";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -42,7 +43,7 @@ export async function sheet({
     shots.push({ ...style, file, report: result.report, problems: result.problems });
   }
 
-  const browser = await chromium.launch({ args: ["--no-sandbox"] });
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
     const images = [];

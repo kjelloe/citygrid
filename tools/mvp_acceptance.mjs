@@ -26,6 +26,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { armDisaster } from "./lib/scenario.mjs";
 import { settle } from "./lib/settle.mjs";
+import { launchBrowser, started} from "./lib/browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -122,7 +123,7 @@ const RUN_CITY = async (row) => {
 const server = serve();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 // The SHIPPED configuration: the worker on, like a player gets (W5). Everything
 // this script sets up goes through the seam — the fixture city by command, the
 // four hundred ticks in one message, and the wildfire as a SAVE armed in node
@@ -138,8 +139,7 @@ try {
   const page = await context.newPage();
   page.on("pageerror", (e) => pageErrors.push(e.message));
   await page.goto(url);
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(page);
 
   // §24.1 — start an empty map
   const start = await page.evaluate(() => ({
@@ -356,8 +356,7 @@ try {
   const second = await context.newPage();
   second.on("pageerror", (e) => pageErrors.push(e.message));
   await second.goto(url);
-  await second.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await second.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(second);
   const hashAfter = await second.evaluate(async () => {
     const { hashState } = await import("/engine/state.js");
     await globalThis.CITY.load("slot1");
@@ -372,8 +371,7 @@ try {
   const phonePage = await phone.newPage();
   phonePage.on("pageerror", (e) => pageErrors.push(`phone: ${e.message}`));
   await phonePage.goto(url);
-  await phonePage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await phonePage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(phonePage);
   await phonePage.evaluate(() => { globalThis.CITY.pause(); globalThis.CITY.state.players[0].treasury = 900000; });
   await phonePage.evaluate(async () => {
     const THREE = await import("/vendor/three.module.js");

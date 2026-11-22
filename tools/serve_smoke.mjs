@@ -24,6 +24,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launchBrowser, started} from "./lib/browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 8199;
@@ -51,7 +52,7 @@ for (let attempt = 0; attempt < 50; attempt += 1) {
   await new Promise((r) => setTimeout(r, 100));
 }
 
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 const problems = [];
 
 try {
@@ -79,8 +80,7 @@ try {
   // Start a city and play, so this covers module resolution all the way down
   // rather than only the shell.
   await page.click("#start");
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(page);
   const city = await page.evaluate(() => ({
     width: globalThis.CITY.state.width,
     three: Boolean(globalThis.CITY.renderer),
@@ -119,6 +119,41 @@ try {
   const health = await fetch(`${base}/healthz`);
   check("health is never cached", (health.headers.get("cache-control") ?? "").includes("no-store"),
     health.headers.get("cache-control") ?? "(none)");
+
+  // --- `?debug=1`, which nobody had ever driven -----------------------------
+  //
+  // **The developer's own switch, in the boot path** (the lever census,
+  // 2026-11-19): of the seventeen URL levers, `?debug=1` was the one no gate
+  // touched — and `main.js` AWAITS `runDebugChecks()` inside `boot()`, so a
+  // throw in that 75-line module does not spoil a report, it stops the city
+  // opening. The first thing anybody reaches for when the game misbehaves is
+  // the switch that was never tested.
+  //
+  // It is also a check of its own: the report carries `hashStable` (the highest
+  // value alarm this project has) and the untranslated strings on screen.
+  const debugPage = await context.newPage();
+  const debugProblems = [];
+  debugPage.on("pageerror", (error) => debugProblems.push(`pageerror: ${error.message}`));
+  debugPage.on("console", (m) => { if (m.type() === "error") debugProblems.push(`console: ${m.text()}`); });
+  await debugPage.goto(`${base}/index.html?seed=1003&size=48&life=0&paused=1&debug=1`);
+  await started(debugPage);
+  const report = await debugPage.evaluate(async () => {
+    for (let n = 0; n < 100 && globalThis.CITY_DEBUG === undefined; n += 1) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return globalThis.CITY_DEBUG;
+  });
+  check("?debug=1 boots the city and reports on it",
+    report !== undefined && report.hash?.length > 0 && report.size === "48×48",
+    JSON.stringify(report));
+  check("and the report says the hash is stable, which is what it is for",
+    report?.hashStable === true, String(report?.hashStable));
+  check("and nothing on screen is an untranslated key",
+    (report?.missingStrings?.length ?? 1) === 0,
+    (report?.missingStrings ?? []).slice(0, 4).join(", "));
+  check("?debug=1 reported no page or console errors", debugProblems.length === 0,
+    debugProblems.slice(0, 3).join(" | "));
+  await debugPage.close();
 
   check("no console or page errors", problems.length === 0, problems.join(" | "));
   await context.close();

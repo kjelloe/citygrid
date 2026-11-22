@@ -16,6 +16,7 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import {dismissCard, launchBrowser, started} from "./lib/browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 8197;
@@ -54,18 +55,8 @@ const base = `http://127.0.0.1:${PORT}/index.html`;
 // mirror of the simulation's, and the next patch overwrites anything poked into
 // it (W2).
 const game = `${base}?seed=1003&size=64&lock=0&funds=500000`;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 const pageErrors = [];
-/** Waits for the city, then puts the first-run controls card away.
- *
- * In the helper rather than after each `goto`: this gate opens the game four
- * times and the card was dismissed on one of them, so the other three met a
- * dialog sitting over the interface they were about to click (K3, A58). */
-const started = async (page) => {
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
-};
-
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -246,6 +237,42 @@ try {
   check("each skin actually repaints the interface",
     new Set([repaint.plain, repaint.dark, repaint.retro]).size === 3,
     JSON.stringify({ clean: repaint.plain, dark: repaint.dark, retro: repaint.retro }));
+
+  // **And the two TOGETHER** (CG49). The block above drives contrast and skins
+  // one at a time, which is how a defect in the combination survived: both
+  // `:root[data-contrast="high"]` and `:root[data-skin="retro"]` set the same
+  // five custom properties at the same specificity, and the skins are written
+  // LATER in the file — so picking a skin silently cancelled high contrast.
+  // An accessibility setting that a decoration can switch off is not a setting.
+  // Asserted on `--bg` and `--fg` themselves, because those are what high
+  // contrast promises, and with each skin, because each one was a separate
+  // chance to be wrong.
+  const together = await page.evaluate(() => {
+    const root = document.documentElement;
+    const vars = () => {
+      const style = getComputedStyle(root);
+      return {
+        bg: style.getPropertyValue("--bg").trim(),
+        fg: style.getPropertyValue("--fg").trim(),
+      };
+    };
+    root.removeAttribute("data-skin");
+    root.dataset.contrast = "high";
+    const alone = vars();
+    const withSkin = {};
+    for (const skin of ["dark", "retro"]) {
+      root.dataset.skin = skin;
+      withSkin[skin] = vars();
+    }
+    root.removeAttribute("data-skin");
+    root.removeAttribute("data-contrast");
+    return { alone, withSkin };
+  });
+  check("high contrast survives every skin (CG49)",
+    ["dark", "retro"].every((skin) =>
+      together.withSkin[skin].bg === together.alone.bg
+      && together.withSkin[skin].fg === together.alone.fg),
+    `alone ${JSON.stringify(together.alone)} vs ${JSON.stringify(together.withSkin)}`);
 
   // **And it reaches the screens the rail OPENS** (2026-11-14, CG100's
   // omissions sweep). The sample above is `.hud-bottom` and a tool button, so
@@ -546,7 +573,7 @@ try {
     touchPage.on("pageerror", (e) => pageErrors.push(`touch targets: ${e.message}`));
     await touchPage.goto(game);
     await started(touchPage);
-    await touchPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await dismissCard(touchPage);
     const small = await touchPage.evaluate(async () => {
       const touch = Number.parseInt(
         getComputedStyle(document.documentElement).getPropertyValue("--touch"), 10);
@@ -681,7 +708,7 @@ try {
       // so a gate that skipped this measured a panel that never opened — and
       // the first run of this block did exactly that, and only the width
       // check caught it.
-      await roomPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+      await dismissCard(roomPage);
 
       await roomPage.addStyleTag({ content: "html { font-size: 200% }" });
       await roomPage.waitForTimeout(200);

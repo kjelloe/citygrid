@@ -22,6 +22,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { shoot } from "./screenshot.mjs";
 import { VIEWS } from "./compare_sheet.mjs";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const only = process.argv[2];
@@ -87,7 +88,7 @@ const SIEVE = `(data, width, height) => {
 const hex = (rgb) => (rgb[0] === undefined ? "—"
   : `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`);
 
-const browser = await chromium.launch({ args: ["--no-sandbox"] });
+const browser = await launchBrowser(chromium);
 const page = await browser.newPage();
 
 /** Sieve one PNG, by its bytes. */

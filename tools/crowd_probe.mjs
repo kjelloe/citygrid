@@ -15,6 +15,7 @@
 import { chromium } from "playwright";
 import { makeStatic } from "../server/static.js";
 import { createServer } from "node:http";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const server = createServer(makeStatic());
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -24,9 +25,7 @@ const mode = process.argv[2] ?? "street";
 const tx = Number(process.argv[3] ?? 43);
 const tz = Number(process.argv[4] ?? 43);
 
-const browser = await chromium.launch({
-  args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"],
-});
+const browser = await launchBrowser(chromium);
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   page.on("console", (m) => { if (m.type() === "error") console.error("page error:", m.text()); });

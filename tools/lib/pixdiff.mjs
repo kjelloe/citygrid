@@ -11,6 +11,7 @@
 // would be a second thing to be wrong.
 
 import { chromium } from "playwright";
+import { launchBrowser } from "./browser.mjs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,7 @@ const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
  *          two pictures are not the same size
  */
 export async function pixdiff(a, b, { tolerance = 6 } = {}) {
-  const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage();
     const load = async (path) =>

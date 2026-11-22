@@ -446,6 +446,13 @@ if (EIGHT) {
 
 try {
   const a = await connect(url, 1, code);
+  // How many frames `a` had already seen when `b` arrived. The check at the end
+  // of the run is "both saw the same stream ONCE BOTH WERE IN IT", and comparing
+  // the two totals measures the join instead: on a loaded box the join takes a
+  // beat longer and the gap was 3 against a hand-picked tolerance of 2, so the
+  // set went red while the gate passed alone. Subtracting the frames `a` saw
+  // before `b` existed is the claim the comment always made.
+  const aBeforeB = a.frames;
   const b = await connect(url, 2, code);
   check("two clients joined one room", a.mirror !== undefined && b.mirror !== undefined);
 
@@ -504,8 +511,9 @@ try {
   // for it (§3.3), so it is one or two frames short by construction. What must
   // be true is that it missed nothing SINCE it joined, which the hash below is
   // the real test of.
-  check("both clients saw the same stream once both were in it", Math.abs(a.frames - b.frames) <= 2,
-    `${a.frames} and ${b.frames}`);
+  check("both clients saw the same stream once both were in it",
+    Math.abs((a.frames - aBeforeB) - b.frames) <= 1,
+    `${a.frames - aBeforeB} and ${b.frames} (a had ${aBeforeB} before b joined)`);
   check("the month's hash was checked, not assumed", a.checks >= YEARS * 10,
     `${a.checks} checks over ${YEARS} years`);
   check("client one never diverged", a.divergences.length === 0,

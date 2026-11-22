@@ -10,10 +10,11 @@
 import { chromium } from "playwright";
 import { makeStatic } from "../server/static.js";
 import { createServer } from "node:http";
+import { launchBrowser } from "./lib/browser.mjs";
 const server = createServer(makeStatic());
 await new Promise(r=>server.listen(0,"127.0.0.1",r));
 const p = server.address().port;
-const b = await chromium.launch({args:["--use-gl=swiftshader","--enable-unsafe-swiftshader"]});
+const b = await launchBrowser(chromium);
 for (const [name, vp] of [["desktop",{width:1280,height:720}],["phone",{width:390,height:844}]]) {
   const c = await b.newContext({viewport: vp, hasTouch: name==="phone", isMobile: name==="phone"});
   const page = await c.newPage();

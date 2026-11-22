@@ -32,6 +32,7 @@
 import { chromium } from "playwright";
 import { makeStatic } from "../server/static.js";
 import { createServer } from "node:http";
+import { launchBrowser, started} from "./lib/browser.mjs";
 
 /** How far the estimate may sit from the truth and still be worth planning
  * with. Ruling 019 recorded "within about 10%" when the model was last
@@ -53,9 +54,7 @@ function check(name, ok, detail = "") {
 
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
-const browser = await chromium.launch({
-  args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"],
-});
+const browser = await launchBrowser(chromium);
 
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -71,8 +70,7 @@ try {
 // RENDERER measurement either way: the triangles, the ladder and the frame are
 // the same city whichever thread the reducer ran on.
   await page.goto(`http://127.0.0.1:${port}/index.html?worker=0&seed=1003&size=96&life=0&style=plain&lock=0`);
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(page, 90_000);
 
   // A city with something of everything in it, on every tile the camera can
   // see. Measuring on an empty map is measuring nothing.
@@ -460,8 +458,7 @@ try {
   const carsPage = await context.newPage();
   carsPage.on("pageerror", (error) => errors.push(`cars: ${error.message}`));
   await carsPage.goto(`http://127.0.0.1:${port}/index.html?worker=0&seed=1003&size=64&lock=0`);
-  await carsPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
-  await carsPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(carsPage, 90_000);
   const cars = await carsPage.evaluate(async () => {
     const { apply } = await import("/engine/reducer.js");
     const C = await import("/engine/commands.js");
@@ -711,8 +708,7 @@ try {
   paintedPage.on("pageerror", (error) => errors.push(`painted: ${error.message}`));
   paintedPage.on("console", (m) => { if (m.type() === "error") errors.push(`painted: ${m.text()}`); });
   await paintedPage.goto(`http://127.0.0.1:${port}/index.html?worker=0&seed=1003&size=64&life=0&style=painted&lock=0`);
-  await paintedPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
-  await paintedPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(paintedPage, 90_000);
   const painted = await paintedPage.evaluate(async () => {
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     globalThis.CITY.setQuality("high");
@@ -818,8 +814,7 @@ try {
   // rasteriser is expensive enough without four times the city as well. At 96
   // this section cost 100 s, over the minute D8 allows itself.
   await bigPage.goto(`http://127.0.0.1:${port}/index.html?worker=0&seed=1003&size=64&life=0&style=plain&lock=0`);
-  await bigPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
-  await bigPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(bigPage, 90_000);
   const big = await bigPage.evaluate(async () => {
     const { apply } = await import("/engine/reducer.js");
     const C = await import("/engine/commands.js");

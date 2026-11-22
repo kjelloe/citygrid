@@ -25,6 +25,7 @@ import { settle } from "./lib/settle.mjs";
 import { createHash } from "node:crypto";
 import { SWEEP } from "../client/debug/perf-sweep.js";
 import { OVERLAY_CHOICES } from "../client/ui/overlays.js";
+import { launchBrowser, started, waitForCity} from "./lib/browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -135,7 +136,7 @@ async function buildCity(page) {
 const server = serve();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 /** Waits until the renderer is drawing the same number of things twice running.
  *
  * `settle()` waits for the SIMULATION — commands posted and unanswered — and
@@ -165,8 +166,7 @@ try {
   const page = await context.newPage();
   page.on("pageerror", (error) => problems.push(`page error — ${error.message}`));
   await page.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0&funds=9000000`);
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(page);
 
   const city = await buildCity(page);
   check("the fixture city is worth photographing", !city.reason && city.buildings > 2,
@@ -339,6 +339,66 @@ try {
     const b = document.getElementById("build");
     if (b.getAttribute("aria-expanded") !== "true") b.click();
   });
+  // --- CG22 and CG23: the popover a player cannot reach the end of ----------
+  //
+  // **It is one row of 28 buildings, 3,270 px wide, in a panel 1,254 px wide**
+  // (fastengine's review, at this very viewport). Ten are in view at 1280 px
+  // and the ferry terminal, the rail station, the airport, the city hall and
+  // the stadium are past the fold — reachable with Shift and a wheel, or a
+  // scroll bar that is 0 px wide at 520 px and below, and nothing says so.
+  // A reachability sweep could not see it either: `locator.click()` scrolls
+  // the thing into view first, which is exactly what a player cannot do by
+  // accident. So this reads GEOMETRY.
+  const popover = await page.evaluate(() => {
+    const bar = document.getElementById("build-menu");
+    const rect = bar.getBoundingClientRect();
+    const buttons = [...bar.querySelectorAll("button[data-def]")];
+    const outside = buttons.filter((b) => {
+      const r = b.getBoundingClientRect();
+      return r.right > rect.right + 1 || r.left < rect.left - 1
+        || r.bottom > rect.bottom + 1 || r.top < rect.top - 1;
+    });
+    return {
+      buttons: buttons.length,
+      scrollWidth: bar.scrollWidth,
+      clientWidth: bar.clientWidth,
+      scrollHeight: bar.scrollHeight,
+      clientHeight: bar.clientHeight,
+      outside: outside.map((b) => b.dataset.def),
+      viewport: window.innerWidth,
+    };
+  });
+  check("every building in the popover is inside the popover (CG22)",
+    popover.buttons > 20 && popover.outside.length === 0,
+    `${popover.outside.length} of ${popover.buttons} past the edge: ${popover.outside.slice(0, 6).join(", ")}`);
+  check("and the popover does not scroll sideways (CG22)",
+    popover.scrollWidth <= popover.clientWidth + 1,
+    `${popover.scrollWidth} wide inside ${popover.clientWidth} at a ${popover.viewport}px viewport`);
+
+  // CG23: it opened and closed through the Build button and nothing else, so
+  // Escape put the tool down and left it covering the map, the rail and the
+  // advisor, and a click on the city did not close it either.
+  const isOpen = () => page.evaluate(() =>
+    document.getElementById("build").getAttribute("aria-expanded") === "true");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(80);
+  check("Escape closes the build popover (CG23)", (await isOpen()) === false);
+  await page.evaluate(() => {
+    const b = document.getElementById("build");
+    if (b.getAttribute("aria-expanded") !== "true") b.click();
+  });
+  const cityBox = await page.evaluate(() => {
+    const r = document.getElementById("city").getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  });
+  await page.mouse.click(cityBox.x + cityBox.w * 0.5, cityBox.y + cityBox.h * 0.2);
+  await page.waitForTimeout(80);
+  check("and a press on the city closes it (CG23)", (await isOpen()) === false);
+  await page.evaluate(() => {
+    const b = document.getElementById("build");
+    if (b.getAttribute("aria-expanded") !== "true") b.click();
+  });
+
   // Both rows: the tool row and the building popover, which is open by now.
   const tools = await page.$$eval("#tools button[data-tool], #build-menu button[data-tool]", (nodes) =>
     nodes.filter((n) => n.dataset.tool).map((n) => ({
@@ -495,6 +555,24 @@ try {
   });
   check("the undo button undoes", beforeUndo > 0 && afterUndo === 0, `${beforeUndo} → ${afterUndo} tiles`);
 
+  // --- CG32: the status line clears itself -----------------------------------
+  //
+  // **It was written once and never cleared or timed.** "Saved to auto" or
+  // "There is no street here to stand on" stayed on screen until another
+  // status happened to replace it — minutes later, or for the rest of the
+  // session. A player who presses undo twice is the cheapest way to raise one:
+  // undo is one deep per player, so the second press is `INVALID` and the HUD
+  // says there is nothing to undo.
+  await page.click("#undo");
+  await settle(page);
+  const raised = await page.evaluate(() =>
+    document.querySelector(".hud-status")?.textContent?.trim() ?? "");
+  check("pressing undo with nothing to undo says so", raised.length > 8, `"${raised}"`);
+  await page.waitForTimeout(7000);
+  const faded = await page.evaluate(() =>
+    document.querySelector(".hud-status")?.textContent?.trim() ?? "");
+  check("and the status line clears itself (CG32)", faded === "", `"${faded}" is still up`);
+
   const speedBefore = await page.textContent("#speed");
   await page.click("#speed");
   const speedAfter = await page.textContent("#speed");
@@ -639,6 +717,53 @@ try {
       borrowed.repaid ? `debt ${borrowed.after?.debt} → ${borrowed.repaid.debt}` : "no repay step offered");
   }
 
+  // --- the funding levels, driven through their own controls -----------------
+  //
+  // **Five `<select>`s no gate had ever changed** (the control census,
+  // 2026-11-19). `CMD_SET_FUNDING` has its own tests in the suite and the
+  // budget drawer has offered a Lean/Normal/Generous dial per service since
+  // T6 — and nothing had ever turned one. That is the half of the budget a
+  // player spends every game, and the half this project has learnt to distrust:
+  // a control that is wired to nothing looks exactly like one that is wired
+  // (ruling 026, and `an-option-the-engine-obeys-and-no-screen-offers` from the
+  // other side).
+  //
+  // Driven through the DOM's own `change` event, as the loan above is, because
+  // `select.value = x` alone fires nothing — which is the trap a hand-written
+  // version of this would fall into first.
+  {
+    await page.click("#rail-budget");
+    const funded = await page.evaluate(async () => {
+      const seat = 1;
+      const city = () => globalThis.CITY.state.funding;
+      const out = { turned: [], refused: [] };
+      for (const select of document.querySelectorAll("select[data-service]")) {
+        const service = select.dataset.service;
+        const options = [...select.options].map((o) => Number(o.value)).sort((a, b) => a - b);
+        const was = city()[service];
+        // The lowest step that is not the current one: a change event that
+        // picks the value already there changes nothing and proves nothing.
+        const want = options.find((v) => v !== was) ?? options[0];
+        select.value = String(want);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        while (globalThis.CITY.pending > 0) await new Promise((r) => setTimeout(r, 4));
+        const now = city()[service];
+        (now === want ? out.turned : out.refused).push(`${service} ${was}→${now} (asked ${want})`);
+      }
+      out.services = Object.keys(city()).length;
+      return out;
+    });
+    check("every funding dial in the drawer reaches the city",
+      funded.refused.length === 0 && funded.turned.length === funded.services,
+      `${funded.turned.length} of ${funded.services} turned`
+        + (funded.refused.length > 0 ? `; refused: ${funded.refused.join(", ")}` : ""));
+    const readBack = await page.evaluate(() => [...document.querySelectorAll("select[data-service]")]
+      .map((s) => `${s.dataset.service}:${s.value}/${globalThis.CITY.state.funding[s.dataset.service]}`));
+    check("and the drawer shows what the city now says",
+      readBack.every((pair) => pair.split(":")[1].split("/")[0] === pair.split("/")[1]),
+      readBack.join(" "));
+  }
+
   await page.click("#settings");
   await page.waitForSelector("dialog.settings[open]");
   // The hour (slice E6). A setting that stores a value and never reaches the
@@ -724,7 +849,209 @@ try {
       JSON.stringify(applied));
     check(`choosing ${tier} is remembered`, applied.stored === tier, String(applied.stored));
   }
+
+  // --- the two volume rows, pressed (the lobby control census, 2026-11-19) ---
+  //
+  // **Six buttons no gate had ever pressed.** The mixer's own model is pure and
+  // tested and the Sound on/off toggle is driven (CG60, CG61) — and the levels a
+  // player actually sets, Quiet/Normal/Loud for effects and for ambience, had
+  // nothing on them at all. A level that is stored and never reaches the mixer
+  // is ruling 026's failure with a volume knob on it.
+  // The choices come from the model rather than from a count written in here —
+  // the lesson two blocks up, and the reason the first cut of this row said
+  // three where `LEVELS` has four (Off, Quiet, Normal, Loud). Off is a real
+  // choice: a player who wants the city quiet but the clicks audible turns ONE
+  // bus off.
+  const { LEVELS } = await import("../client/ui/settings-model.js");
+  for (const field of ["volumeEffects", "volumeAmbience"]) {
+    const offered = await page.locator(`.settings-choice[data-field="${field}"]`).count();
+    check(`the settings panel offers ${field}`, offered === LEVELS.length,
+      `${offered} choices of ${LEVELS.length}`);
+    for (const value of ["0", "35", "100", "70"]) {
+      await page.click(`.settings-choice[data-field="${field}"][data-value="${value}"]`);
+      const applied = await page.evaluate((key) => ({
+        stored: JSON.parse(globalThis.localStorage.getItem("citygrid.settings") ?? "{}")[key],
+        // What the MIXER is running at, not what the page remembered: a level
+        // stored and never passed on is the whole failure this row is for.
+        mixer: globalThis.CITY.audio?.levels?.[key],
+      }), field);
+      check(`${field} ${value} is remembered and reaches the mixer`,
+        String(applied.stored) === value && String(applied.mixer) === value,
+        JSON.stringify(applied));
+    }
+  }
+
   await page.keyboard.press("Escape");
+
+  // --- CG21: the ghost of a stroke nobody can pay for -----------------------
+  //
+  // **It was GREEN.** `commit` tests `treasury < cost` and answers `noFunds`;
+  // the quote returned whether the staging worked, which is OK for anything
+  // that staged — and the preview's own purse test ran only
+  // `if (result === undefined)`, which a staged stroke never is. So a player
+  // dragged a road across a city they could not pay for and the hint said yes
+  // the whole way, until the click came back refused.
+  //
+  // Two arms on one city: the same twelve-tile drag, once with money and once
+  // without. One arm alone would prove the colour, not the rule — and the arms
+  // differ in nothing but `?funds=`.
+  for (const [funds, want, why] of [
+    [9000000, "valid", "a city that can pay"],
+    // 20 is below the price of a single tile of road, so the whole stroke is
+    // unaffordable however many tiles the drag covers — the first cut used 120
+    // and the drag covered six tiles, which cost less than that and was green
+    // for the correct reason.
+    [20, "invalid", "a city that cannot"],
+  ]) {
+    const purse = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const poorPage = await purse.newPage();
+    poorPage.on("pageerror", (error) => problems.push(`ghost page error — ${error.message}`));
+    await poorPage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=48&life=0&paused=1&funds=${funds}`);
+    await started(poorPage);
+    await poorPage.evaluate(() => document.getElementById("city")?.focus());
+    await poorPage.click('#tools button[data-tool="road"]');
+    const rect = await poorPage.evaluate(() => {
+      const r = document.getElementById("city").getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height };
+    });
+    // A drag, not a hover: one tile of road is affordable at any price, and the
+    // defect needs a stroke long enough to cost more than the purse.
+    const y = rect.y + rect.h * 0.55;
+    await poorPage.mouse.move(rect.x + rect.w * 0.3, y);
+    await poorPage.mouse.down();
+    for (let i = 1; i <= 12; i += 1) {
+      await poorPage.mouse.move(rect.x + rect.w * 0.3 + i * 12, y);
+    }
+    await poorPage.waitForTimeout(120);
+    const ghostNow = await poorPage.evaluate(async () => {
+      const { UI } = await import("/client/render/palette.js");
+      const mesh = globalThis.CITY.renderer.scene.getObjectByName("ghostArea");
+      return {
+        count: mesh?.count ?? 0,
+        colour: mesh?.material?.color?.getHex(),
+        valid: UI.ghostValid, invalid: UI.ghostInvalid,
+        treasury: globalThis.CITY.state.players[0].treasury,
+      };
+    });
+    // **Escape, which since CG17 abandons the stroke** rather than committing
+    // it — so this block builds nothing and the next arm is a fresh city anyway.
+    await poorPage.keyboard.press("Escape");
+    await poorPage.mouse.up();
+    check(`the ghost of a 12-tile road is ${want} in ${why} (CG21)`,
+      ghostNow.count > 1
+      && ghostNow.colour === (want === "valid" ? ghostNow.valid : ghostNow.invalid),
+      `${ghostNow.count} tiles, colour #${ghostNow.colour?.toString(16)} against valid #${ghostNow.valid.toString(16)} / invalid #${ghostNow.invalid.toString(16)}, treasury ${ghostNow.treasury}`);
+    await purse.close();
+  }
+
+  // --- the class, not the instance: a building's ghost and a dezone's --------
+  //
+  // CG21 was the quote lying. Two tools had **no quote at all**
+  // (`priceKind: null`), so a building's ghost went green on a neighbour's land
+  // and on ground that needs bulldozing, and a dezone showed neither a price
+  // nor a refusal although it costs 2 a tile. Both are quoted now, by the same
+  // `price()` the strokes use, and this drives the two a player meets.
+  const classContext = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+  const classPage = await classContext.newPage();
+  classPage.on("pageerror", (error) => problems.push(`class page error — ${error.message}`));
+  await classPage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=48&life=0&paused=1&funds=400000`);
+  await started(classPage);
+  const classRect = await classPage.evaluate(() => {
+    const r = document.getElementById("city").getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  });
+  const readGhost = () => classPage.evaluate(async () => {
+    const { UI } = await import("/client/render/palette.js");
+    const area = globalThis.CITY.renderer.scene.getObjectByName("ghostArea");
+    const colour = area?.material?.color?.getHex();
+    return {
+      count: area?.count ?? 0,
+      red: colour === UI.ghostInvalid,
+      green: colour === UI.ghostValid,
+    };
+  });
+
+  // The building tool, aimed at clear ground.
+  const picked = await classPage.evaluate(() => {
+    const button = document.querySelector('#build-menu button, .hud-build button');
+    if (!button) return "no build menu";
+    button.click();
+    return button.getAttribute("data-def") ?? button.textContent?.trim() ?? "?";
+  });
+  const aimAt = { x: classRect.x + classRect.w * 0.5, y: classRect.y + classRect.h * 0.45 };
+  await classPage.mouse.move(aimAt.x, aimAt.y);
+  await classPage.waitForTimeout(150);
+  const clear = await readGhost();
+  check(`a building's ghost is green on clear ground (${picked})`,
+    clear.count > 0 && clear.green, JSON.stringify(clear));
+
+  // **Then put a road under THAT tile**, read off the ghost itself rather than
+  // guessed from pixels: a first cut aimed at where a drawn road ought to have
+  // been on screen, the ghost stayed green, and the green was correct — the
+  // footprint was simply not over the road. The ghost's own instance matrix
+  // says which tile it is on, so the road goes exactly there.
+  const under = await classPage.evaluate(() => {
+    const area = globalThis.CITY.renderer.scene.getObjectByName("ghostArea");
+    const m = area?.instanceMatrix?.array;
+    if (!m) return undefined;
+    return { x: Math.floor(m[12]), y: Math.floor(m[14]) };
+  });
+  const laid = await classPage.evaluate(async (tile) => {
+    const c = await import("/engine/commands.js");
+    const state = globalThis.CITY.state;
+    const index = tile.y * state.width + tile.x;
+    const outcome = await globalThis.CITY.apply({
+      type: c.CMD_PLACE_ROAD, actor: 1, runs: [index, 1],
+    });
+    return { result: outcome.result, index };
+  }, under);
+  await settle(classPage);
+  // Move away and back, because the hover ghost is redrawn on a MOVE.
+  await classPage.mouse.move(aimAt.x + 120, aimAt.y + 90);
+  await classPage.waitForTimeout(80);
+  await classPage.mouse.move(aimAt.x, aimAt.y);
+  await classPage.waitForTimeout(150);
+  const onRoad = await readGhost();
+  // The HUD's readout is the second half of the instrument: it carries
+  // `data-result` when the preview is a refusal, so a miss fails with "one
+  // tile" in the message rather than looking like a defect in the game.
+  const aim = await classPage.evaluate(() => {
+    const readout = document.querySelector(".hud-readout");
+    return { result: readout?.dataset?.result ?? "", text: readout?.textContent?.trim() ?? "" };
+  });
+  check("and RED over the road it would have to bulldoze (the CG21 class)",
+    onRoad.count > 0 && onRoad.red && aim.result === "needsBulldoze",
+    `${JSON.stringify(onRoad)} on ${under?.x},${under?.y} (road laid: ${laid.result}), readout "${aim.text}" (data-result "${aim.result}")`);
+
+  // And the dezone stroke, which had no quote at all: the HUD's readout is the
+  // proof, because the cost comes from the quote and there was none.
+  await classPage.keyboard.press("Escape");
+  await classPage.evaluate(() => document.getElementById("city")?.focus());
+  await classPage.click('#tools button[data-tool="zoneResidential"]');
+  await classPage.mouse.move(classRect.x + classRect.w * 0.6, classRect.y + classRect.h * 0.7);
+  await classPage.mouse.down();
+  await classPage.mouse.move(classRect.x + classRect.w * 0.68, classRect.y + classRect.h * 0.78);
+  await classPage.mouse.up();
+  await settle(classPage);
+  await classPage.click('#tools button[data-tool="dezone"]');
+  await classPage.mouse.move(classRect.x + classRect.w * 0.6, classRect.y + classRect.h * 0.7);
+  await classPage.mouse.down();
+  await classPage.mouse.move(classRect.x + classRect.w * 0.68, classRect.y + classRect.h * 0.78);
+  await classPage.waitForTimeout(120);
+  const dezoneQuote = await classPage.evaluate(() => ({
+    hud: document.querySelector(".hud-readout")?.textContent?.trim() ?? "",
+    ghost: globalThis.CITY.renderer.scene.getObjectByName("ghostArea")?.count ?? 0,
+  }));
+  await classPage.keyboard.press("Escape");
+  await classPage.mouse.up();
+  // **The PRICE, not a digit.** The first cut tested `/\d/` against the readout
+  // and passed against the defect, because the readout says "9 tiles" with no
+  // price at all and a tile count is digits too. The money is what dezone never
+  // had: `9 tiles · -§9`.
+  check("a dezone stroke is quoted a price (the CG21 class)",
+    /·\s*-?§\s?\d/.test(dezoneQuote.hud) && dezoneQuote.ghost > 0,
+    `"${dezoneQuote.hud}" over ${dezoneQuote.ghost} ghost tiles`);
+  await classContext.close();
 
   // --- the phone layout -----------------------------------------------------
   await context.close();
@@ -732,8 +1059,7 @@ try {
   const phonePage = await phone.newPage();
   phonePage.on("pageerror", (error) => problems.push(`phone page error — ${error.message}`));
   await phonePage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0&funds=9000000`);
-  await phonePage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await phonePage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(phonePage);
   await buildCity(phonePage);
   await phonePage.waitForTimeout(200);
   const fits = await phonePage.evaluate(() => ({
@@ -750,6 +1076,54 @@ try {
   check("the HUD leaves most of the phone screen for the city",
     fits.panel < fits.viewport * 0.45, `panel ${Math.round(fits.panel)}px of ${fits.viewport}px`);
   await phonePage.screenshot({ path: join(root, "reports", "hud-phone.png") });
+
+  // --- the player turns the phone sideways ----------------------------------
+  //
+  // **A scenario with no test** (the omissions sweep, 2026-11-20). `game.js`
+  // listens for `resize` and answers with `fit()` and `renderer.resize(...)`,
+  // and nothing had ever driven it: every gate picks a viewport at the start
+  // and keeps it. An orientation change is the common case — and a window
+  // dragged to a second monitor is the same event with a different `dpr`.
+  //
+  // Four claims, because they fail separately: the backing store follows the
+  // CSS size, the camera's aspect follows it too (a stale aspect is a stretched
+  // city), the renderer is still DRAWING afterwards, and the layout still fits
+  // sideways — 390×844 has a tall rail, 844×390 has 390 px of height for it,
+  // which is where `reach_smoke` found the rail overflowing in a room.
+  const uprightView = await phonePage.evaluate(() => {
+    const c = document.getElementById("city");
+    return { w: c.width, h: c.height, aspect: globalThis.CITY.renderer.view.aspect };
+  });
+  await phonePage.setViewportSize({ width: 844, height: 390 });
+  await settle(phonePage);
+  await phonePage.waitForTimeout(250);
+  const sideways = await phonePage.evaluate(async () => {
+    const c = document.getElementById("city");
+    const rect = c.getBoundingClientRect();
+    const city = globalThis.CITY;
+    const before = city.renderer.renderer?.info?.render?.calls ?? -1;
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => requestAnimationFrame(r));
+    return {
+      w: c.width, h: c.height, dpr: globalThis.devicePixelRatio,
+      cssW: Math.round(rect.width), cssH: Math.round(rect.height),
+      aspect: city.renderer.view.aspect,
+      calls: city.renderer.renderer?.info?.render?.calls ?? -1, before,
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    };
+  });
+  check("turning the phone sideways resizes the canvas",
+    Math.abs(sideways.w - sideways.cssW * sideways.dpr) <= 2
+    && Math.abs(sideways.h - sideways.cssH * sideways.dpr) <= 2,
+    `${sideways.w}×${sideways.h} backing for ${sideways.cssW}×${sideways.cssH} css at dpr ${sideways.dpr}`);
+  check("and the camera's aspect follows the new shape",
+    sideways.aspect > 1 && Math.abs(sideways.aspect - sideways.cssW / sideways.cssH) < 0.1,
+    `aspect ${uprightView.aspect?.toFixed(3)} -> ${sideways.aspect?.toFixed(3)} for ${sideways.cssW}×${sideways.cssH}`);
+  check("and the city is still being drawn after the turn", sideways.calls > 0,
+    `${sideways.calls} draw calls`);
+  check("and the landscape layout does not scroll sideways",
+    sideways.scrollWidth <= sideways.clientWidth + 1, `${sideways.scrollWidth} > ${sideways.clientWidth}`);
   await phone.close();
 
   // --- the theme the player PICKED, and what the browser draws for it --------
@@ -763,7 +1137,7 @@ try {
   const themed = await browser.newContext({ viewport: { width: 1000, height: 700 }, colorScheme: "light" });
   const themePage = await themed.newPage();
   await themePage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=48&lock=0`);
-  await themePage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
+  await waitForCity(themePage, 90_000);
   for (const [theme, want] of [["dark", "dark"], ["light", "light"]]) {
     const scheme = await themePage.evaluate((pick) => {
       document.documentElement.setAttribute("data-theme", pick);
@@ -786,8 +1160,7 @@ try {
   const clusterPage = await clusterContext.newPage();
   clusterPage.on("pageerror", (error) => problems.push(`cluster: ${error.message}`));
   await clusterPage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0`);
-  await clusterPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
-  await clusterPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(clusterPage, 90_000);
 
   const readView = () => clusterPage.evaluate(() => {
     const v = globalThis.CITY.renderer.view;
@@ -808,17 +1181,53 @@ try {
     return { before, after: await readView() };
   };
 
+  // **Both of every pair** (the control census, 2026-11-19). This list had five
+  // buttons on it and the cluster has eleven: `pad-left` and `pad-down` were
+  // driven and `pad-up` and `pad-right` were not, `rotate-left` and not
+  // `rotate-right`, `tilt-up` and not `tilt-down`, `zoom-out` and not
+  // `zoom-in`, and the hand never at all. A pair where one side is driven is a
+  // pair that can ship with the other side's sign inverted — which is the
+  // shape of CG42, in this very cluster — so the mirrors are here with the
+  // direction asserted, not just the movement.
   for (const [selector, what, moved] of [
     [".camera-pad-left", "the pad pans", (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.5],
     [".camera-pad-down", "the pad pans the other way", (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.5],
+    [".camera-pad-up", "the pad pans up the screen", (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.5],
+    [".camera-pad-right", "the pad pans right", (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.5],
     ["#camera-rotate-left", "rotate turns the city", (a, b) => Math.abs(b.yaw - a.yaw) > 0.05],
+    ["#camera-rotate-right", "and rotate right turns it the OTHER way",
+      (a, b) => Math.abs(b.yaw - a.yaw) > 0.05],
     ["#camera-tilt-up", "tilt moves the pitch", (a, b) => Math.abs(b.pitch - a.pitch) > 0.02],
+    ["#camera-tilt-down", "and tilt down moves it DOWN", (a, b) => b.pitch < a.pitch - 0.02],
     ["#camera-zoom-out", "zoom changes the span", (a, b) => Math.abs(b.span - a.span) > 0.5],
+    ["#camera-zoom-in", "and zoom in makes it SMALLER", (a, b) => b.span < a.span - 0.5],
   ]) {
     const r = await press(selector);
     check(`the cluster: ${what}`, !r.missing && moved(r.before, r.after),
       `${JSON.stringify(r.before)} -> ${JSON.stringify(r.after)}`);
   }
+
+  // **The hand is a LATCH, not a mover** (the control census, 2026-11-19): it
+  // is the eleventh button on the cluster and no gate had ever pressed it. A
+  // row that asked whether the camera moved would have passed on a button that
+  // does nothing at all, so the claim is the one the button makes — the latch
+  // flips, the control says so to a screen reader, and pressing it again puts
+  // it back.
+  const handState = () => clusterPage.evaluate(() => ({
+    hand: globalThis.CITY.controller.hand === true,
+    pressed: document.querySelector("#camera-hand")?.getAttribute("aria-pressed"),
+  }));
+  const handWas = await handState();
+  await clusterPage.click("#camera-hand");
+  const handOn = await handState();
+  await clusterPage.click("#camera-hand");
+  const handOff = await handState();
+  check("the cluster: the hand latches on and off",
+    handOn.hand !== handWas.hand && handOff.hand === handWas.hand,
+    `${handWas.hand} → ${handOn.hand} → ${handOff.hand}`);
+  check("and it says so to a screen reader (ruling 028)",
+    handOn.pressed === String(handOn.hand) && handOff.pressed === String(handOff.hand),
+    `aria-pressed ${handWas.pressed} → ${handOn.pressed} → ${handOff.pressed}`);
 
   // **And the same buttons answer the KEYBOARD** (CG102, 2026-11-14). They held
   // on `pointerdown` alone, so Enter or Space on a focused one did nothing: a
@@ -848,6 +1257,75 @@ try {
       && Math.abs(later.span - resting.span) < 0.01,
       `${JSON.stringify(resting)} -> ${JSON.stringify(later)}`);
   }
+
+  // --- CG19: two arrows are a diagonal, and one release is one release ------
+  //
+  // All four arrows are the ONE `pan` button with an axis, and the hold map was
+  // keyed by the button's id: holding Up and then Right replaced the Up axis
+  // with Right's — **there was no diagonal pan by keyboard at all** — and
+  // releasing either key deleted the single entry, so the other, still held,
+  // stopped too. Two claims, because they fail separately.
+  await clusterPage.evaluate(() => {
+    const v = globalThis.CITY.renderer.view;
+    v.targetX = 32; v.targetZ = 32; v.yaw = 0;
+    document.getElementById("city")?.focus();
+  });
+  await clusterPage.keyboard.down("ArrowUp");
+  await clusterPage.keyboard.down("ArrowRight");
+  // **Both samples are taken while both keys are DOWN**, which is the whole
+  // discrimination: each keydown also applies a tap (`TAP_SECONDS`, so a press
+  // shorter than a frame still moves), and the Up tap moved z even on the
+  // broken build — so a row that measured from before the presses passed
+  // against the defect. From here on, only the HOLD is moving anything.
+  await clusterPage.waitForTimeout(150);
+  const diagonalFrom = await readView();
+  await clusterPage.waitForTimeout(300);
+  const diagonal = await readView();
+  check("the arrows pan on BOTH axes at once (CG19)",
+    Math.abs(diagonal.x - diagonalFrom.x) > 0.2 && Math.abs(diagonal.z - diagonalFrom.z) > 0.2,
+    `${JSON.stringify(diagonalFrom)} -> ${JSON.stringify(diagonal)}`);
+
+  // Now let ONE of them go: the other is still down and must still be panning.
+  await clusterPage.keyboard.up("ArrowRight");
+  const afterOneUp = await readView();
+  await clusterPage.waitForTimeout(260);
+  const stillGoing = await readView();
+  check("and releasing one arrow does not stop the other (CG19)",
+    Math.abs(stillGoing.z - afterOneUp.z) > 0.2,
+    `${JSON.stringify(afterOneUp)} -> ${JSON.stringify(stillGoing)}`);
+  await clusterPage.keyboard.up("ArrowUp");
+  await clusterPage.waitForTimeout(80);
+  const bothUp = await readView();
+  await clusterPage.waitForTimeout(260);
+  const resting = await readView();
+  check("and both released stops the camera (CG19)",
+    Math.hypot(resting.x - bothUp.x, resting.z - bothUp.z) < 0.01,
+    `${JSON.stringify(bothUp)} -> ${JSON.stringify(resting)}`);
+
+  // --- the player alt-tabs away with a key held -----------------------------
+  //
+  // **The last environment handler no gate drove** (the omissions sweep,
+  // 2026-11-20). `onBlur` exists because "a key held while the window loses
+  // focus is a key that never comes up, and the walker walks into a wall for as
+  // long as the tab is in the background" — and nothing had ever taken the
+  // focus away mid-hold. It matters more since CG19: the hold map is keyed by
+  // id AND axis now, and a handler that deleted by id would have been left
+  // behind by that change. `cameraHold.clear()` is wholesale, which is what
+  // makes it safe; this is the row that says so.
+  await clusterPage.evaluate(() => document.getElementById("city")?.focus());
+  await clusterPage.keyboard.down("ArrowLeft");
+  await clusterPage.waitForTimeout(150);
+  const heldAway = await readView();
+  await clusterPage.evaluate(() => globalThis.dispatchEvent(new Event("blur")));
+  await clusterPage.waitForTimeout(80);
+  const atBlur = await readView();
+  await clusterPage.waitForTimeout(300);
+  const afterBlur = await readView();
+  check("a held key stops when the window loses focus",
+    Math.abs(heldAway.x - atBlur.x) > 0.05
+    && Math.hypot(afterBlur.x - atBlur.x, afterBlur.z - atBlur.z) < 0.01,
+    `panning ${(heldAway.x - atBlur.x).toFixed(2)}, then ${Math.hypot(afterBlur.x - atBlur.x, afterBlur.z - atBlur.z).toFixed(3)} after blur`);
+  await clusterPage.keyboard.up("ArrowLeft");
 
   // Home is a press, not a hold, and its promise is the whole city.
   await clusterPage.evaluate(() => {
@@ -891,8 +1369,7 @@ try {
   const phoneClusterPage = await phoneCluster.newPage();
   phoneClusterPage.on("pageerror", (error) => problems.push(`phone cluster: ${error.message}`));
   await phoneClusterPage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0`);
-  await phoneClusterPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
-  await phoneClusterPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(phoneClusterPage, 90_000);
 
   const clusterState = () => phoneClusterPage.evaluate(() => {
     const cluster = document.getElementById("camera-cluster");
@@ -1015,8 +1492,7 @@ try {
   const photoPage = await photoContext.newPage();
   photoPage.on("pageerror", (error) => problems.push(`photo: ${error.message}`));
   await photoPage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0`);
-  await photoPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
-  await photoPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(photoPage, 90_000);
   await photoPage.click("#camera-photo");
   const inPhoto = await photoPage.evaluate(() => ({
     mode: globalThis.CITY.renderer.view.mode,

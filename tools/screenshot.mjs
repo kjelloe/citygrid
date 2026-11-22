@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import { writeFile, mkdir } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -51,12 +52,7 @@ export async function shoot({
   extra = {},
 } = {}) {
   const { server, port } = await serve();
-  const browser = await chromium.launch({
-    args: [
-      "--use-gl=swiftshader", "--enable-unsafe-swiftshader",
-      "--disable-dev-shm-usage", "--no-sandbox",
-    ],
-  });
+  const browser = await launchBrowser(chromium);
   try {
     const page = await browser.newPage({ viewport: { width, height } });
     if (extra.__init) await page.addInitScript(extra.__init);

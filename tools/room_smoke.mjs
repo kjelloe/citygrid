@@ -28,6 +28,8 @@ import { startServer } from "../server/index.js";
 import { roomTarget } from "./lib/room-url.mjs";
 import { createStore } from "../server/store.js";
 import { formatRoomCode } from "../shared/roomcode.js";
+import { LIMITS } from "../shared/protocol.js";
+import {cardOff, dismissCard, launchBrowser} from "./lib/browser.mjs";
 
 const SIZE = 48;
 const problems = [];
@@ -85,12 +87,62 @@ const server = TARGET.spawn
     // August is eight players in one region, and a room with four of them
     // cannot be asked the question.
     options: OPTIONS,
+    // **And a short hold, because this gate is one process playing twenty
+    // pages.** A closed tab holds its seat for two minutes in a real room —
+    // right for a player whose train is in a tunnel — and a gate that opens
+    // clients in one block and asks for eight seats in the next cannot wait
+    // for that: the eight-browser block went red with *"Every seat in that
+    // room is taken"* the moment M16 made this gate faster. The blocks release
+    // their seats properly now (`closeClient` LEAVES the room, which is what a
+    // player does), and this is the backstop for the ones that close a tab
+    // instead. Fifteen seconds still outlives the only thing the hold is
+    // ASKED for here — a page reload coming back to its own seat (CG25).
+    heldForMs: 15_000,
   })
   : undefined;
 const origin = server ? `http://127.0.0.1:${server.port}` : TARGET.origin;
 if (!server) console.log(`pointed at ${origin} — nothing spawned`);
 
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
+
+/** A browser context with the first-run card already put away.
+ *
+ * **Every page in this gate is a fresh context, so every one of them gets
+ * CG47's controls card** — a dialog over the HUD that swallows the next click.
+ * It shipped on 2026-11-15, the other five browser gates each learned to
+ * dismiss it in their own helper, and this one was missed: the gate has been
+ * red ever since and nobody ran it, because `room` is not in the set a slice
+ * runs. Dismissing it after the load is not enough either — the card is up
+ * before the gate's first click and there are thirteen contexts here, several
+ * of them opened outside `openClient`. So the SETTING is written before the
+ * page loads, which is the only way that covers all of them.
+ */
+/** Closes a client the way a PLAYER closes one: leaving the room first.
+ *
+ * A tab that simply closes holds its seat for two minutes — right for a player
+ * whose train is in a tunnel, and a trap for a gate that opens clients in one
+ * block and asks for seats in the next. The eight-browser block below went red
+ * with *"Every seat in that room is taken"* the moment this gate got faster
+ * (M16 took 42 hand-written card dismissals out of it), because the seats five
+ * earlier blocks had released were all still held. Leaving is a command, the
+ * room frees the seat at once, and no block inherits the one before it.
+ */
+async function leaveRoom(page) {
+  await page.evaluate(async () => {
+    const city = globalThis.CITY;
+    if (city?.room === undefined) return;
+    await city.apply({ type: "leave", actor: city.seat });
+  }).catch(() => { /* a page already gone, or never in a room, has nothing to leave */ });
+}
+
+async function closeClient(client) {
+  await leaveRoom(client.page);
+  await client.context.close();
+}
+
+async function newContext(options) {
+  return cardOff(await browser.newContext(options));
+}
 
 /** The room's code. Against this gate's own server it is the one the process
  * booted with; against a box (K6d) **a browser hosts it**, by pressing Host on
@@ -101,7 +153,7 @@ const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable
  * release gate claims. That cap is `MAX_SOCKETS_PER_IP` now and defaults to the
  * room's own seat cap, but the gate still hosts the way a player does. */
 async function hostInABrowser() {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const context = await newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
@@ -126,7 +178,7 @@ else console.log(`room ${formatRoomCode(code)} at ${origin}`);
 async function openClient(seat, viewport = { width: 1280, height: 800 }, where = {}) {
   const at = where.at ?? origin;
   const room = where.room ?? code;
-  const context = await browser.newContext({ viewport });
+  const context = await newContext({ viewport });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
@@ -211,7 +263,6 @@ if (!server) {
       hashes.map((h, i) => `${i + 1}:${h.tick}/${String(h.hash).slice(0, 8)}`).join(" "));
     const phone = clients.at(-1);
     const panels = await phone.page.evaluate(async () => {
-      document.querySelector("#controls-dismiss")?.click();
       const out = {};
       for (const key of ["roster", "inbox", "chronicle"]) {
         document.querySelector(`#rail-${key}`)?.click();
@@ -225,7 +276,7 @@ if (!server) {
     check("no client reported a page error",
       clients.every((c) => c.errors.length === 0),
       clients.flatMap((c) => c.errors).slice(0, 3).join(" | "));
-    for (const c of clients) await c.context.close();
+    for (const c of clients) await closeClient(c);
   } finally {
     await browser.close();
     await rm(roomDir, { recursive: true, force: true });
@@ -271,7 +322,7 @@ try {
   // trip — what the button puts on the clipboard has to be a link that lands
   // somebody in this room.
   {
-    const ctx = await browser.newContext({
+    const ctx = await newContext({
       viewport: { width: 390, height: 844 },
       permissions: ["clipboard-read", "clipboard-write"],
     });
@@ -280,7 +331,7 @@ try {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(`${origin}/?join=${code}&life=0`);
     await until(page, "the copier never joined", () => ({ ok: globalThis.CITY?.room !== undefined }));
-    await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await dismissCard(page);
     await page.click("#rail-roster");
     const offered = await page.evaluate(() => {
       const button = document.querySelector("#roster-copy");
@@ -315,7 +366,7 @@ try {
       // The round trip: a second browser opens what was copied and is in the
       // room. A link that copies cleanly and refuses at the door would pass
       // every check above.
-      const guestCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const guestCtx = await newContext({ viewport: { width: 390, height: 844 } });
       const guest = await guestCtx.newPage();
       await guest.goto(pasted.includes("life=0") ? pasted : `${pasted}&life=0`);
       const landed = await until(guest, "the copied link never joined", () => {
@@ -324,6 +375,7 @@ try {
       }).catch((error) => ({ room: String(error.message), seat: -1 }));
       check("and somebody opening it lands in this room",
         landed.room === code && landed.seat > 0, JSON.stringify(landed));
+      await leaveRoom(guest);
       await guestCtx.close();
     }
     check("the copier reported no page errors", errors.length === 0, errors.slice(0, 2).join(" | "));
@@ -336,7 +388,7 @@ try {
     // the PAGE is real, only the sheet is a double — and the question is
     // whether the button calls it with the invitation and leaves the clipboard
     // alone.
-    const shareCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const shareCtx = await newContext({ viewport: { width: 390, height: 844 } });
     await shareCtx.addInitScript(() => {
       globalThis.SHARED = [];
       navigator.share = (data) => { globalThis.SHARED.push(data); return Promise.resolve(); };
@@ -344,7 +396,7 @@ try {
     const sharePage = await shareCtx.newPage();
     await sharePage.goto(`${origin}/?join=${code}&life=0`);
     await until(sharePage, "the sharer never joined", () => ({ ok: globalThis.CITY?.room !== undefined }));
-    await sharePage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await dismissCard(sharePage);
     await sharePage.click("#rail-roster");
     await sharePage.click("#roster-copy");
     const shared = await sharePage.evaluate(() => ({
@@ -451,7 +503,7 @@ try {
   // just the code typed into the screen as a player would type it. This is the
   // whole of slice 5.2's join half driven end to end — the field, the
   // normalisation, the door's "any free seat", and the page that comes up.
-  const third = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const third = await newContext({ viewport: { width: 1280, height: 800 } });
   const lobby = await third.newPage();
   const lobbyErrors = [];
   lobby.on("pageerror", (error) => lobbyErrors.push(`pageerror: ${error.message}`));
@@ -522,6 +574,7 @@ try {
     joined3.seat > 0 && joined3.seat !== 1 && joined3.seat !== 2, `seat ${joined3.seat}`);
   check("the lobby join reported no page or console errors", lobbyErrors.length === 0,
     lobbyErrors.slice(0, 3).join(" | "));
+  await leaveRoom(lobby);
   await third.close();
 
   // **The inbox, end to end** (X3b). The item's own gate line: request →
@@ -540,7 +593,6 @@ try {
   await b.page.evaluate(async () => {
     const THREE = await import("/vendor/three.module.js");
     globalThis.THREE_VEC = THREE.Vector3;
-    document.querySelector("#controls-dismiss")?.click();
   });
   const theirTile = await b.page.evaluate((cell) => {
     const { width } = globalThis.CITY.state;
@@ -607,6 +659,34 @@ try {
   check("a refused demolish offers to ask, and names the owner", offered.ok === true,
     offered.why ?? offered.words);
 
+  // **"Leave it" first, because declining to ask is a thing a player does**
+  // (the room control census, 2026-11-19: `#ask-cancel` had never been pressed
+  // by any gate). The panel has three buttons and two of them were driven; the
+  // third is the one that must leave nothing behind — no request filed, and the
+  // panel closed rather than hidden-but-armed, because the next refusal opens
+  // it again and a stale `asking` would file the OLD tiles.
+  const askedBefore = await b.page.evaluate(() => globalThis.CITY.state.requests.length);
+  await b.page.fill("#ask-title", "Never mind");
+  await b.page.click("#ask-cancel");
+  const cancelled = await b.page.evaluate(() => ({
+    hidden: document.querySelector("#ask")?.hidden === true,
+    requests: globalThis.CITY.state.requests.length,
+    title: document.querySelector("#ask-title")?.value ?? "",
+  }));
+  check("the ask panel can be closed without asking, and files nothing",
+    cancelled.hidden === true && cancelled.requests === askedBefore,
+    `${askedBefore} → ${cancelled.requests} request(s), hidden ${cancelled.hidden}`);
+  // And the door opens again: a cancel that armed nothing is a cancel a player
+  // can use twice.
+  await b.page.mouse.move(spot.x, spot.y);
+  await b.page.mouse.down();
+  await b.page.mouse.up();
+  const reopened = await until(b.page, "the panel did not open again after a cancel", () => {
+    const panel = document.querySelector("#ask");
+    return { ok: panel !== null && !panel.hidden };
+  }, undefined, 15_000).catch((error) => ({ ok: false, why: String(error.message ?? error) }));
+  check("and the next refusal offers again", reopened.ok === true, reopened.why ?? "");
+
   // **The other button first** (§25.4): the same panel files a report, which
   // asks for nothing and ends as an acknowledgement. Filed, read back, and
   // withdrawn again so the demolition below is the only thing in the inbox.
@@ -661,7 +741,7 @@ try {
   check("the owner's inbox exists and has the request in it", waiting.ok === true,
     waiting.why ?? JSON.stringify(waiting));
 
-  await a.page.click("#controls-dismiss").catch(() => {});
+  await dismissCard(a.page);
   await a.page.click("#rail-inbox");
   const drawn = await until(a.page, "the inbox drawer never drew the row", () => {
     const rows = [...document.querySelectorAll(".inbox-row")].map((el) => el.textContent?.trim());
@@ -754,14 +834,14 @@ try {
     const chatCode = talkative.room.code();
     const talkers = [];
     for (const seatWanted of [1, 2]) {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const context = await newContext({ viewport: { width: 1280, height: 800 } });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
       page.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text()}`); });
       await page.goto(`${origin}/?join=${chatCode}&seat=${seatWanted}&life=0`);
       await until(page, `chat seat ${seatWanted} never joined`, () => ({ ok: globalThis.CITY?.room !== undefined }));
-      await page.click("#controls-dismiss").catch(() => {});
+      await dismissCard(page);
       talkers.push({ context, page, errors });
     }
     await talkers[0].page.click("#rail-chat");
@@ -788,6 +868,35 @@ try {
     }, undefined, 20_000).catch((error) => ({ ok: false, why: String(error.message ?? error) }));
     check("and markup arrives as characters, not as markup",
       safe.ok === true && safe.bold === false, safe.why ?? JSON.stringify(safe));
+    // **And the log is a log, not a numbered list** (CG26). The panel's CSS
+    // stopped at its buttons (CG96), so the `<ol>` kept Chromium's numbering
+    // and its marker — "1. Mayor 2hello from native" — with the speaker run
+    // into the words, exactly as the roster read "Mayor 1playing". The gate
+    // above cannot see any of it: `textContent` is the same string either way,
+    // which is why this measures pixels and the list marker.
+    const shape = await talkers[1].page.evaluate(() => {
+      const line = document.querySelector(".chat-line");
+      const who = line?.querySelector(".chat-who");
+      const text = line?.querySelector(".chat-text");
+      const log = document.querySelector(".chat-log");
+      const field = document.querySelector("#chat-text");
+      if (!line || !who || !text || !log || !field) return { why: "the chat log has no line spans" };
+      const w = who.getBoundingClientRect();
+      const x = text.getBoundingClientRect();
+      const f = field.getBoundingClientRect();
+      return {
+        marker: getComputedStyle(log).listStyleType,
+        gap: Math.round(x.left - w.right),
+        wrapped: x.top >= w.bottom - 1,
+        field: Math.round(f.height),
+        fits: log.scrollWidth <= log.clientWidth + 1,
+      };
+    });
+    check("the chat log is a log, not a numbered list (CG26)",
+      shape.marker === "none" && (shape.wrapped === true || shape.gap >= 3)
+      && shape.field >= 32 && shape.fits === true,
+      shape.why ?? `marker ${shape.marker}, ${shape.gap}px between the name and the words, field ${shape.field}px tall, fits: ${shape.fits}`);
+
     check("neither talker reported a page or console error",
       talkers.every((t) => t.errors.length === 0),
       talkers.flatMap((t) => t.errors).slice(0, 3).join(" | "));
@@ -828,7 +937,7 @@ try {
     check("and the city knows, in the frame, like everything else",
       told.ok === true, told.why ?? JSON.stringify(told));
 
-    for (const talker of talkers) await talker.context.close();
+    for (const talker of talkers) await closeClient(talker);
   }
 
   // **What happened while you were away** (X4h). The alert list is the feed and
@@ -872,6 +981,31 @@ try {
   }, undefined, 15_000).catch((error) => ({ ok: false, why: String(error.message ?? error) }));
   check("a standing answer can be set, and the control says so",
     policy.ok === true, policy.why ?? JSON.stringify(policy));
+
+  // **All three answers, not the one this gate needs** (the room control
+  // census, 2026-11-19). `approve` was driven and `manual` and `decline` were
+  // not, in a set of three closed policies where the OTHER two are the ones a
+  // player reaches for when a neighbour is asking too often — "always say no"
+  // is the answer this feature exists to make possible without being at the
+  // keyboard. Each is pressed, read back off the city, and put back to
+  // `approve` so the standing answer below is still the one this block means.
+  const policies = await a.page.evaluate(async () => {
+    const out = [];
+    for (const want of ["decline", "manual", "approve"]) {
+      document.querySelector(`.inbox-policy button[data-policy="${want}"]`)?.click();
+      for (let n = 0; n < 60 && globalThis.CITY.pending > 0; n += 1) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      const city = globalThis.CITY;
+      const player = city.state.players.find((p) => p.seat === city.seat);
+      const button = document.querySelector(`.inbox-policy button[data-policy="${want}"]`);
+      out.push({ want, got: player?.requestPolicy, pressed: button?.getAttribute("aria-pressed") });
+    }
+    return out;
+  });
+  check("and every one of the three standing answers reaches the city",
+    policies.every((p) => p.got === p.want && p.pressed === "true"),
+    policies.map((p) => `${p.want}→${p.got}/${p.pressed}`).join(" "));
   await a.page.click("#rail-inbox");
 
   const standing = await b.page.evaluate(async (cells) => {
@@ -907,12 +1041,21 @@ try {
   // that only ever says no is the "present but inert" control ruling 029 is
   // about.
   const seats = server.room.seats().length;
-  const watchCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const watchCtx = await newContext({ viewport: { width: 1280, height: 800 } });
   const watcher = await watchCtx.newPage();
   const watchErrors = [];
   watcher.on("pageerror", (error) => watchErrors.push(`pageerror: ${error.message}`));
   watcher.on("console", (m) => { if (m.type() === "error") watchErrors.push(`console: ${m.text()}`); });
-  await watcher.goto(`${origin}/?join=${code}&watch=1&life=0`);
+  // **Through the BUTTON, not the URL** (the lobby control census, 2026-11-19):
+  // `?watch=1` was covered and `#watch` — "Just watch", beside Join, the only
+  // way a player reaches this at all — had never been pressed by anything. The
+  // lobby is opened, the code typed in and the button pressed, which is also
+  // the one path that proves the button carries the code from the same field
+  // Join uses.
+  await watcher.goto(`${origin}/?life=0`);
+  await watcher.waitForSelector("#joinCode", { timeout: 30_000 });
+  await watcher.fill("#joinCode", formatRoomCode(code));
+  await watcher.click("#watch");
   const watching = await until(watcher, "the watcher never got a city", () => {
     const city = globalThis.CITY;
     if (!city || city.room === undefined) return { ok: false, why: city ? "no room" : "no CITY" };
@@ -922,6 +1065,42 @@ try {
   }).catch((error) => ({ ok: false, why: String(error.message ?? error) }));
   check("a watcher sees the city", watching.ok === true && watching.width === SIZE,
     watching.why ?? JSON.stringify(watching));
+
+  // **And its tool keys do nothing** (CG18, fastengine's port audit). The HUD
+  // leaves the toolbar out for a watcher and the CONTROLLER was never told, so
+  // `r`, `z` and the rest still picked a tool — and a stroke then posted a
+  // command the room DROPS rather than refuses (`submit` returns false for seat
+  // 0), so that post waited for ever. The keys are pressed here and the answer
+  // is read three ways: no tool in hand, nothing pending, and the city
+  // unchanged.
+  const keys = await watcher.evaluate(async () => {
+    const city = globalThis.CITY;
+    const before = { pending: city.pending, roads: 0 };
+    for (let i = 0; i < city.state.tiles.road.length; i += 1) {
+      if ((city.state.tiles.road[i] & 16) !== 0) before.roads += 1;
+    }
+    // **The canvas has to have the focus first** (ruling 028, CG101): the
+    // controller ignores keys the focus owns, and the first cut of this row
+    // dispatched them with a BUTTON focused — the card's own dismiss — so it
+    // passed against the unfixed code too. A row that cannot fail is worse than
+    // no row.
+    document.getElementById("city")?.focus();
+    // `r`, `a`, `w`, `p`, `l`, `b` are the real tool keys (`TOOLS[*].key`); the
+    // zones are 1, 2, 3.
+    for (const key of ["r", "a", "w", "p", "l", "b", "1", "2", "3"]) {
+      globalThis.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    let roads = 0;
+    for (let i = 0; i < city.state.tiles.road.length; i += 1) {
+      if ((city.state.tiles.road[i] & 16) !== 0) roads += 1;
+    }
+    return { tool: city.controller?.tool, pending: city.pending, before: before.roads, roads };
+  });
+  check("a watcher's tool keys pick no tool, and nothing waits for an answer (CG18)",
+    (keys.tool === undefined || keys.tool === null) && keys.pending === 0
+      && keys.roads === keys.before,
+    JSON.stringify(keys));
   check("and takes no seat", server.room.seats().length === seats,
     `${seats} seats before, ${server.room.seats().length} after`);
   check("and has no tools at all", watching.tools === 0, `${watching.tools} tool buttons`);
@@ -949,6 +1128,32 @@ try {
   check("and marks which one is you", (roster.rows ?? []).filter((r) => r.you).length === 1,
     JSON.stringify(roster.rows?.map((r) => `${r.seat}:${r.you}`)));
 
+  // **And the row is a ROW** (CG24, closed by CG96's CSS and watched by nothing
+  // until now). The markup always carried `.roster-row`, `.roster-name` and
+  // `.roster-status`; the stylesheet carried no rule for any of them, so the
+  // name span and the status span were one word — the audit's shot read
+  // "Mayor 1playing". CSS cannot fail a unit test, and the gate that drove this
+  // panel read `textContent`, which is the same string either way. So this
+  // measures the GAP, in pixels, and allows the wrap the rule also asks for.
+  const shape = await b.page.evaluate(() => {
+    const row = document.querySelector(".roster-row");
+    const name = row?.querySelector(".roster-name");
+    const status = row?.querySelector(".roster-status");
+    if (!row || !name || !status) return { why: "no name or status span" };
+    const r = row.getBoundingClientRect();
+    const n = name.getBoundingClientRect();
+    const t = status.getBoundingClientRect();
+    return {
+      height: Math.round(r.height),
+      gap: Math.round(t.left - n.right),
+      wrapped: t.top >= n.bottom - 1,
+      text: row.textContent?.trim() ?? "",
+    };
+  });
+  check("a roster row is laid out, not run together (CG24)",
+    shape.height >= 28 && (shape.wrapped === true || shape.gap >= 3),
+    shape.why ?? `${shape.height}px tall, ${shape.gap}px between the name and the status${shape.wrapped ? " (wrapped)" : ""}: "${shape.text}"`);
+
   // Saying you are away reaches every client, because it is hashed state.
   await b.page.click('.roster-row.you button[data-action="away"]');
   const away = await until(a.page, "the other seat never heard about it", (who) => {
@@ -975,7 +1180,7 @@ try {
   // this kind.
   // The first-run controls card covers the map, and a screenshot of a dialog is
   // not a screenshot of an overlay. Dismissed before anything is shot.
-  await b.page.click("#controls-dismiss").catch(() => {});
+  await dismissCard(b.page);
   // `#rail-overlays` first: the rail is a drawer and its buttons are in the DOM
   // while it is shut, so clicking one without opening it waits for ever on a
   // control that is present and not visible (the inert-control lesson).
@@ -1010,7 +1215,7 @@ try {
   // it picks its options on the new-game screen, clicks Host, and the room it
   // gets is a NEW one — not the one this gate booted the server with — which is
   // the whole of "four people start a room without a URL parameter".
-  const hostCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const hostCtx = await newContext({ viewport: { width: 1280, height: 800 } });
   const hostPage = await hostCtx.newPage();
   const hostErrors = [];
   hostPage.on("pageerror", (error) => hostErrors.push(`pageerror: ${error.message}`));
@@ -1067,7 +1272,7 @@ try {
 
   // And somebody joins THAT room by typing its code, which is the pair of
   // slices end to end: X2c made it, X2b gets into it.
-  const guestCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const guestCtx = await newContext({ viewport: { width: 1280, height: 800 } });
   const guest = await guestCtx.newPage();
   const guestErrors = [];
   guest.on("pageerror", (error) => guestErrors.push(`pageerror: ${error.message}`));
@@ -1250,6 +1455,8 @@ try {
     check("hosting from a save reported no page or console errors", hostErrors.length === 0,
       hostErrors.slice(0, 3).join(" | "));
   }
+  await leaveRoom(guest);
+  await leaveRoom(hostPage);
   await guestCtx.close();
   await hostCtx.close();
 
@@ -1260,7 +1467,7 @@ try {
   // here rather than in node because the whole point is the DOOR: a player types
   // their own code into the lobby and the room is in a file.
   {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctx = await newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error.message ?? error)));
@@ -1325,7 +1532,7 @@ try {
     // And a player types their own code into the lobby, as they would an hour
     // later. Before X4f this answered "No room with that code" with the city in
     // a file beside the answer.
-    const back = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const back = await newContext({ viewport: { width: 1280, height: 800 } });
     const backPage = await back.newPage();
     const backErrors = [];
     backPage.on("pageerror", (error) => backErrors.push(String(error.message ?? error)));
@@ -1360,7 +1567,7 @@ try {
   // game. `?build=` is the lever that makes this drivable at all: every gate
   // otherwise runs the same tree as the server it talks to.
   {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctx = await newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error.message ?? error)));
@@ -1436,7 +1643,6 @@ try {
     // The phone, specifically: it is in the room and its panels open.
     const onPhone = extra.at(-1);
     const panels = await onPhone.page.evaluate(async () => {
-      document.querySelector("#controls-dismiss")?.click();
       const out = {};
       for (const key of ["roster", "inbox", "chronicle"]) {
         document.querySelector(`#rail-${key}`)?.click();
@@ -1483,7 +1689,7 @@ try {
       everyone.every((c) => c.errors.length === 0),
       everyone.flatMap((c) => c.errors).slice(0, 3).join(" | "));
 
-    for (const client of extra) await client.context.close();
+    for (const client of extra) await closeClient(client);
   }
 
   // The desync detector, which is the one thing that must read zero.
@@ -1609,6 +1815,49 @@ try {
   });
   check("and the room still takes a command after a refused load",
     afterRefusal.result === "ok" && afterRefusal.pending === 0, JSON.stringify(afterRefusal));
+
+  // --- CG9: over the rate limit, every post still gets its own answer -------
+  //
+  // The room refuses the commands over **20 a second** as a RESULT, never a
+  // disconnect — and the client used to resolve its OLDEST pending post with
+  // that refusal. fastengine captured what that does on a real wire: a joiner
+  // sent 27 commands in a second, 7 were refused, posts 2-8 were resolved
+  // `rateLimited` for commands the room had APPLIED, and the last post was left
+  // pending **for ever**. The refusal names the post now (`id`), and this is
+  // the only place that can see the whole of it: a real page, the real
+  // transport, a real socket and the room's own limiter. Nothing else in the
+  // project drives this path at all — the unit tests run on a double and no
+  // other gate sends twenty-five commands in a second.
+  const burst = await a.page.evaluate(async () => {
+    const city = globalThis.CITY;
+    const posted = [];
+    for (let i = 0; i < 25; i += 1) {
+      posted.push(city.apply({ type: "setTax", actor: city.seat, rate: 6 + (i % 5) })
+        .then((reply) => reply.result, (error) => `threw:${error.message}`));
+    }
+    // A post that never settles is the defect, so it is measured as a race
+    // rather than awaited: `Promise.all` would simply hang the gate.
+    const answers = await Promise.race([
+      Promise.all(posted),
+      new Promise((resolve) => setTimeout(() => resolve("timeout"), 6000)),
+    ]);
+    return { answers, pending: city.pending };
+  });
+  check("every post in a burst over the limit is answered",
+    burst.answers !== "timeout", `${burst.pending} post(s) never answered`);
+  if (burst.answers !== "timeout") {
+    const limited = burst.answers.filter((r) => r === "rateLimited").length;
+    const ok = burst.answers.filter((r) => r === "ok").length;
+    // The BOUND rather than a guessed number: the room cannot have applied
+    // more than its own limit in that second, every post is accounted for, and
+    // at least one was refused or the burst never reached the limiter. (19/6
+    // here rather than 20/5, because a command this seat sent just before the
+    // burst falls in the same second — which is the limiter being right.)
+    check("and the ones over the limit are the ones refused",
+      limited >= 1 && ok <= LIMITS.COMMANDS_PER_SECOND && ok + limited === burst.answers.length,
+      `${ok} ok, ${limited} rateLimited of ${burst.answers.length}, limit ${LIMITS.COMMANDS_PER_SECOND}`);
+    check("and nothing is left pending afterwards", burst.pending === 0, `${burst.pending} pending`);
+  }
 
   // --- CG6: the host closes their tab, and the room is handed on ------------
   //

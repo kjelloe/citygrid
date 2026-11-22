@@ -32,6 +32,7 @@ import { createModel } from "../client/world/model.js";
 import { playedCity, standBack, describe } from "./lib/aim.mjs";
 import { SUN_BAND, MOON_BAND } from "../client/world/sun.js";
 import { phaseOf } from "../client/render/time-of-day.js";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SEED = 1003;
@@ -376,7 +377,7 @@ if (cfg.sun.arcSteps > 0) {
       walls, faceBands: solid,
     };
   }`;
-  const browser = await chromium.launch({ args: ["--no-sandbox"] });
+  const browser = await launchBrowser(chromium);
   const page = await browser.newPage();
   const measure = async (file) => page.evaluate(async ({ b64, rule }) => {
     const img = new Image();

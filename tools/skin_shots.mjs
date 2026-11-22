@@ -20,6 +20,7 @@ import { makeStatic } from "../server/static.js";
 import { createServer } from "node:http";
 
 import { settle } from "./lib/settle.mjs";
+import { launchBrowser, started} from "./lib/browser.mjs";
 
 function serve() {
   return createServer(makeStatic());
@@ -35,7 +36,7 @@ function check(name, condition, detail = "") {
 const server = serve();
 await new Promise((resolve) => server.listen(0, resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -46,8 +47,7 @@ try {
   // A city with something in it: an empty map is a picture of the chrome over a
   // field, and half of what a skin has to sit on is the HUD full of numbers.
   await page.goto(`${origin}/?seed=1003&size=64&life=0`);
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60_000 });
-  await page.click("#controls-dismiss").catch(() => {});
+  await started(page);
   await settle(page);
   // **A town, not a field.** The first cut of this ticked six hundred times and
   // shot an empty map with every number in the HUD reading zero — chrome over a

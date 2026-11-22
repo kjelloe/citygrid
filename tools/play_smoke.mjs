@@ -18,6 +18,7 @@ import { makeStatic } from "../server/static.js";
 import { createServer } from "node:http";
 
 import { settle } from "./lib/settle.mjs";
+import {dismissCard, launchBrowser, started, waitForCity} from "./lib/browser.mjs";
 
 function serve() {
   return createServer(makeStatic());
@@ -126,6 +127,193 @@ async function run(page, label, { touch, mode }) {
     return count;
   });
   check(`${label}: a dragged rectangle zones an area`, zoned > 0, `${zoned} tiles zoned`);
+
+  // --- undo takes back the ZONE, not the road under it (CG63) ---------------
+  //
+  // The defect the audit found: zoning threw its undo record away, so the one
+  // undoable action stayed the road built before it. A player who zoned and
+  // pressed Ctrl+Z kept the zone and lost the street. Two tools in one block,
+  // because one tool can never show it.
+  await page.click("#undo");
+  await settle(page);
+  const afterZoneUndo = await page.evaluate(() => {
+    const { state } = globalThis.CITY;
+    let zone = 0;
+    let paved = 0;
+    for (let i = 0; i < state.tiles.zone.length; i += 1) if (state.tiles.zone[i] === 1) zone += 1;
+    for (let x = 0; x < state.width; x += 1) if ((state.tiles.road[20 * state.width + x] & 16) !== 0) paved += 1;
+    return { zone, paved };
+  });
+  check(`${label}: undo takes back the zone painted last`,
+    afterZoneUndo.zone === 0, `${afterZoneUndo.zone} of ${zoned} tiles still zoned`);
+  check(`${label}: undo leaves the road the zone was painted beside`,
+    afterZoneUndo.paved >= 10, `${afterZoneUndo.paved} of ${road.paved} road tiles left`);
+  // And the hand again, not the seam: undo is one deep, so the second press
+  // must find nothing rather than walk back to the road.
+  await page.click("#undo");
+  await settle(page);
+  const afterSecondUndo = await page.evaluate(() => {
+    const { state } = globalThis.CITY;
+    let paved = 0;
+    for (let x = 0; x < state.width; x += 1) if ((state.tiles.road[20 * state.width + x] & 16) !== 0) paved += 1;
+    return paved;
+  });
+  check(`${label}: a second undo has nothing left to take`,
+    afterSecondUndo >= 10, `the road went with a second undo: ${afterSecondUndo} tiles`);
+  // And it says so in words of its own: `result.invalid` is "That cannot go
+  // there", which is the wrong sentence for an empty record (CG63).
+  const said = await page.evaluate(() => ({
+    status: document.querySelector(".hud-status")?.textContent ?? "",
+    readout: document.querySelector(".hud-readout")?.textContent ?? "",
+  }));
+  check(`${label}: an empty record is refused in words about undo`,
+    said.status.length > 0 && !/go there|st\u00e5 der/i.test(said.status + said.readout),
+    `status "${said.status}", readout "${said.readout}"`);
+
+  // --- an avenue, by hand (the control census, 2026-11-19) -------------------
+  //
+  // **The Avenue tool had never been pressed by any gate.** The deputy lays one
+  // (`upgradeTrunk`, and G7 made it ask the ground), the reducer has T1a's
+  // `kind: "avenue"` under test, and the button in the toolbar was reachable —
+  // `reach_smoke` clicks everything — but nobody had ever dragged one and
+  // looked at what appeared. A tool that posts the wrong `kind` would be
+  // charged as a road, built as a road, and pass every test in the project.
+  await page.click('#tools button[data-tool="avenue"]');
+  const avA = await tilePixel(page, 22, 30);
+  const avB = await tilePixel(page, 30, 30);
+  await page.mouse.move(avA.x, avA.y);
+  await page.mouse.down();
+  await page.mouse.move(avB.x, avB.y, { steps: 3 });
+  await page.mouse.up();
+  await settle(page);
+  const avenue = await page.evaluate(() => {
+    const { state } = globalThis.CITY;
+    let wide = 0;
+    let plain = 0;
+    for (let i = 0; i < state.tiles.road.length; i += 1) {
+      if ((state.tiles.road[i] & 16) === 0) continue;
+      if ((state.tiles.road[i] & 32) !== 0) wide += 1; else plain += 1;
+    }
+    return { wide, plain };
+  });
+  check(`${label}: an avenue dragged by hand is an AVENUE`, avenue.wide > 0,
+    `${avenue.wide} avenue tiles, ${avenue.plain} plain road tiles`);
+  check(`${label}: and it did not turn the city's roads into avenues`,
+    avenue.plain > 0, `${avenue.plain} plain road tiles left`);
+  await page.click('.hud-toolbar button[data-tool="zoneResidential"]');   // the hand this block was handed
+
+  // --- the bulldozer takes a building down (G6) -----------------------------
+  //
+  // `NEEDS_BULLDOZE` has told the player to clear it first since slice 1.3 and
+  // the bulldozer never could: it answered **ok** with nothing done, so the
+  // success cue played and the building stayed. By hand, from the build menu to
+  // the bulldozer, because a reducer test cannot see a toolbar.
+  const lot = await page.evaluate(() => {
+    const { state } = globalThis.CITY;
+    for (let y = 24; y < state.height - 6; y += 1) {
+      for (let x = 6; x < state.width - 6; x += 1) {
+        const i = y * state.width + x;
+        const clear = state.tiles.terrain[i] !== 3 && state.tiles.terrain[i] !== 4
+          && state.tiles.road[i] === 0 && state.tiles.zone[i] === 0 && state.tiles.buildingId[i] === 0;
+        if (clear) return { x, y };
+      }
+    }
+    return undefined;
+  });
+  check(`${label}: there is somewhere to put a building`, lot !== undefined);
+  if (lot !== undefined) {
+    // Where the camera was, because this block flies it to the lot and every
+    // block that flies the camera has to put it back — the camera blocks below
+    // read the city through it, and the first version of this one left them
+    // dragging at a tile that was no longer on the screen.
+    const aimedAt = await page.evaluate(() => {
+      const v = globalThis.CITY.renderer.view;
+      return { targetX: v.targetX, targetZ: v.targetZ };
+    });
+    await page.evaluate(async ([x, y]) => {
+      const { focusOn } = await import("/client/render/camera.js");
+      focusOn(globalThis.CITY.renderer.view, x, y);
+    }, [lot.x, lot.y]);
+    if (await page.locator("#build-menu").isHidden()) await page.click("#build");
+    await page.click('.hud-toolbar button[data-def="park"]');
+    let spot = await tilePixel(page, lot.x, lot.y);
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await settle(page);
+    // **The park at this lot**, not `buildings.length`: the zone painted above
+    // develops houses of its own while this block runs, so the city's total is
+    // not a count of what the hand did (and the first cut of this block read
+    // `0 → 0` because a lot had developed between two reads).
+    const parkHere = () => page.evaluate(([x, y]) => globalThis.CITY.state.buildings
+      .some((b) => b.def === "park" && b.x === x && b.y === y), [lot.x, lot.y]);
+    const placedPark = await parkHere();
+    check(`${label}: a building is placed by hand`, placedPark,
+      `park at ${lot.x},${lot.y}: ${placedPark}`);
+
+    // --- and Undo takes it back (CG63b) --------------------------------------
+    // The record carries the building's id since CG63b, so the button that used
+    // to answer "nothing to take back" after a placement now takes the
+    // placement back — which is the rule every other tool already had.
+    await page.click("#undo");
+    await settle(page);
+    const afterUndoPark = await parkHere();
+    check(`${label}: undo takes the building back`, !afterUndoPark,
+      `park still there: ${afterUndoPark}`);
+    // Put it back for the bulldozer below, by hand again. The park tool is
+    // still in hand — clicking its button again would TOGGLE it off — so this
+    // only re-presses the ground.
+    spot = await tilePixel(page, lot.x, lot.y);
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await settle(page);
+    const replaced = await parkHere();
+    check(`${label}: and it can be placed again`, replaced, `park back: ${replaced}`);
+
+    await page.click('#tools button[data-tool="bulldoze"]');
+    spot = await tilePixel(page, lot.x, lot.y);
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await settle(page);
+    const id = await page.evaluate(([x, y]) =>
+      globalThis.CITY.state.tiles.buildingId[y * globalThis.CITY.state.width + x], [lot.x, lot.y]);
+    const razedPark = await parkHere();
+    check(`${label}: the bulldozer removes the building`, !razedPark,
+      `park still there: ${razedPark}`);
+    check(`${label}: and the tile stops pointing at it`, id === 0, `buildingId ${id}`);
+
+    // Back to the hand this block was handed: the camera, AND THE TOOL. The
+    // first version left the bulldozer selected and then deselected it, so the
+    // zone below was re-painted with an empty hand — which panned the camera
+    // instead, left the inspector open over the middle of the screen, and
+    // failed six camera rows two hundred lines later. A block restores what it
+    // changed, and the tool is part of that.
+    await page.evaluate(async (was) => {
+      const { focusOn } = await import("/client/render/camera.js");
+      focusOn(globalThis.CITY.renderer.view, was.targetX, was.targetZ);
+    }, aimedAt);
+    await page.click('.hud-toolbar button[data-tool="zoneResidential"]');
+    await settle(page);
+    const backAt = await page.evaluate(() => {
+      const v = globalThis.CITY.renderer.view;
+      return { targetX: v.targetX, targetZ: v.targetZ };
+    });
+    // Asserted, not hoped for: the camera rows below read the city through this
+    // view, and a restore that silently did not happen failed six of them two
+    // hundred lines away before this check existed.
+    check(`${label}: the camera is back where this block found it`,
+      Math.hypot(backAt.targetX - aimedAt.targetX, backAt.targetZ - aimedAt.targetZ) < 0.5,
+      `${JSON.stringify(aimedAt)} → ${JSON.stringify(backAt)}`);
+  }
+
+  // Painted again, because the rest of the run grows on it.
+  await page.mouse.move(zoneA.x, zoneA.y);
+  await page.mouse.down();
+  await page.mouse.move(zoneB.x, zoneB.y);
+  await page.mouse.up();
+  await settle(page);
 
   // --- the camera -----------------------------------------------------------
   const before = await page.evaluate(() => ({ ...globalThis.CITY.renderer.view }));
@@ -376,6 +564,73 @@ async function run(page, label, { touch, mode }) {
     check(`${label}: and the border pull builds nothing`, pull.roads === beforePull.roads,
       `${beforePull.roads} road tiles -> ${pull.roads}`);
     await page.evaluate(() => globalThis.CITY.controller.setTool(undefined));
+
+    // --- the pinch, which no gate had ever driven ---------------------------
+    //
+    // **A phone player's zoom.** `test/input.test.js` has covered the centroid
+    // maths in `gestures.js` since the recogniser was written — including the
+    // classic bug where lifting one finger compares the remaining one against
+    // the two-finger centroid and the map leaps by half the pinch width. What
+    // nothing proved is that **two touches reach it at all**: the plumbing from
+    // a second `touchStart` through the recogniser to the camera is a different
+    // claim from the arithmetic, and it is the half a player feels. Two points
+    // through the same CDP session the border pull uses, for the same reason.
+    const pinch = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+    const midX = box.x + box.width / 2;
+    const midY = box.y + box.height / 2;
+    const pair = (gap) => [
+      { x: midX - gap, y: midY, id: 1 },
+      { x: midX + gap, y: midY, id: 2 },
+    ];
+    // **And it puts the camera back** — a zoom at a centroid PANS, and this one
+    // moved the view by a third of a tile, which was enough to move the middle
+    // tile from 24,24 to 23,24 and take the pavement out from under the street
+    // -drop row 600 lines below. `cameraWas` is captured after this block, so
+    // the restore down there inherited the shift instead of undoing it.
+    const pinchCamera = await page.evaluate(() => {
+      const v = globalThis.CITY.renderer.view;
+      return { x: v.targetX, z: v.targetZ, span: v.span };
+    });
+    const spanBefore = await page.evaluate(() => globalThis.CITY.renderer.view.span);
+    await pinch("touchStart", pair(40));
+    for (let gap = 60; gap <= 160; gap += 25) await pinch("touchMove", pair(gap));
+    const spread = await page.evaluate(() => globalThis.CITY.renderer.view.span);
+    check(`${label}: two fingers spread zooms in`, spread < spanBefore - 0.5,
+      `span ${spanBefore.toFixed(2)} -> ${spread.toFixed(2)}`);
+    // Now the other way, and then one finger up: the remaining finger must not
+    // drag the map by the pinch's half-width, which is what makes the lift feel
+    // like a lift rather than a flick.
+    for (let gap = 140; gap >= 40; gap -= 25) await pinch("touchMove", pair(gap));
+    const pinched = await page.evaluate(() => globalThis.CITY.renderer.view.span);
+    check(`${label}: and pinching zooms back out`, pinched > spread + 0.5,
+      `span ${spread.toFixed(2)} -> ${pinched.toFixed(2)}`);
+    const atLift = await page.evaluate(() => ({
+      x: globalThis.CITY.renderer.view.targetX, z: globalThis.CITY.renderer.view.targetZ,
+    }));
+    await pinch("touchEnd", [{ x: midX - 40, y: midY, id: 1 }]);
+    await pinch("touchMove", [{ x: midX - 36, y: midY, id: 1 }]);
+    await pinch("touchEnd", []);
+    const afterLift = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(r));
+      return {
+        x: globalThis.CITY.renderer.view.targetX, z: globalThis.CITY.renderer.view.targetZ,
+      };
+    });
+    const leapt = Math.hypot(afterLift.x - atLift.x, afterLift.z - atLift.z);
+    check(`${label}: lifting one finger does not leap the map`, leapt < 4,
+      `moved ${leapt.toFixed(2)} tiles on the lift`);
+    const putBack = await page.evaluate(async (was) => {
+      const { focusOn, applyZoom } = await import("/client/render/camera.js");
+      const v = globalThis.CITY.renderer.view;
+      v.span = was.span;
+      applyZoom(v, v.aspect);
+      focusOn(v, was.x, was.z);
+      return { x: v.targetX, z: v.targetZ, span: v.span };
+    }, pinchCamera);
+    check(`${label}: the pinch block put the camera back`,
+      Math.hypot(putBack.x - pinchCamera.x, putBack.z - pinchCamera.z) < 0.01
+      && Math.abs(putBack.span - pinchCamera.span) < 0.01,
+      `${JSON.stringify(pinchCamera)} -> ${JSON.stringify(putBack)}`);
   }
 
   // --- the ground has a shape now (V4, ruling 038) ---------------------------
@@ -786,6 +1041,34 @@ async function run(page, label, { touch, mode }) {
       check(`${label}: the wheel keeps the ground under the pointer`, false, "no ground under the pointer");
     }
 
+    // --- CG20: a trackpad is not forty mouse notches -----------------------
+    //
+    // The wheel zoomed a flat **12% per EVENT**, whatever `deltaY` said. A
+    // mouse notch is one event and 12% is right for it; a trackpad sends dozens
+    // of small events a second and each one was a full notch, so a two-finger
+    // scroll crossed the whole zoom range before the hand had moved. Measured
+    // as the ratio a player feels: **ten small deltas against one notch of the
+    // same total distance.**
+    await page.evaluate(() => {
+      const v = globalThis.CITY.renderer.view;
+      v.span = 40;
+    });
+    await page.mouse.move(cx, cy);
+    const trackpadFrom = await view();
+    for (let i = 0; i < 10; i += 1) await page.mouse.wheel(0, 10);
+    await page.waitForTimeout(120);
+    const trackpad = await view();
+    await page.evaluate(() => { globalThis.CITY.renderer.view.span = 40; });
+    const notchFrom = await view();
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(120);
+    const notch = await view();
+    const smallSteps = trackpad.span / trackpadFrom.span;
+    const oneNotch = notch.span / notchFrom.span;
+    check(`${label}: ten small wheel deltas are one notch, not ten (CG20)`,
+      smallSteps > 1 && Math.abs(smallSteps - oneNotch) < 0.03,
+      `ten of 10px: ×${smallSteps.toFixed(3)}, one of 100px: ×${oneNotch.toFixed(3)}`);
+
     // The hand pans with a tool in hand, and builds nothing while it does.
     await page.evaluate(() => globalThis.CITY.controller.setTool("road"));
     const roadBefore = await page.evaluate(() =>
@@ -920,14 +1203,54 @@ async function run(page, label, { touch, mode }) {
     pitchBy(view, 0.3 - (view.pitch ?? 0));  // ~17°, below the 25° threshold
     return { span: view.span, pitch: view.pitch };
   });
-  const canvas = await page.locator("#city").boundingBox();
-  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+  // **The precondition this row never stated**: `enterStreet` needs PAVEMENT,
+  // under the hovered tile or the middle of the view, and the middle is
+  // `round(target - 0.5)` — so a camera a third of a tile off puts the middle on
+  // the next tile along and the row fails with "left the camera in city" and no
+  // hint of why. It happened: a pinch block added upstream moved the view by
+  // 0.32 tiles. Assert it, so the next shift says what it is.
+  const pavement = await page.evaluate(() => {
+    const v = globalThis.CITY.renderer.view;
+    const middle = { x: Math.round(v.targetX - 0.5), y: Math.round(v.targetZ - 0.5) };
+    return { middle, ok: globalThis.CITY.renderer.enterStreet?.(middle.x, middle.y) === true };
+  });
+  check(`${label}: the street-drop row has pavement under the camera`, pavement.ok,
+    `the middle tile is ${pavement.middle.x},${pavement.middle.y}${pavement.ok ? "" : " and has no pavement — the camera has drifted"}`);
+  // **A point the CANVAS actually owns** (2026-11-20). The wheel goes to
+  // whatever is under the pointer, and `#city`'s centre is not always `#city`:
+  // on a phone-width viewport, entering the street brings up the rail and the
+  // inspector, and they cover the middle of the canvas — so the wheel that was
+  // meant to leave the street went to `#bands`, the canvas never saw it, and
+  // the row read "still street" as though the game had refused. The entry
+  // worked because in city mode the same point IS the canvas: the layout
+  // changes underneath the gate between its two wheels. So ask the page what it
+  // would hit, every time, and say so if nothing on the canvas is reachable.
+  const canvasPoint = async () => {
+    const box = await page.locator("#city").boundingBox();
+    const candidates = [
+      [0.5, 0.5], [0.5, 0.3], [0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7], [0.5, 0.15],
+    ];
+    for (const [fx, fy] of candidates) {
+      const at = { x: box.x + box.width * fx, y: box.y + box.height * fy };
+      const owns = await page.evaluate((pt) => document.elementFromPoint(pt.x, pt.y)?.id === "city", at);
+      if (owns) return at;
+    }
+    return undefined;
+  };
+  const wheelAt = await canvasPoint();
+  check(`${label}: there is a point on the canvas the HUD does not cover`, wheelAt !== undefined);
+  await page.mouse.move(wheelAt.x, wheelAt.y);
   await page.mouse.wheel(0, -240);
   await page.waitForTimeout(50);
   const zoomedIn = await page.evaluate(() => globalThis.CITY.renderer.view.mode);
   check(`${label}: zooming past the minimum span drops into the street`,
     zoomedIn === "street", `span ${byWheel.span}, pitch ${byWheel.pitch} left the camera in "${zoomedIn}"`);
   if (zoomedIn === "street") {
+    // The street's own HUD has opened since the point above was chosen, so this
+    // asks again rather than wheeling into a panel.
+    const outAt = await canvasPoint();
+    check(`${label}: and the street leaves a point on the canvas uncovered`, outAt !== undefined);
+    if (outAt) await page.mouse.move(outAt.x, outAt.y);
     await page.mouse.wheel(0, 240);
     await page.waitForTimeout(50);
     const zoomedOut = await page.evaluate(() => globalThis.CITY.renderer.view.mode);
@@ -944,7 +1267,7 @@ async function run(page, label, { touch, mode }) {
 const server = serve();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 
 try {
   // Both projections (slice V5, ruling 034). A gate that only ever drives the
@@ -967,8 +1290,7 @@ try {
     await page.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0`);
     // Expose three's Vector3 for the tile→pixel helper, using the very module
     // the page already loaded rather than a second copy.
-    await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-    await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await started(page);
     await page.evaluate(async (wanted) => {
       const THREE = await import("/vendor/three.module.js");
       globalThis.THREE_VEC = THREE.Vector3;
@@ -997,7 +1319,7 @@ try {
     const page = await phone.newPage();
     page.on("pageerror", (error) => problems.push(`phone first screen: page error — ${error.message}`));
     await page.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64&lock=0&life=0`);
-    await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
+    await waitForCity(page);
 
     const card = await page.evaluate(() => {
       const node = document.getElementById("controls-card");
@@ -1031,7 +1353,7 @@ try {
     // longest sentence the catalogue holds, four times over, because the
     // question is what the LAYOUT does with a message longer than the cap and
     // no quest in the game is that long yet.
-    await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await dismissCard(page);
     await page.waitForSelector(".hud-advisor:not([hidden])", { timeout: 60000 });
     const advisor = await page.evaluate(async () => {
       const en = await (await fetch("/data/i18n/en.json")).json();
@@ -1160,8 +1482,7 @@ try {
     const lockPage = await lockCtx.newPage();
     lockPage.on("pageerror", (error) => problems.push(`locked look: page error — ${error.message}`));
     await lockPage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64`);
-    await lockPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-    await lockPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await started(lockPage);
     // Pave something to stand on, then enter through the real key so the lock
     // is asked for inside a user gesture — which is the only moment it can be.
     const paved = await lockPage.evaluate(async () => {
@@ -1248,8 +1569,7 @@ try {
     const edgePage = await edgeCtx.newPage();
     edgePage.on("pageerror", (error) => problems.push(`edge scroll: page error — ${error.message}`));
     await edgePage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64`);
-    await edgePage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-    await edgePage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await started(edgePage);
     const targetNow = () => edgePage.evaluate(() => ({
       x: globalThis.CITY.renderer.view.targetX, z: globalThis.CITY.renderer.view.targetZ,
     }));
@@ -1295,16 +1615,14 @@ try {
     const prefPage = await prefCtx.newPage();
     prefPage.on("pageerror", (error) => problems.push(`settings boot: page error — ${error.message}`));
     await prefPage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64`);
-    await prefPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-    await prefPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await started(prefPage);
     await prefPage.evaluate(() => {
       const stored = JSON.parse(localStorage.getItem("citygrid.settings") ?? "{}");
       localStorage.setItem("citygrid.settings",
         JSON.stringify({ ...stored, quality: "low", camera: "ortho", time: "night" }));
     });
     await prefPage.reload();
-    await prefPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-    await prefPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await started(prefPage);
     const booted = await prefPage.evaluate(() => ({
       tier: globalThis.CITY.renderer.tier,
       mode: globalThis.CITY.renderer.view.mode,
@@ -1320,8 +1638,7 @@ try {
   const page = await context.newPage();
   page.on("pageerror", (error) => problems.push(`growth: page error — ${error.message}`));
   await page.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=64`);
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(page);
   const grew = await page.evaluate(async () => {
     const { state, renderer } = globalThis.CITY;
     const { apply } = await import("/engine/reducer.js");

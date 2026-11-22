@@ -22,6 +22,7 @@ import { settle } from "./lib/settle.mjs";
 import { spawn } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import {dismissCard, launchBrowser, waitForCity} from "./lib/browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 8196;
@@ -122,7 +123,7 @@ for (let attempt = 0; attempt < 60; attempt += 1) {
   await new Promise((r) => setTimeout(r, 100));
 }
 
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 const problems = [];
 
 /** **The first screen a new player sees** (CG47). The card is a two-column
@@ -225,9 +226,9 @@ try {
   // `?funds=` buys the toolbar's affordances: a write into `CITY.state` would
   // change the mirror and leave the simulation poor (W2).
   await page.goto(`${base}?seed=1003&size=48&lock=0&funds=900000`);
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
+  await waitForCity(page);
   await scanControlsCard(page, "1280x800");
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await dismissCard(page);
 
   // A city with a quest running and money to spend, so the advisor is on screen
   // and nothing is disabled for lack of funds.
@@ -627,7 +628,7 @@ try {
   const shortProblems = [];
   shortPage.on("pageerror", (e) => shortProblems.push(`short window page error — ${e.message}`));
   await shortPage.goto(`${base}?seed=1003&size=48&lock=0&funds=900000`);
-  await shortPage.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
+  await waitForCity(shortPage);
   // The short window is where the card's height was the complaint as well: 80 %
   // of 480 px, over the top bar and most of the city.
   const shortCard = await scanControlsCard(shortPage, "1024x480");
@@ -635,7 +636,7 @@ try {
     console.log(`      the card is ${shortCard.cardW}x${shortCard.cardH} `
       + `(${Math.round((shortCard.cardH / shortCard.window.h) * 100)}% of a ${shortCard.window.h}px window)`);
   }
-  await shortPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await dismissCard(shortPage);
   await settle(shortPage);
 
   // CG95: the rail is a column of ten 44 px buttons and the window is 480 tall.
@@ -724,7 +725,7 @@ try {
     check("a room opens at all, which is what the rest of this block needs", inRoom, roomCode);
     // The first-run card, as a player dismisses it: it is a dialog over the
     // middle of the screen and on a phone it covers the rail entirely.
-    await roomPage.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+    await dismissCard(roomPage);
 
     if (inRoom) {
       // Every drawer the room adds, opened and measured. A panel whose button

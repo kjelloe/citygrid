@@ -25,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { shoot } from "./screenshot.mjs";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -190,7 +191,7 @@ for (const shot of plan) {
 }
 
 export async function compareSheet({ out = "reports/compare-transport-worlds.png", width = 1100, before = undefined } = {}) {
-  const browser = await chromium.launch({ args: ["--no-sandbox"] });
+  const browser = await launchBrowser(chromium);
   const sha = commit();
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 300 } });

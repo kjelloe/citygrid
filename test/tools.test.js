@@ -129,6 +129,100 @@ test("one implementation of serving the tree, and the tools share it (Q167)", ()
     `tools that still serve the tree their own way: ${own.join(", ")} — use server/static.js`);
 });
 
+test("one way to put the first-run card away, and the gates share it (M16)", () => {
+  // CG47's controls card is a dialog over the HUD that swallows the next click,
+  // and a gate's context is always a fresh profile, so every gate that opens
+  // the game meets it. The dismissal was copied into **fourteen gate files,
+  // forty-two times**, by hand, each one `document.querySelector(…)?.click()`
+  // after a load — and `room_smoke`, which had six of them, was red for three
+  // days anyway, because the card is up before a gate's first click and none of
+  // its six covered the contexts that mattered.
+  //
+  // `tools/lib/browser.mjs` is the one implementation: `cardOff(context)`
+  // before any page loads, `dismissCard(page)` for a page already open. A gate
+  // that MEANS to meet the card calls neither — which is why the ban is on the
+  // dismissal, not on naming the card.
+  const inline = [];
+  for (const { path, source } of jsFilesIn("tools")) {
+    if (path.endsWith("lib/browser.mjs")) continue;
+    const code = stripComments(source);
+    if (/controls-dismiss"\)\s*\?\.click\(\)/.test(code)) inline.push(path);
+    if (/\.click\(\s*"#controls-dismiss"/.test(code)) inline.push(path);
+    // And the OTHER idiom, which is the one that actually worked: writing the
+    // setting before the page loads. `room_smoke` had it inline for a day
+    // before the helper existed, and a second copy of it would be a second
+    // place to get the settings key wrong.
+    if (/controlsCard/.test(code)) inline.push(path);
+  }
+  assert.deepEqual(inline, [],
+    `gates dismissing the card by hand: ${inline.join(", ")} — use dismissCard/cardOff`);
+});
+
+test("one launcher, and every gate takes it (M17)", () => {
+  // There were 25 `chromium.launch` calls in four shapes, and FIVE of the tools
+  // that take pictures passed only `--no-sandbox` where fourteen pinned
+  // `--use-gl=swiftshader --enable-unsafe-swiftshader`. Every frame time and
+  // every picture this project argues from is SwiftShader's, and the tools did
+  // not all say so. (Measured before it was fixed: both launches get the same
+  // rasteriser on this box, so the risk was a future Chromium default rather
+  // than five pictures off another renderer — which is why this is a chore and
+  // not a P2.)
+  const own = [];
+  for (const { path, source } of jsFilesIn("tools")) {
+    if (path.endsWith("lib/browser.mjs")) continue;
+    if (/chromium\.launch\s*\(/.test(stripCommentsAndStrings(source))) own.push(path);
+  }
+  assert.deepEqual(own, [],
+    `tools launching their own Chromium: ${own.join(", ")} — use launchBrowser()`);
+});
+
+test("one way to wait for the city, and every gate takes it (M17)", () => {
+  // 34 copies across 14 files, in three shapes (60 s × 24, 90 s × 9, and one
+  // spelled `60_000`). It is the first thing a browser gate does and the line
+  // that decides what it SAYS when the page does not boot — which, copied 34
+  // times, was three different things. `started(page)` waits and puts the card
+  // away; `waitForCity(page)` is the wait alone, for the gates whose subject is
+  // the card.
+  const own = [];
+  for (const { path, source } of jsFilesIn("tools")) {
+    if (path.endsWith("lib/browser.mjs")) continue;
+    const code = stripCommentsAndStrings(source);
+    if (/waitForFunction\([^)]*CITY !== undefined/.test(code)) own.push(path);
+  }
+  assert.deepEqual(own, [],
+    `tools waiting for the city their own way: ${own.join(", ")} — use started()/waitForCity()`);
+});
+
+test("a gate that opens the game puts the card away, or says why not (M16)", () => {
+  // The other direction: a gate that loads `index.html` and never puts the card
+  // away is a gate one click away from the three days above. The allowlist is
+  // for the gates whose SUBJECT is the card, or which never click at all.
+  const EXCUSED = {
+    "tools/reach_smoke.mjs": "measures the card's own columns, before the dismissal (CG47)",
+    "tools/a11y_smoke.mjs": "audits the card at two viewports; it dismisses where it moves on",
+    "tools/screenshot.mjs": "takes a picture and clicks nothing; `__init` is the caller's lever",
+    "tools/play_shot.mjs": "one shot per viewport, no clicks",
+    "tools/shoot.html": "a page, not a gate",
+    "tools/street_proof.mjs": "not a gate (it says so) and it photographs OTHER worktrees, "
+      + "including ones from before the card existed — so it clicks the button by its LABEL, which "
+      + "is the one idiom that works across trees whose ids and wording differ",
+  };
+  const missing = [];
+  for (const { path, source } of jsFilesIn("tools")) {
+    const code = stripComments(source);
+    if (!/index\.html|goto\(/.test(code)) continue;
+    if (!/\bpage\.(click|mouse|keyboard)\b|\.click\(/.test(code)) continue;
+    // `started(page)` is the third and now the usual way: it waits for the city
+    // and puts the card away in one call (M17), so a gate that calls it has
+    // handled the card as surely as one that calls `dismissCard`.
+    if (/dismissCard|cardOff|\bstarted\s*\(/.test(code)) continue;
+    if (Object.hasOwn(EXCUSED, path)) continue;
+    missing.push(path);
+  }
+  assert.deepEqual(missing, [],
+    `gates that click without putting the first-run card away: ${missing.join(", ")}`);
+});
+
 test("and the shared handler is the one the server itself runs (Q167)", () => {
   // The other direction: a `server/static.js` nothing in `server/` used would
   // be a second implementation wearing the first one's name.

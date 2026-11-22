@@ -1,7 +1,7 @@
 {
- "version": "272804afe132",
- "build": "ae8e1d1d3262",
- "generated": "2026-11-15",
+ "version": "ba6dfc4fdb6d",
+ "build": "6f87f8ce36c9",
+ "generated": "2026-11-22",
  "files": [
   "./client/audio/audio-model.js",
   "./client/audio/mixer.js",
@@ -204,6 +204,7 @@
   "./engine/terrain.js",
   "./engine/traffic.js",
   "./engine/transaction.js",
+  "./engine/undo-record.js",
   "./engine/unlock.js",
   "./engine/utilities.js",
   "./engine/validate.js",

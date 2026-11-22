@@ -21,6 +21,7 @@ import { createServer } from "node:http";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -48,7 +49,7 @@ const port = server.address().port;
 // `renderer: "swiftshader (headless chromium)"` — a label nobody had asked the
 // browser about, on the one tool that launched with no GL flags at all. It is
 // read back below now, so the name in the card is the renderer that drew it.
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 const problems = [];
 let card;
 

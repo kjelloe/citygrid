@@ -43,7 +43,7 @@ export const GATES = {
   serve_smoke: { args: ["tools/serve_smoke.mjs"], what: "the REAL server, so a CSP that blocks the importmap goes red" },
   room_smoke: { args: ["tools/room_smoke.mjs"], what: "eight browsers in one room, one of them a phone, on one hash — and the invitation copied, shared and opened" },
   skin_shots: { args: ["tools/skin_shots.mjs"], what: "the three interface skins, one city, for somebody to open" },
-  ui_smoke: { args: ["tools/ui_smoke.mjs"], what: "every button hit-tested, every overlay rendered" },
+  ui_smoke: { args: ["tools/ui_smoke.mjs"], what: "every button hit-tested, every overlay rendered, every funding dial turned and both sides of every camera pair pressed" },
   update_smoke: { args: ["tools/update_smoke.mjs"], what: "a new build reaches a returning player" },
   worker_smoke: { args: ["tools/worker_smoke.mjs"], what: "the same city played on the worker and on this thread, hash for hash (W2)" },
   mvp_acceptance: { args: ["tools/mvp_acceptance.mjs"], what: "all thirteen §24 criteria, desktop and phone" },
@@ -140,6 +140,7 @@ export const SETS = {
   //
   //   quick   — does it boot, keep a city, and come back?   114 s
   //   screens — does the interface work when it is driven?  276 s
+  //             (split at CG63b: `hands` is the played half)
   //   access  — can everything be reached and read?         122 s
   //
   // Three rather than two on purpose: putting all four heavy gates in one set
@@ -153,7 +154,17 @@ export const SETS = {
   ],
   // The interface, driven: every button hit-tested, every overlay rendered,
   // the pointer and the camera and the street. An interface slice runs this.
-  screens: ["ui_smoke", "play_smoke"],
+  // **Split at CG63b (2026-11-17), the fifth time M2's rule has fired.** The
+  // pair read **365 s of a 360 s budget** — over, and the set was already at
+  // 99% at CG28 and 98% at G6. `play_smoke` is the gate that grew, and it grew
+  // because it asks more: CG63's undo block (five rows), G6's build menu,
+  // bulldozer and camera restore, and CG63b's undo-and-place-again. Raising the
+  // budget to fit is what the rule forbids, and these two were always two
+  // questions — the comment above `quick` says it of `reach_smoke`, and it is
+  // truer here: `ui_smoke` asks whether every control does what it claims,
+  // `play_smoke` asks whether a person can play, on a mouse AND on a phone.
+  screens: ["ui_smoke"],
+  hands: ["play_smoke"],
   // The interface, audited: every control clickable with nothing eating the
   // map, 200% text, contrast, reduced motion, and a room's panels on a phone.
   access: ["reach_smoke", "a11y_smoke"],
@@ -250,7 +261,7 @@ export const SETS = {
 // report two rows. No gate is in two sets today — the X4 review read the code
 // as paying twice and it never did — but the set list is a thing people add to,
 // and this is one line.
-SETS.all = [...new Set([...SETS.quick, ...SETS.screens, ...SETS.access, ...SETS.render,
+SETS.all = [...new Set([...SETS.quick, ...SETS.screens, ...SETS.hands, ...SETS.access, ...SETS.render,
   ...SETS.lanes, ...SETS.budget, ...SETS.sim, ...SETS.sweep, ...SETS.region, ...SETS.shots,
   ...SETS.transport, ...SETS.kits, ...SETS.film, ...SETS.room, ...SETS.wire, ...SETS.release])];
 
@@ -348,8 +359,18 @@ export const BUDGET_MS = {
   // maxima (69 + 36 + 25 + 21 + 20 + 11 + 9 + 5 = 196). It stays the set every
   // slice can afford to run.
   quick: 4 * 60 * 1000,
-  // ui_smoke 175, play_smoke 101 — **276 s**.
-  screens: 6 * 60 * 1000,
+  // ui_smoke 175, play_smoke 101 — **276 s** when the two were one set.
+  //
+  // **Split and both restated on 2026-11-17** (CG63b), from this machine's own
+  // readings over the four slices that grew them. `ui_smoke` alone: 247, 197,
+  // 181, 216 — no new rows since CG28's two, so that spread is the box, and
+  // 300 s is 1.2× its highest. `play_smoke` alone: 111, 119, 112, **149** —
+  // and that last one IS content, three blocks over two days (CG63's undo,
+  // G6's bulldozer, CG63b's undo-and-place-again, each × four configurations).
+  // 210 s is 1.4× its highest, which is the room the next interface slice needs
+  // and which the old shared budget no longer had.
+  screens: 5 * 60 * 1000,
+  hands: 3.5 * 60 * 1000,
   // reach_smoke 70, a11y_smoke 52 — **122 s**. Both read higher inside the old
   // `quick` (82 and 82): twelve gates in a row is a warmer machine than two.
   //

@@ -27,6 +27,7 @@ import { setConfig, DEFAULTS } from "../client/world/config.js";
 import { createModel } from "../client/world/model.js";
 import { unitsOf } from "../client/world/units.js";
 import { playedCity, standBack, frontageNormal, frontageMiddle, describe } from "./lib/aim.mjs";
+import { launchBrowser } from "./lib/browser.mjs";
 
 const SEED = 1003;
 const SIZE = 64;
@@ -161,7 +162,7 @@ await shoot({ out: "reports/smoke-S3-city15.png", seed: SEED, years: YEARS, size
   const { readFileSync, writeFileSync } = await import("node:fs");
   const ref = readFileSync("debugging/transport-world-3.png").toString("base64");
   const ours = readFileSync("reports/smoke-S3-city15.png").toString("base64");
-  const browser = await chromium.launch({ args: ["--no-sandbox"] });
+  const browser = await launchBrowser(chromium);
   const page = await browser.newPage({ viewport: { width: 2000, height: 560 } });
   await page.setContent(`<body style="margin:0;background:#15171a;display:flex;gap:8px">
     <img src="data:image/png;base64,${ref}" style="height:560px;width:auto;max-width:1000px;object-fit:cover">

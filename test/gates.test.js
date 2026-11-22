@@ -137,12 +137,13 @@ const NOT_IN_QUICK = {
     + "scripted soaks are `wire` now, and this gate is the room as a page.",
 };
 
-/** The three sets a browser smoke may be in since M14 — `quick` for the ones
- * that ask whether the game boots and keeps a city, `screens` for the two that
- * drive the interface, `access` for the two that audit it. The rule below is
- * the same rule: a smoke belongs in one of the cheap sets unless it costs a
- * soak, and the split did not change what a smoke costs. */
-const SMOKE_SETS = ["quick", "screens", "access"];
+/** The FOUR sets a browser smoke may be in — `quick` for the ones that ask
+ * whether the game boots and keeps a city, `screens` for the one that drives
+ * the interface, `hands` for the one that plays it (split out of `screens` at
+ * CG63b, when the pair went over its budget), `access` for the two that audit
+ * it. The rule below is the same rule: a smoke belongs in one of the cheap sets
+ * unless it costs a soak, and a split does not change what a smoke costs. */
+const SMOKE_SETS = ["quick", "screens", "hands", "access"];
 
 test("every browser smoke is in a cheap set, except the ones that cost a soak", () => {
   // M2's own definition. A smoke that drives the real page is the cheapest

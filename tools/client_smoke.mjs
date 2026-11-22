@@ -144,6 +144,56 @@ for (const check of CHECKS) {
   }
 }
 
+// **A baked part keeps its own matrix** (CG11, fastengine's port audit). The
+// baker kept `matrix.elements` BY REFERENCE and every caller reuses one
+// `Matrix4` — `bakeWires` makes one and calls `makeTranslation` per pole and per
+// arm — so every part in a bucket shared the LAST translation: one pole and one
+// arm per chunk of street, however long it was.
+//
+// Asserted in the PAGE, because `baker.js` imports three and node cannot load
+// it (the project's oldest renderer lesson). Two boxes, one reused matrix, two
+// translations — and the merged geometry has to hold two boxes in two places.
+// A unit claim, run where the unit lives.
+{
+  const r = await shoot({
+    out: "reports/.smoke-baker.png", seed: 1003, years: 2, style: "plain", span: 20,
+    width: 320, height: 200, frames: 2,
+    extra: { __ask: `async () => {
+      const THREE = await import("/vendor/three.module.js");
+      const { createBaker } = await import("/client/render/baker.js");
+      const baker = createBaker();
+      const box = new THREE.BoxGeometry(1, 1, 1);
+      const matrix = new THREE.Matrix4();
+      matrix.makeTranslation(0, 0, 0);
+      baker.add(box, matrix, "#ffffff");
+      matrix.makeTranslation(100, 0, 0);
+      baker.add(box, matrix, "#ffffff");
+      // build() merges each bucket and returns the group: one mesh per
+      // signature, and these two boxes share one.
+      const group = baker.build();
+      const mesh = group.children.find((c) => c.geometry?.getAttribute?.("position"));
+      const position = mesh?.geometry.getAttribute("position");
+      if (!position) return { reason: "the baker gave no geometry", children: group.children.length };
+      let min = Infinity;
+      let max = -Infinity;
+      for (let i = 0; i < position.count; i += 1) {
+        min = Math.min(min, position.getX(i));
+        max = Math.max(max, position.getX(i));
+      }
+      return { min: Math.round(min), max: Math.round(max), vertices: position.count };
+    }` },
+  });
+  const a = r.answer ?? {};
+  // Two unit boxes a hundred metres apart span about 101 along x; one box
+  // merged twice at the same place spans 1.
+  if (a.max - a.min > 90) {
+    console.log(`ok    a baked part keeps its own matrix (x spans ${a.min}..${a.max}, ${a.vertices} vertices)`);
+  } else {
+    failures += 1;
+    console.log(`FAIL  two parts merged at one place: ${JSON.stringify(a)}`);
+  }
+}
+
 // Frozen is frozen: two shots of one city under `?life=0` are the same BYTES.
 // S6's item calls this "V1's gate, kept", and no tool had ever checked it —
 // `motion_shots.mjs` did, and it is too slow for any set. Here it costs two

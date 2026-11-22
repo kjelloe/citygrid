@@ -19,6 +19,7 @@ import { chromium } from "playwright";
 import { makeStatic } from "../server/static.js";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
+import {launchBrowser, waitForCity} from "./lib/browser.mjs";
 
 // The tree to photograph, which is another worktree's and not this one's — the
 // handler is shared since Q167 but the ROOT is this tool's whole argument.
@@ -28,14 +29,14 @@ const out = process.argv[4] ?? "reports";
 const server = createServer(makeStatic({ root }));
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 const page = await context.newPage();
 page.on("console", (m) => { if (m.type() === "error") console.log("  console error:", m.text().slice(0, 120)); });
 // `?worker=0`: this proof builds its street by driving the engine in the page,
 // and since W2 `CITY.state` is a mirror (W2).
 await page.goto(`http://127.0.0.1:${port}/index.html?worker=0&seed=1003&size=64`);
-await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 90000 });
+await waitForCity(page, 90_000);
 
 const report = await page.evaluate(async () => {
   const { state, renderer } = globalThis.CITY;

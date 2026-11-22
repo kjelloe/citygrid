@@ -355,6 +355,45 @@ if (orphans.length > 0) {
   const fleet = createServices(townForServices, servicesModel, { life: true });
   for (let t = 0; t < 120; t += 1) fleet.update(0.25);
   const st = fleet.stats();
+  // **What the life step COSTS, and how much of it is a search for a route that
+  // does not exist** (CG10, 2026-11-18). `muster()` runs every frame, and an
+  // errand with no route — an outbreak no clinic can drive to, a beat in a road
+  // island, a station on the wrong network — was searched again on every one of
+  // them: up to eight starts by eight ends, so 64 `routeBetween` calls of up to
+  // 20,000 pops each, sixty times a second. Measured on the saturated 96 (3,120
+  // links), the same city back to back: **mean 7.654 ms → 0.104 ms**, p95 9.874
+  // → 0.381, max 17.866 → 0.665, with an identical fleet (1 engine, 11 patrols,
+  // 2 ambulances) — which is the "no answer changes" half of the claim.
+  //
+  // Timed WARM (the first update builds the fleet and pays the JIT), and the
+  // counters are printed beside the time because a time with no `skipped` in it
+  // cannot say whether this city has an unroutable errand to skip at all.
+  //
+  // **On THIS city, back to back: 2.006 ms mean / 4.319 p95 / 6.539 max before
+  // the caches, 0.391 / 0.864 / 2.658 after** — and about twenty unroutable
+  // errands a frame are what the difference is made of (2,412 skipped over 120
+  // frames against 276 searched). The 1.5 ms budget below is measured rather
+  // than guessed: it is 3.8x the new mean and it **fails the old code**, which
+  // is the only way to know a tripwire would have caught the thing it is for.
+  fleet.update(1 / 30);
+  const warmStats = fleet.stats();
+  const lifeTimes = [];
+  for (let f = 0; f < 120; f += 1) {
+    const at = performance.now();
+    fleet.update(1 / 30);
+    lifeTimes.push(performance.now() - at);
+  }
+  const after = fleet.stats();
+  const lifeMean = lifeTimes.reduce((a, b) => a + b, 0) / lifeTimes.length;
+  const lifeP95 = lifeTimes.slice().sort((a, b) => a - b)[Math.floor(lifeTimes.length * 0.95)];
+  console.log(`\nservices step   ${lifeMean.toFixed(3)} ms mean, ${lifeP95.toFixed(3)} p95, `
+    + `${Math.max(...lifeTimes).toFixed(3)} max over 120 warm frames`);
+  console.log(`                ${after.searches - warmStats.searches} route search(es) and `
+    + `${after.skipped - warmStats.skipped} skipped by a remembered failure (CG10)`);
+  if (lifeMean > 1.5) {
+    console.error(`FAIL — the services step is ${lifeMean.toFixed(3)} ms mean, over its 1.5 ms budget`);
+    process.exitCode = 1;
+  }
   const traffic = createTraffic(townForServices, servicesModel, { life: true, cap: 600 });
   for (let t = 0; t < 400; t += 1) traffic.update(0.25);
   const cars = traffic.cars();

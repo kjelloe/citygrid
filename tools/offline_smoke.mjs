@@ -14,6 +14,7 @@ import { createServer } from "node:http";
 import { makeStatic } from "../server/static.js";
 
 import { settle } from "./lib/settle.mjs";
+import { launchBrowser, started} from "./lib/browser.mjs";
 
 /** The server's own handler (Q167): one implementation of serving this tree,
  * and the `cache-control: no-cache` a service worker needs is part of it. */
@@ -31,7 +32,7 @@ const server = serve();
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
 const base = `http://127.0.0.1:${port}/index.html`;
-const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await launchBrowser(chromium);
 const pageErrors = [];
 
 try {
@@ -39,8 +40,7 @@ try {
   const page = await context.newPage();
   page.on("pageerror", (e) => pageErrors.push(e.message));
   await page.goto(`${base}?seed=1003&size=48`);
-  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector("#controls-dismiss")?.click());
+  await started(page);
 
   // --- install --------------------------------------------------------------
   const installed = await page.evaluate(async () => {
@@ -88,14 +88,17 @@ try {
     JSON.stringify({ ...screen, wanted: ROWS.length }));
 
   await offline.click("#start");
-  await offline.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
-  await offline.evaluate(() => document.querySelector("#controls-dismiss")?.click());
-  const started = await offline.evaluate(() => ({
+  await started(offline);
+  // `offlineCity`, not `started` — M17 gave the gates a shared `started(page)`
+  // and this local const shadowed it for the whole module, so the call eight
+  // lines above hit the temporal dead zone: *"Cannot access 'started' before
+  // initialization"*. `node --check` cannot see that; running the gate can.
+  const offlineCity = await offline.evaluate(() => ({
     width: globalThis.CITY.state.width,
     buildings: globalThis.CITY.state.buildings.length,
     quests: globalThis.CITY.state.quests.active.length,
   }));
-  check("a city starts offline", started.width > 0, JSON.stringify(started));
+  check("a city starts offline", offlineCity.width > 0, JSON.stringify(offlineCity));
 
   // Build something, by pointer, with no network.
   await offline.evaluate(async () => {
