@@ -54,7 +54,20 @@
   --line: #333a41;
 }
 
-:root[data-contrast="high"] {
+/* **High contrast must beat a skin** (CG49, fastengine's review). This block
+   and `:root[data-skin="retro"]`/`[data-skin="dark"]` set the same five
+   properties at the same specificity, and the skins are written LATER in the
+   file — so choosing a skin silently cancelled high contrast, and the gate
+   could not see it because it drove the two one at a time.
+
+   The second selector is what fixes it: `[data-skin][data-contrast="high"]` on
+   `:root` outranks `[data-skin="retro"]`, so this wins wherever it sits and
+   whatever skin is added below it. Order would have worked today and broken on
+   the next skin — the same mistake as expecting a media query to raise
+   specificity. An accessibility setting a decoration can switch off is not a
+   setting. */
+:root[data-contrast="high"],
+:root[data-skin][data-contrast="high"] {
   --bg: #000000;
   --fg: #ffffff;
   --muted: #d0d0d0;
@@ -423,6 +436,53 @@ button, [role="button"] {
 .hud-chat button:hover, .hud-photosave button:hover {
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
+/* **The chat had no rules either** (CG26, fastengine's review). CG96 dressed
+   the five panels and stopped at their buttons: the LOG inside the chat panel
+   is an `<ol>`, so Chromium numbered it — "1. Mayor 2hello from native" — with
+   the speaker run into the words for the same reason the roster read
+   "Mayor 1playing", and the field and the send button were the browser's own.
+   Same shape as `.roster-row`: a flex line, a gap, the name holding its own
+   width, and the text taking the slack. */
+.chat-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-height: 11rem;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.chat-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.45rem;
+  align-items: baseline;
+  padding: 0.25rem 0.4rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  font-size: 0.85rem;
+}
+.chat-who { flex: 0 0 auto; font-weight: 600; opacity: 0.75; }
+/* A sentence from a player: untrusted, capped and sanitised on the way in
+   (CLAUDE.md), and a single 240-character word must not widen the drawer. */
+.chat-text { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.chat-say { display: flex; gap: 0.4rem; }
+.chat-say input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--fg) 28%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.chat-say input:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.chat-say button { flex: 0 0 auto; }
 /* A choice row wraps rather than squeezing three answers into one line. */
 .inbox-choices, .policy-choices { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .policy-choice[aria-pressed="true"] {
@@ -662,6 +722,26 @@ button, [role="button"] {
 }
 .tool-group { display: flex; gap: 0.2rem; flex: 0 0 auto; }
 .hud-toolbar > button, .hud-overlays > button, .hud-saves > * { flex: 0 0 auto; }
+/* **The build popover WRAPS** (CG22, fastengine's review). It is also a
+   `.hud-toolbar`, and that is `flex-wrap: nowrap; overflow-x: auto` — so 28
+   buildings made one row 3,359 px wide inside a panel 1,252 px wide at this
+   project's own gate viewport, with 18 of them past the right edge. They were
+   reachable with Shift and a wheel, or with a scroll bar that is 0 px wide at
+   520 px and below, and nothing anywhere said so.
+
+   Two classes, so this beats `.hud-toolbar` wherever it sits and inside the
+   phone media query too — a media query does not raise specificity. The
+   height is capped because a wrapped popover is as tall as the catalogue, and
+   the catalogue grows. */
+.hud-toolbar.hud-build {
+  flex-wrap: wrap;
+  row-gap: 0.4rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: min(46vh, 340px);
+  overscroll-behavior-y: contain;
+}
+.hud-toolbar.hud-build .build-group { flex-wrap: wrap; }
 
 .hud-toolbar button, .hud-overlays button {
   /* Comfortably tappable on a phone without aiming (§13.2). */

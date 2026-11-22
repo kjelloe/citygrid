@@ -15,6 +15,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { topBar, formatMoney, cityDate, advanceTrend } from "../client/ui/hud-model.js";
 import { rciBars } from "../client/ui/rci-model.js";
+import { jsFilesIn } from "./helpers/sources.js";
 import { pushAlerts, createAlerts, visibleAlerts, SEVERITY, alertKeys, alertKinds,
   CLIENT_KINDS } from "../client/ui/alerts-model.js";
 import { dirname } from "node:path";
@@ -168,6 +169,72 @@ test("alerts carry the tick they happened on", () => {
   const alerts = createAlerts();
   pushAlerts(alerts, [{ kind: "fireStarted" }], 77);
   assert.equal(visibleAlerts(alerts)[0].tick, 77);
+});
+
+test("a disaster alert can be jumped to, because the engine says where (CG30)", () => {
+  // **No disaster alert had a jump button.** `at` is what makes a row
+  // clickable — the camera flies there — and it was built from `event.x` and
+  // **`event.z`**. Only a ping carries `z`: the HUD renames a tile's `y` to `z`
+  // on the way into `CMD_PING` (`onPing({ x: report.x, z: report.y })`), and
+  // every event the ENGINE emits spells it `y`:
+  // `{ kind: "burntDown", id, x: building.x, y: building.y }`. Two names for
+  // one idea, and the model knew one of them — so the alert a player most wants
+  // to fly to was the one row that could not.
+  const alerts = createAlerts();
+  const kinds = ["fireStarted", "fireSpread", "fireOut", "burntDown", "wrecked", "abandoned"];
+  pushAlerts(alerts, kinds.map((kind, i) => ({ kind, x: 10 + i, y: 20 + i })), 42);
+  const shown = visibleAlerts(alerts);
+  for (const kind of kinds) {
+    const row = shown.find((a) => a.kind === kind);
+    if (!row) continue;          // capped off the list is a different claim
+    assert.ok(row.at, `${kind} has nowhere to jump to`);
+    assert.equal(row.at.y, 20 + kinds.indexOf(kind), `${kind} jumps to the wrong row`);
+  }
+  // And the ping's spelling still works, because that is the one the wire uses.
+  const pinged = createAlerts();
+  pushAlerts(pinged, [{ kind: "ping", x: 3, z: 7, message: "look" }], 1);
+  assert.deepEqual(visibleAlerts(pinged)[0].at, { x: 3, y: 7 });
+});
+
+test("and no engine event spells its place `z`, which is what makes that safe (CG30)", () => {
+  // The assumption above, pinned: the model reads `z` first and falls back to
+  // `y`, which is only correct while the ENGINE never emits a `z`. If one ever
+  // does, in different units, this says so before a camera flies into the sea.
+  const offenders = [];
+  for (const file of jsFilesIn("engine")) {
+    for (const line of file.source.split("\n")) {
+      if (!line.includes("kind:")) continue;
+      // The ping is the known exception and the reason the model reads `z`
+      // first: the HUD renames a tile's `y` to `z` on the way into the command
+      // (`onPing({ x: report.x, z: report.y })`) and the event carries the
+      // command's own spelling. Renaming it would change what the frame carries
+      // and the native client reads, for a cosmetic gain.
+      if (/kind:\s*"ping"/.test(line)) continue;
+      if (/\bz:/.test(line)) offenders.push(`${file.path}: ${line.trim().slice(0, 70)}`);
+    }
+  }
+  assert.deepEqual(offenders, [],
+    `an engine event other than the ping carries a z, in units nobody has checked: ${offenders.join(" | ")}`);
+});
+
+test("two different warnings do not collapse into one another's words (CG31)", () => {
+  // Repeats collapse by KIND and the row keeps the first event's words, so a
+  // flood warning followed by a wildfire warning read "Flood warning ×2" — the
+  // count was right and the sentence was somebody else's. The named disaster
+  // is part of what makes two alerts the same alert.
+  const alerts = createAlerts();
+  pushAlerts(alerts, [
+    { kind: "disasterWarning", disaster: "flood" },
+    { kind: "disasterWarning", disaster: "wildfire" },
+    { kind: "disasterWarning", disaster: "flood" },
+  ], 9);
+  const shown = visibleAlerts(alerts).filter((a) => a.kind === "disasterWarning");
+  assert.equal(shown.length, 2, `${shown.length} rows: ${JSON.stringify(shown.map((a) => a.disasterKey))}`);
+  const flood = shown.find((a) => a.disasterKey === "disaster.flood");
+  const fire = shown.find((a) => a.disasterKey === "disaster.wildfire");
+  assert.ok(flood && fire, JSON.stringify(shown.map((a) => a.disasterKey)));
+  assert.equal(flood.count, 2, "the two floods did not collapse");
+  assert.equal(fire.count, 1);
 });
 
 // --- inspector --------------------------------------------------------------

@@ -122,29 +122,42 @@ export function pushAlerts(alerts, events, tick) {
     // are not information" — and for a ping that rule is exactly wrong: the
     // second one is somewhere ELSE, and merging them would leave the player a
     // camera jump to a tile nobody pointed at. The place is the information.
+    const named = spec.namedKey !== undefined
+      && typeof event.disaster === "string" && event.disaster !== "none";
+    const disasterKey = named ? `disaster.${event.disaster}` : undefined;
+    // **Two warnings are not one warning** (CG31). Collapse matched on the kind
+    // alone and the row kept the FIRST event's words, so a flood warning
+    // followed by a wildfire read "Flood warning ×2": the count was right and
+    // the sentence belonged to somebody else. What the row SAYS is part of what
+    // makes two alerts the same alert.
     const existing = spec.collapse === false
       ? undefined
-      : alerts.items.find((a) => a.kind === event.kind);
+      : alerts.items.find((a) => a.kind === event.kind && a.disasterKey === disasterKey);
     if (existing) {
       // Collapse. The count is the information; fifty-nine copies are not.
       existing.count += 1;
       existing.tick = tick;
       continue;
     }
-    const named = spec.namedKey !== undefined
-      && typeof event.disaster === "string" && event.disaster !== "none";
     alerts.items.push({
       kind: event.kind,
       textKey: named ? spec.namedKey : spec.textKey,
       // The view interpolates this, because naming the disaster means
       // translating it and the model does not read the catalogue.
-      disasterKey: named ? `disaster.${event.disaster}` : undefined,
+      disasterKey,
       // Where it happened and who said it, for the kinds that have somewhere to
       // go. `at` is what makes a row clickable — the camera jumps there — and
       // `messageKey` is carried rather than resolved, because this model does
       // not read the catalogue (the `disasterKey` rule, one row up).
-      at: typeof event.x === "number" && typeof event.z === "number"
-        ? { x: event.x, y: event.z }
+      // **Where it happened, in either spelling** (CG30). This read `event.z`,
+      // and only a PING carries one: the HUD renames a tile's `y` to `z` on the
+      // way into `CMD_PING`, while every event the engine emits spells it `y`
+      // (`{ kind: "burntDown", id, x: building.x, y: building.y }`). So no fire,
+      // wreck or abandonment had a place — the alerts a player most wants to
+      // fly to were the six rows that could not be clicked. The test beside
+      // this one pins that the ping stays the only `z` in the engine.
+      at: typeof event.x === "number" && typeof (event.z ?? event.y) === "number"
+        ? { x: event.x, y: event.z ?? event.y }
         : undefined,
       by: event.actor,
       messageKey: typeof event.message === "string" ? `ping.${event.message}` : undefined,

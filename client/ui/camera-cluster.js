@@ -161,7 +161,10 @@ export function createCameraCluster(root, { controller, onOpen, onMode } = {}) {
    * a camera that keeps panning after the hand has gone is the worst bug this
    * control can have. */
   function holdable(node, id, axis) {
-    const stop = () => controller?.holdCamera?.(id, false);
+    // The axis on release too: a hold is named by its direction since CG19, so
+    // that two pad buttons under two fingers are two holds and lifting one does
+    // not stop the other.
+    const stop = () => controller?.holdCamera?.(id, false, axis);
     node.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       node.setPointerCapture?.(event.pointerId);

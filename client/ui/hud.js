@@ -43,6 +43,11 @@ import { PING_MESSAGES, PING_LABELS } from "./ping-model.js";
 import { RESULT } from "../../shared/protocol.js";
 import { slotLabel } from "../storage/saves.js";
 
+/** How long a status line stays up (CG32). Long enough to read a sentence
+ * twice, short enough that it is gone before the player wonders whether it
+ * still applies. */
+const STATUS_SECONDS = 6;
+
 const BAND_CLASS = ["good", "fair", "severe", "none"];
 
 /** The build toolbar, grouped as §13.1 lists it. `inspect` is not a build tool
@@ -949,6 +954,31 @@ export function createHud(root, {
     refresh();
   }
 
+  /** Closes the popover on Escape and on a press anywhere outside it (CG23).
+   *
+   * It opened and closed through the Build button and nothing else, and picking
+   * a building closed it — so Escape put the TOOL down and left the popover
+   * covering the map, with the rail and the advisor hidden behind it
+   * (`side.hidden`, `aside.hidden`), until the player found the one button that
+   * would take it away. A press on the city did nothing either.
+   *
+   * Escape is not `preventDefault`ed: the controller's own Escape puts the tool
+   * down, which is what a player pressing it expects to happen as well.
+   */
+  const onBuildMenuEscape = (event) => {
+    if (event.key !== "Escape" || buildBar.hidden) return;
+    setBuildMenu(false);
+    buildToggle.focus();
+  };
+  const onPressOutsideBuildMenu = (event) => {
+    if (buildBar.hidden) return;
+    const target = event.target;
+    if (buildBar.contains(target) || buildToggle.contains(target)) return;
+    setBuildMenu(false);
+  };
+  globalThis.document?.addEventListener?.("keydown", onBuildMenuEscape);
+  globalThis.document?.addEventListener?.("pointerdown", onPressOutsideBuildMenu);
+
   function setBuildMenu(open) {
     buildBar.hidden = !open;
     buildToggle.setAttribute("aria-expanded", String(open));
@@ -958,6 +988,12 @@ export function createHud(root, {
     // step aside; otherwise those buildings cannot be clicked at all.
     side.hidden = open;
     aside.hidden = open;
+    // **And the camera cluster, which nobody knew reached into it** (CG22).
+    // While the popover was one row 3,359 px wide this never came up; wrapped,
+    // it is as tall as the catalogue and the pad sits on top of its bottom
+    // right. `waterTreatment` could not be clicked at all — the pad took the
+    // press. The same argument as the rail's: transient chrome, one at a time.
+    cluster.node.hidden = open;
     if (open) openDrawer(undefined);
   }
 
@@ -1546,8 +1582,27 @@ export function createHud(root, {
     notice(events);
   }
 
+  /** The status line, which clears itself (CG32).
+   *
+   * It was written once and never cleared or timed, so "Saved to auto" or
+   * "There is no street here to stand on" stayed on screen until the next
+   * status happened to replace it — minutes later, or never. A line that
+   * outlives the thing it describes is a line a player stops reading.
+   *
+   * `STATUS_SECONDS` is a wall clock, which is correct here and only here: this
+   * is a notice about something that just happened in the PAGE, not a fact
+   * about the city, and it must fade whether the city is paused or running.
+   */
+  let statusTimer;
   function setStatus(text) {
     status.textContent = text ?? "";
+    globalThis.clearTimeout?.(statusTimer);
+    statusTimer = undefined;
+    if (!text) return;
+    statusTimer = globalThis.setTimeout?.(() => {
+      status.textContent = "";
+      statusTimer = undefined;
+    }, STATUS_SECONDS * 1000);
   }
 
   function setSlots(summaries) {
@@ -1625,7 +1680,10 @@ export function createHud(root, {
     /** A line from the room, for `game.js` to hand on. */
     addChatLine,
     dispose() {
+      globalThis.clearTimeout?.(statusTimer);
       for (const r of roving) r.dispose();
+      globalThis.document?.removeEventListener?.("keydown", onBuildMenuEscape);
+      globalThis.document?.removeEventListener?.("pointerdown", onPressOutsideBuildMenu);
       panelWatch?.disconnect();
       cluster.dispose();
       controlsCard?.dispose();
