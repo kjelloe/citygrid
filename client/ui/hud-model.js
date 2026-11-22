@@ -80,3 +80,28 @@ export function topBar(state, seat, previous = {}) {
     tick: state.tick,
   };
 }
+
+/** A signature for a panel's rows: rebuild only when this changes (CG34, CG37).
+ *
+ * Every list panel in the HUD guards its rebuild, because `refresh()` runs
+ * twice a second in a room and **a row rebuilt under the cursor cannot be
+ * pressed** — `room_smoke` once reported "47 × element was detached from the
+ * DOM, retrying". The guards were hand-written lists of fields, and both of
+ * them left something out:
+ *
+ * - the chronicle's signature was `tick:textKey:name:other`, with no PLACE, so
+ *   a row whose place changed kept its old jump target (CG34);
+ * - the inbox's was counts plus `id:status`, so `expiresInMonths` never moved:
+ *   a request said "12 months left" from the moment it arrived until it was
+ *   answered or expired (CG37).
+ *
+ * So the signature is no longer a list of fields somebody has to remember to
+ * extend. It is everything the model returned, which is by construction
+ * everything the view can draw. Key order is stable because one function builds
+ * these rows — this is a change detector for a DOM panel, not a canonical hash
+ * of state, and `shared/statehash.js` remains the only thing that has to be
+ * canonical.
+ */
+export function panelSignature(rows) {
+  return JSON.stringify(rows);
+}

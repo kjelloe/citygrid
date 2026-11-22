@@ -13,7 +13,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { topBar, formatMoney, cityDate, advanceTrend } from "../client/ui/hud-model.js";
+import { topBar, formatMoney, cityDate, advanceTrend, panelSignature } from "../client/ui/hud-model.js";
 import { rciBars } from "../client/ui/rci-model.js";
 import { jsFilesIn } from "./helpers/sources.js";
 import { pushAlerts, createAlerts, visibleAlerts, SEVERITY, alertKeys, alertKinds,
@@ -235,6 +235,33 @@ test("two different warnings do not collapse into one another's words (CG31)", (
   assert.ok(flood && fire, JSON.stringify(shown.map((a) => a.disasterKey)));
   assert.equal(flood.count, 2, "the two floods did not collapse");
   assert.equal(fire.count, 1);
+});
+
+test("a panel's signature covers every field its rows carry (CG34, CG37)", () => {
+  // **Both hand-written signatures left something out.** The chronicle's was
+  // `tick:textKey:name:other` with no PLACE, so a row whose place changed kept
+  // its old jump target; the inbox's was counts and `id:status`, so
+  // `expiresInMonths` never moved and a request read "12 months left" from
+  // arrival until it was answered. The guard is needed — a row rebuilt under
+  // the cursor cannot be pressed — but it has to notice everything the row
+  // DRAWS.
+  //
+  // This is the class, not the two instances: for a row of any shape, changing
+  // ANY field must change the signature.
+  const row = {
+    tick: 12, textKey: "chronicle.built", name: "Mayor 1", other: undefined,
+    at: { x: 4, y: 9 }, expiresInMonths: 12, status: "pending", id: 3,
+  };
+  const base = panelSignature([row]);
+  for (const field of Object.keys(row)) {
+    const moved = { ...row, [field]: field === "at" ? { x: 5, y: 9 } : 99 };
+    assert.notEqual(panelSignature([moved]), base,
+      `a row whose ${field} changed has the same signature as before`);
+  }
+  // And it must NOT change when nothing has: a signature that always differs is
+  // a panel that always rebuilds, which is the defect this guard exists for.
+  assert.equal(panelSignature([{ ...row }]), base);
+  assert.notEqual(panelSignature([row, row]), base, "a second row is a change");
 });
 
 // --- inspector --------------------------------------------------------------

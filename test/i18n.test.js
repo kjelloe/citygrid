@@ -94,6 +94,30 @@ test("every result code the reducer declares is one something can give", () => {
  * point: CG27 found `ROOM_CLOSED` dead and the fix was to send it. */
 const UNREACHABLE_REFUSALS = {};
 
+test("every building a tap can name has a title in every catalogue (CG40)", () => {
+  // **A tap on a house showed `building.res`.** The inspector's title is
+  // `t("building." + def)`, and the catalogues have words for every building in
+  // the CATALOGUE — which the three developed lots are not: a grown house,
+  // shop or works carries the def `res`, `com` or `ind`, invented in
+  // `engine/development.js` rather than listed in `data/catalogue.json`. So the
+  // one building a player taps most often was the one with no name, and `t()`
+  // returning its own argument is what that looks like on screen.
+  //
+  // Derived from the engine's own line, so a fourth zone cannot slip past:
+  // whatever `development.js` can write as a lot's `def` must have a title.
+  const line = readFileSync(join(repoRoot, "engine", "development.js"), "utf8")
+    .split("\n").find((l) => l.includes("def: zone ==="));
+  assert.ok(line, "the lot's def is no longer decided on one line — reread this test");
+  const defs = [...line.matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+  assert.equal(defs.length, 3, `expected three zone defs, found ${defs.join(", ")}`);
+  for (const def of defs) {
+    for (const [name, catalogue] of Object.entries(locales)) {
+      assert.ok(Object.hasOwn(catalogue, `building.${def}`),
+        `${name} has no title for a developed ${def} lot (building.${def})`);
+    }
+  }
+});
+
 test("every REFUSAL code the room declares is one something can give (CG27)", () => {
   // **The census read one table of two.** The reachability sweep above covers
   // `RESULT`, the reducer's codes; `REFUSAL` — the door's — was checked for

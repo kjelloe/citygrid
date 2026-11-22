@@ -661,12 +661,63 @@ try {
     const canvas = document.getElementById("city");
     return { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
   });
+  // **Over a building, not over grass.** The click below is a real tap at the
+  // canvas centre, so the camera has to be standing somewhere worth tapping:
+  // the overlay block above leaves it wherever it finished, and the first cut
+  // of the CG41 row bulldozed tile 48,47 — grass at the map's edge — where
+  // nothing changed and the card was right not to move.
+  const aimed = await page.evaluate(async () => {
+    const { focusOn, applyZoom } = await import("/client/render/camera.js");
+    const city = globalThis.CITY;
+    const building = city.state.buildings.find((b) => b.def === "res" || b.w === 1) ?? city.state.buildings[0];
+    if (!building) return { why: "the city has no buildings" };
+    const view = city.renderer.view;
+    view.span = 14;
+    applyZoom(view, view.aspect);
+    focusOn(view, building.x + building.w / 2, building.y + building.h / 2);
+    return { x: building.x, y: building.y, def: building.def };
+  });
+  await settle(page);
   await page.mouse.click(centre.x, centre.y);
   const inspectorShown = await page.evaluate(() => {
     const node = document.querySelector(".hud-inspector");
     return { hidden: node.hidden, text: node.textContent.slice(0, 80) };
   });
-  check("tapping with no tool opens the inspector", !inspectorShown.hidden, inspectorShown.text);
+  check("tapping with no tool opens the inspector", !inspectorShown.hidden,
+    `${aimed.why ?? `aimed at ${aimed.def} ${aimed.x},${aimed.y}`}: ${inspectorShown.text}`);
+
+  // **And the card follows the city** (CG41). It was built once, on the tap,
+  // and nothing redrew it — not a tick, not a build or a bulldoze on that very
+  // tile, so a demolished building went on being described until the next tap.
+  // The tile under the card is bulldozed through the SEAM here, which is the
+  // case the audit names and the one a player meets: they tap a house to read
+  // it, then clear it.
+  // The HEADING is the claim: "Groundwater pump — 23, 36" must become
+  // "Ground — 23, 36". Comparing the whole card would pass on any row moving,
+  // and comparing a row's words would depend on the language.
+  const cardBefore = await page.evaluate(() =>
+    document.querySelector(".hud-inspector h2")?.textContent?.trim() ?? "");
+  // **The card says which tile it is about** — "House — 32, 28" — so the
+  // bulldozer is aimed at its own subject rather than at a guess. (The
+  // controller does not expose `ui`, and a probe that assumed it does threw.)
+  const razed = await page.evaluate(async () => {
+    const c = await import("/engine/commands.js");
+    const city = globalThis.CITY;
+    const heading = document.querySelector(".hud-inspector h2")?.textContent ?? "";
+    const found = heading.match(/(\d+),\s*(\d+)\s*$/);
+    if (!found) return { result: "no heading", heading };
+    const tile = { x: Number(found[1]), y: Number(found[2]) };
+    const index = tile.y * city.state.width + tile.x;
+    const outcome = await city.apply({ type: c.CMD_BULLDOZE, actor: 1, runs: [index, 1] });
+    return { result: outcome.result, tile, heading };
+  });
+  await settle(page);
+  await page.waitForTimeout(150);
+  const cardAfter = await page.evaluate(() =>
+    document.querySelector(".hud-inspector h2")?.textContent?.trim() ?? "");
+  check("and the inspector card follows the city it describes (CG41)",
+    razed.result === "ok" && cardBefore.length > 0 && cardAfter !== cardBefore,
+    `bulldoze ${razed.result} at ${razed.tile?.x},${razed.tile?.y}: "${cardBefore.slice(0, 60)}" -> "${cardAfter.slice(0, 60)}"`);
 
   // --- the quality tier (slice V2, ruling 040) ------------------------------
   //

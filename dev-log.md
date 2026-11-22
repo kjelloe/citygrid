@@ -20094,3 +20094,58 @@ and an empty line with it.
 post — fixed in `every-frame-is-news`), CG38 (`.policy-choice[aria-pressed]` got
 its rule with CG96), CG44 (the minimap's size comes from `MINIMAP_SIZE` and the
 canvas is `image-rendering: pixelated` with the border accounted for).
+
+### slice-CG34/CG37/CG40/CG41: four cards that stopped reading the city (2026-11-22)
+
+One diagnosis four times: **a panel that guards its redraw, with a guard that
+cannot see what changed.**
+
+Every list in this HUD rebuilds only when a signature moves, and the guard
+earns its place — `refresh()` runs twice a second in a room and a row rebuilt
+under the cursor cannot be pressed (`room_smoke` once reported *"47 × element
+was detached from the DOM, retrying"*). But both signatures were hand-written
+lists of fields, and both left something out:
+
+- **CG34**: the chronicle's was `tick:textKey:name:other`, with **no place** —
+  so a row whose place changed kept its old jump target and took the camera
+  somewhere it no longer meant.
+- **CG37**: the inbox's was the counts and `id:status`, so everything else a
+  row says was frozen at its first build. `expiresInMonths` never moved: a
+  request read **"12 months left"** from the moment it arrived until it was
+  answered or expired, and a seat's name was never refreshed when it changed.
+
+The fix is one function, `panelSignature(rows)` in `hud-model.js`, over
+everything the model returned — **which is by construction everything the view
+can draw**. It is a change detector for a DOM panel, not a hash of state, so
+`JSON.stringify` is the honest tool here and `shared/statehash.js` stays the
+only thing that has to be canonical. The test is the class rather than the two
+instances: for a row of any shape, changing **any** field must change the
+signature, and changing none must not.
+
+- **CG41**: the inspector card was built once, on the tap, and nothing redrew
+  it — not a tick, not a build or a bulldoze on that very tile, so **a
+  demolished building went on being described until the next tap**. It now
+  remembers its tile and redraws in `refresh()`, behind the same signature
+  guard; closing it FORGETS the tile, or the next refresh would reopen it.
+- **CG40**: a tap on a house showed `building.res`. The title is
+  `t("building." + def)`, and a grown lot's def — `res`, `com`, `ind` — is
+  invented in `engine/development.js` rather than listed in the catalogue, so
+  the three buildings a player taps most often were the three with no name.
+  Three entries in each language, and **both** censuses now derive the set from
+  the engine's own line: the one that asks whether every string is reachable
+  (it is assembled at runtime, so the scanner cannot see it) and the new one
+  that asks whether every tappable building has a title.
+
+**Three wrong aims before the CG41 row was honest.** It read
+`CITY.controller.ui.hover`, which the controller does not expose, and threw. It
+then bulldozed tile **48,47 — grass at the map's edge**, where nothing changed
+and the card was right not to move: the camera was wherever the overlay block
+above had left it, so the tap at the canvas centre landed on nothing. And its
+first predicate compared the whole card, which contains the row label
+"Terrain", so the guard meant to prove the tap hit a building rejected a run
+that had worked. It now stands the camera on a real building, taps, and
+compares the **heading**: *"Groundwater pump — 23, 36" → "Ground — 23, 36"*.
+Planted (the `refresh()` line removed), the heading does not move.
+
+**Measured.** Suite **2,301 twice** (+2). `ui_smoke` **270 checks**, `screens`
+green.

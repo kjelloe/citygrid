@@ -15,7 +15,7 @@
 // build toolbar, budget. §13.2's mobile layout is the same DOM with a different
 // stylesheet, not a fork.
 
-import { topBar, formatMoney, advanceTrend } from "./hud-model.js";
+import { topBar, formatMoney, advanceTrend, panelSignature } from "./hud-model.js";
 import { rciBars } from "./rci-model.js";
 import { createAlerts, pushAlerts, expireAlerts, visibleAlerts, SEVERITY } from "./alerts-model.js";
 import { inspect, ownerLine } from "./inspector-model.js";
@@ -851,7 +851,10 @@ export function createHud(root, {
     // The same guard the inbox, the roster and the alert list have: `refresh()`
     // runs twice a second in a room, and a row rebuilt under the cursor cannot
     // be pressed.
-    const signature = rows.map((r) => `${r.tick}:${r.textKey}:${r.name}:${r.other ?? ""}`).join("|");
+    // **Everything the row draws** (CG34). This was `tick:textKey:name:other`,
+    // which leaves the PLACE out — so a row whose place changed kept its old
+    // jump target and took the camera somewhere it no longer meant.
+    const signature = panelSignature(rows);
     if (signature === chronicleSignature) return;
     chronicleSignature = signature;
     chronicleBar.innerHTML = "";
@@ -1297,12 +1300,15 @@ export function createHud(root, {
     //
     // The signature is the thing the rows are DERIVED from, not the rows: id,
     // status and the counts, which is everything that changes what is drawn.
-    const signature = [
-      inbox.waiting.length, inbox.sent.length, inbox.settled.length,
-      ...inbox.waiting.map((r) => `${r.id}:${r.status}`),
-      ...inbox.sent.map((r) => `${r.id}:${r.status}`),
-      ...inbox.settled.slice(0, 6).map((r) => `${r.id}:${r.status}`),
-    ].join("|");
+    // **Everything the rows carry** (CG37). This was the counts and
+    // `id:status`, so anything else a row says was frozen at its first build:
+    // `expiresInMonths` never counted down — a request read "12 months left"
+    // from the moment it arrived until it was answered or expired — and a
+    // seat's name was never refreshed when it changed. A month's tick changes
+    // the words, so it has to change the signature.
+    const signature = panelSignature([
+      inbox.waiting, inbox.sent, inbox.settled.slice(0, 6),
+    ]);
     const policies = policyChoices(state, seat);
     const chosen = policies.find((c) => c.chosen)?.policy ?? "manual";
     if (`${signature}#${chosen}` === inboxSignature) return;
@@ -1385,6 +1391,8 @@ export function createHud(root, {
   function refresh() {
     renderInbox();
     renderRoster();
+    // The open card follows the city (CG41).
+    if (inspecting && !inspector.hidden) showInspection(inspecting, { keepOpen: true });
     renderChronicle();
     const bar = topBar(state, seat, previous);
     money.textContent = bar.money;
@@ -1436,13 +1444,43 @@ export function createHud(root, {
     renderAdvisor();
   }
 
-  function showInspection(tile) {
-    if (!tile) { inspector.hidden = true; return; }
+  /** The inspector card, which **redraws** (CG41).
+   *
+   * It was built once, on the tap, and nothing rebuilt it: not a tick, not a
+   * build or a bulldoze on that very tile — a demolished building went on being
+   * described until the next tap — and not the `refresh()` after a ping. Every
+   * row, the gate line and the bands read as they were at the moment the player
+   * tapped, which is the one thing a card about a live city must not do.
+   *
+   * `refresh()` calls this with the remembered tile, so the card follows the
+   * city for as long as it is open; the signature keeps it from being rebuilt
+   * under the player's own cursor twice a second, which is the guard every
+   * other panel here has (`panelSignature`, CG34/CG37).
+   */
+  let inspecting;
+  let inspectorSignature;
+  function showInspection(tile, { keepOpen = false } = {}) {
+    if (tile) inspecting = tile;
+    if (!keepOpen) inspectorSignature = undefined;
+    if (!tile) {
+      inspector.hidden = true;
+      inspecting = undefined;
+      inspectorSignature = undefined;
+      return;
+    }
     const report = inspect(state, tile.x, tile.y);
-    if (!report) { inspector.hidden = true; return; }
+    if (!report) { inspector.hidden = true; inspecting = undefined; return; }
+    const signature = panelSignature(report);
+    if (signature === inspectorSignature) return;
+    inspectorSignature = signature;
     inspector.hidden = false;
     inspector.innerHTML = "";
-    inspector.append(closeButton("hud.close", () => { inspector.hidden = true; }));
+    inspector.append(closeButton("hud.close", () => {
+      // Forgotten, not just hidden: `refresh()` redraws the remembered tile.
+      inspector.hidden = true;
+      inspecting = undefined;
+      inspectorSignature = undefined;
+    }));
     const title = report.building
       ? t(`building.${report.building.def}`)
       : t(report.zoneKey ?? report.terrainKey);

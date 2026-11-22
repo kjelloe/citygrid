@@ -347,6 +347,11 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A panel's redraw guard is derived, never hand-listed** (CG34/CG37/CG41, 2026-11-22).
+  `panelSignature(rows)` in `hud-model.js` is every field the model returned, because that is every
+  field the view can draw; a guard with a hand-written field list leaves something out, and the
+  panel then stops moving rather than breaking. The inspector card remembers its tile and redraws
+  with the rest, so it describes the city rather than the moment it was tapped.
 - **High contrast outranks every skin** (CG49, 2026-11-22). Both set the same five custom
   properties, so precedence is stated by specificity — `:root[data-skin][data-contrast="high"]` —
   and never by where the block sits in the file. A skin added below it cannot undo it.

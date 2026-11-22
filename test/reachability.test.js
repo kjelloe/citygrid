@@ -13,6 +13,14 @@
 // A key with nothing to show it is a promise the interface does not keep, and
 // nothing goes red when it happens — a missing screen throws no error.
 //
+/** The defs a DEVELOPED lot carries, read off the engine's own line. */
+function lotDefs() {
+  const line = readFileSync(join(repoRoot, "engine", "development.js"), "utf8")
+    .split("\n").find((l) => l.includes("def: zone ==="));
+  if (!line) throw new Error("the lot's def is no longer decided on one line — reread this");
+  return [...line.matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+}
+
 // Keys built at runtime (`building.${def}`) cannot be found by scanning source,
 // so the generators below construct exactly what the code constructs.
 
@@ -116,6 +124,12 @@ function reachable() {
   // Built at runtime. Each generator mirrors the expression in the code, and
   // the comment names where.
   for (const def of Object.keys(catalogue())) keys.add(`building.${def}`);   // hud.js, build-model.js
+  // **And the three the catalogue does NOT hold** (CG40): a grown lot's `def`
+  // is invented in `engine/development.js` — `res`, `com`, `ind` — so the one
+  // building a player taps most often had no title at all and the card read
+  // `building.res — 32, 28`. Derived from that line rather than listed here,
+  // so a fourth zone cannot slip past either direction's census.
+  for (const def of lotDefs()) keys.add(`building.${def}`);                  // hud.js showInspection
   for (const category of CATEGORY_ORDER) keys.add(`category.${category}`);   // build-model.js
   for (const group of buildMenu()) for (const item of group.items) keys.add(item.labelKey);
   for (const name of DISASTER_NAMES) keys.add(`disaster.${name}`);           // alerts-model.js
