@@ -235,6 +235,8 @@ export function createRooms({
         // exists in this process. Not awaited, for the reason nothing else
         // awaits the store: the reaper runs on an interval beside the pump.
         store?.put(code, { save: entry.room.save(), tick: entry.room.tick(), code });
+        // Whoever is still watching hears why (CG27) before the pump stops.
+        for (const connection of entry.room.closing()) connection.close?.();
         entry.stop?.();
         held.delete(code);
         reaped += 1;
@@ -246,7 +248,12 @@ export function createRooms({
     all: () => [...held.values()].map(({ room, pump }) => ({ room, pump })),
 
     stop() {
-      for (const entry of held.values()) entry.stop?.();
+      for (const entry of held.values()) {
+        // A shutdown is the one close a player cannot mistake for their own
+        // network, so it says so too (CG27).
+        for (const connection of entry.room.closing()) connection.close?.();
+        entry.stop?.();
+      }
       held.clear();
     },
   };

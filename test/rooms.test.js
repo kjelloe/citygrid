@@ -15,7 +15,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRooms } from "../server/rooms.js";
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "../shared/roomcode.js";
-import { REFUSAL, C2S, PROTOCOL_VERSION } from "../shared/protocol.js";
+import { REFUSAL, C2S, S2C, PROTOCOL_VERSION } from "../shared/protocol.js";
 import { buildHash } from "../shared/build-hash.js";
 import { loadSystems } from "../tools/fixtures.mjs";
 
@@ -125,6 +125,59 @@ test("a room everybody has left is reaped, and one still being played is not", (
   } finally {
     rooms.stop();
   }
+});
+
+test("a reaped room tells whoever is still watching it (CG27)", () => {
+  // **`REFUSAL.ROOM_CLOSED` had no sender for the life of the project**: the
+  // protocol declared the word, every catalogue had a sentence for it, and a
+  // reaped room was a socket that simply closed. A watcher takes no seat
+  // (X4e), so a room with watchers and no players IS empty as far as the
+  // reaper is concerned — and that is the one case where somebody is there to
+  // be told. One watcher must not be able to pin a room open for ever either,
+  // so it is still reaped; it is just no longer silent.
+  const rooms = createRooms({ tickMs: 100, emptyForMs: 1000 });
+  try {
+    const room = rooms.add({ options: SMALL }).room;
+    const said = [];
+    let closed = 0;
+    const watcher = { send: (message) => said.push(message), close: () => { closed += 1; } };
+    const refused = room.join(watcher, {
+      type: C2S.HELLO, version: PROTOCOL_VERSION, build: buildHash(), room: room.code(),
+      spectate: true,
+    });
+    assert.equal(refused, "", `the watcher was refused: ${refused}`);
+    assert.equal(room.seats().length, 0, "a watcher took a seat");
+    said.length = 0;
+
+    assert.equal(rooms.reapEmpty(500), 0);
+    assert.equal(rooms.reapEmpty(1500), 1, "the room with only a watcher was never reaped");
+    const told = said.find((m) => m.type === S2C.REFUSED);
+    assert.ok(told, `the watcher was dropped in silence: ${JSON.stringify(said)}`);
+    assert.equal(told.reason, REFUSAL.ROOM_CLOSED);
+    assert.equal(closed, 1, "the socket was left open after the room went");
+  } finally {
+    rooms.stop();
+  }
+});
+
+test("and so does a server shutting down (CG27)", () => {
+  // `stop()` is the shutdown path: every room stopped, every socket dropped.
+  // Silence here is the same defect in the one case a player cannot mistake
+  // for their own network.
+  const rooms = createRooms({ tickMs: 100, emptyForMs: 1000 });
+  const said = [];
+  let closed = 0;
+  const room = rooms.add({ options: SMALL }).room;
+  const player = { send: (message) => said.push(message), close: () => { closed += 1; } };
+  assert.equal(room.join(player, {
+    type: C2S.HELLO, version: PROTOCOL_VERSION, build: buildHash(), room: room.code(),
+  }), "");
+  said.length = 0;
+  rooms.stop();
+  const told = said.find((m) => m.type === S2C.REFUSED);
+  assert.ok(told, `the seat was dropped in silence: ${JSON.stringify(said)}`);
+  assert.equal(told.reason, REFUSAL.ROOM_CLOSED);
+  assert.equal(closed, 1, "the socket was left open after the server stopped");
 });
 
 test("a room can be hosted from a save, and keeps the code it had", () => {

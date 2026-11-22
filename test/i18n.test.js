@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoRoot, jsFilesIn, stripComments } from "./helpers/sources.js";
+import { repoRoot, jsFilesIn, stripComments, stripCommentsAndStrings } from "./helpers/sources.js";
 import { RESULT, REFUSAL } from "../shared/protocol.js";
 import { plural } from "../client/i18n.js";
 import { DISASTER_NAMES } from "../engine/disasters.js";
@@ -51,6 +51,114 @@ test("every result.* string is a code the reducer can actually give", () => {
       .filter((code) => !codes.has(code));
     assert.deepEqual(orphans, [], `${name} has words for results the reducer cannot give: ${orphans.join(", ")}`);
   }
+});
+
+/** A refusal code that NOTHING can produce, with the reason it is still
+ * declared. The same shape as `UNREAD_RULES` in `test/rules.test.js` and
+ * `NOT_IN_QUICK` in `test/gates.test.js`: an allowlist where every entry says
+ * why, never a way to make the test green.
+ *
+ * Found by CG63b's round, which added a code and then asked what would have
+ * caught a code declared, translated and never returned: both census tests
+ * above are about the SENTENCE, and they were green for a code no code path
+ * can give. */
+const UNREACHABLE_RESULTS = {
+  modeForbidden: "Wave 6.1's refusal, declared in slice 1.3 with the rest and still waiting for "
+    + "the commands it is for. `claimSector`, `openBorder`, `mutualAid`, `offerContract` and "
+    + "`resolveContract` are constants with no handler yet (`data/modes.json` is the lane), and a "
+    + "mode that forbids a command is what this says. `specs/plan.md` §2.1 lists it beside the "
+    + "seven that work, which is why nobody noticed it cannot happen.",
+};
+
+test("every result code the reducer declares is one something can give", () => {
+  // The third direction, and the one neither census above can see: a code with
+  // words in both catalogues that no `return` or `fail` in the game can produce
+  // is a sentence nobody will ever read — a dead field and a dead command, in
+  // one declaration.
+  const sources = [...jsFilesIn("engine"), ...jsFilesIn("server"),
+    ...jsFilesIn("shared"), ...jsFilesIn("worker")];
+  const dead = [];
+  for (const [name, code] of Object.entries(RESULT)) {
+    if (code === RESULT.OK) continue;
+    let produced = 0;
+    for (const file of sources) {
+      const text = stripCommentsAndStrings(file.source);
+      produced += (text.match(new RegExp(`RESULT\\.${name}\\b`, "g")) ?? []).length;
+    }
+    if (produced === 0 && !Object.hasOwn(UNREACHABLE_RESULTS, code)) dead.push(code);
+  }
+  assert.deepEqual(dead, [], `no code path can give: ${dead.join(", ")}`);
+});
+
+/** The same excuse list, for the room's refusals. Empty, and that is the
+ * point: CG27 found `ROOM_CLOSED` dead and the fix was to send it. */
+const UNREACHABLE_REFUSALS = {};
+
+test("every REFUSAL code the room declares is one something can give (CG27)", () => {
+  // **The census read one table of two.** The reachability sweep above covers
+  // `RESULT`, the reducer's codes; `REFUSAL` — the door's — was checked for
+  // STRINGS in both catalogues and never for a sender. `ROOM_CLOSED` had words
+  // in two languages and no `send` anywhere in the server for the life of the
+  // project: a reaped room was a socket that closed in silence.
+  //
+  // `shared/` is in the sources because two of these are returned by
+  // `compatible()` rather than by the door itself — a sweep of `server/` alone
+  // would have called `VERSION_MISMATCH` and `BUILD_MISMATCH` dead as well,
+  // which is the mistake that found this one.
+  const sources = [...jsFilesIn("server"), ...jsFilesIn("shared"), ...jsFilesIn("worker")];
+  const dead = [];
+  for (const [name, code] of Object.entries(REFUSAL)) {
+    let produced = 0;
+    for (const file of sources) {
+      if (file.path.endsWith("shared/protocol.js")) {
+        // The declaration itself does not count as a sender — but a function
+        // in the same file that RETURNS one does, so only the table is skipped.
+        const body = file.source.slice(file.source.indexOf("export function"));
+        produced += (stripCommentsAndStrings(body).match(new RegExp(`REFUSAL\\.${name}\\b`, "g")) ?? []).length;
+        continue;
+      }
+      const text = stripCommentsAndStrings(file.source);
+      produced += (text.match(new RegExp(`REFUSAL\\.${name}\\b`, "g")) ?? []).length;
+    }
+    if (produced === 0 && !Object.hasOwn(UNREACHABLE_REFUSALS, code)) dead.push(code);
+  }
+  assert.deepEqual(dead, [], `nothing can refuse with: ${dead.join(", ")}`);
+});
+
+test("an excused result code is still unreachable, so the excuse cannot go stale", () => {
+  // The other way this list lies: an excuse for a code that IS produced now.
+  const sources = [...jsFilesIn("engine"), ...jsFilesIn("server"),
+    ...jsFilesIn("shared"), ...jsFilesIn("worker")];
+  for (const code of Object.keys(UNREACHABLE_RESULTS)) {
+    const name = Object.entries(RESULT).find(([, value]) => value === code)?.[0];
+    assert.ok(name, `${code} is excused and is not a RESULT code at all`);
+    let produced = 0;
+    for (const file of sources) {
+      const text = stripCommentsAndStrings(file.source);
+      produced += (text.match(new RegExp(`RESULT\\.${name}\\b`, "g")) ?? []).length;
+    }
+    assert.equal(produced, 0, `${code} is excused as unreachable and ${produced} path(s) give it`);
+  }
+});
+
+test("the result-code census catches a planted dead code", () => {
+  // The instrument, verified on sources of its own rather than by editing
+  // `shared/protocol.js` and putting it back: the count must see a code that is
+  // returned and miss one that is only declared — and it must not be fooled by
+  // the declaration itself (`PLANTED: "planted"` is not `RESULT.PLANTED`) or by
+  // a mention in a comment or a string.
+  const planted = [
+    { path: "engine/planted.js", source:
+      'export const RESULT = { LIVE: "live", PLANTED: "planted" };\n'
+      + 'function f() { return RESULT.LIVE; }\n'
+      + '// RESULT.PLANTED is named here in a comment only\n'
+      + 'const message = "RESULT.PLANTED";\n' },
+  ];
+  const count = (name) => planted
+    .map((file) => (stripCommentsAndStrings(file.source).match(new RegExp(`RESULT\\.${name}\\b`, "g")) ?? []).length)
+    .reduce((a, b) => a + b, 0);
+  assert.equal(count("LIVE"), 1, "the census cannot see a code that IS returned");
+  assert.equal(count("PLANTED"), 0, "a comment and a string counted as a code path");
 });
 
 // --- and every way the DOOR can say no (X1b, ruling 027) ---------------------

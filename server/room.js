@@ -683,6 +683,27 @@ export function createRoom(given = {}) {
     /** A watcher's connection has gone. Separate from `leave`, because there is
      * no seat to hold and nothing to come back to. */
     stopWatching(connection) { watchers.delete(connection); },
+    /** **A word before the door shuts** (CG27). `REFUSAL.ROOM_CLOSED` was in
+     * the protocol with a sentence in every catalogue and **no sender at all**:
+     * a reaped or shut-down room was a socket that closed with nothing before
+     * it, which a player reads as their own network.
+     *
+     * Returns the connections, so the caller closes the sockets it is the only
+     * one holding — `kick` already works this way.
+     *
+     * Watchers matter most here: a watcher takes no seat (X4e), so a room with
+     * watchers and no players is EMPTY to the reaper, and they are exactly the
+     * people still looking at it when it goes.
+     */
+    closing() {
+      const leaving = [];
+      for (const { connection } of seats.values()) leaving.push(connection);
+      for (const connection of watchers) leaving.push(connection);
+      for (const connection of leaving) {
+        connection.send({ type: S2C.REFUSED, reason: REFUSAL.ROOM_CLOSED });
+      }
+      return leaving;
+    },
     /**
      * The host removes a seat (X2d).
      *

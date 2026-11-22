@@ -18,7 +18,7 @@ export const PROTOCOL_VERSION = 3;
  * only ever compare two identical strings. `shared/build-hash.js` holds it. */
 export { buildHash, setBuildHash } from "./build-hash.js";
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 /** Client → server. */
 export const C2S = Object.freeze({
@@ -143,6 +143,13 @@ export const RESULT = Object.freeze({
   // wrong sentence when the ground IS somebody else's and the answer is about
   // the clock — the ruin has not stood long enough yet.
   NOT_DERELICT: "notDerelict",
+  // CG63c: an undo record that no longer describes the ground it names. Not
+  // `NOT_OWNER` — the ownership check was the only staleness `undoLast` could
+  // see, and the ground can change without changing hands: a fire, a flood, or
+  // a demolition request this seat agreed to. Not `INVALID` either, because
+  // "nothing to take back" and "that is not the city you left" are different
+  // things to be told.
+  CHANGED: "changed",
 });
 
 /** Server-side caps. Deliberately here rather than in the server, so the

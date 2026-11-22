@@ -322,7 +322,15 @@ export async function startServer({
         if (now !== second) { second = now; acted = 0; }
         acted += 1;
         if (acted > LIMITS.COMMANDS_PER_SECOND) {
-          connection.send({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command" });
+          // **Which post it is about** (CG9). The client puts an id on each
+          // command it sends and waits for it; without the echo the client
+          // spent its OLDEST post on a refusal of its NEWEST command, and the
+          // one that was actually refused waited for ever. The id is the
+          // client's own and means nothing here beyond being handed back.
+          connection.send({
+            type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command",
+            id: message.id,
+          });
           return;
         }
         mine.submit(seat, message.command);
