@@ -186,6 +186,22 @@ export function createMixer(settings = {}) {
     update,
     get running() { return Boolean(context) && context.state === "running"; },
     get voices() { return live; },
+    /** The levels this mixer is actually running at.
+     *
+     * For a gate, and it exists because the six volume buttons in the settings
+     * panel had never been pressed by anything (the control census, 2026-11-19):
+     * a level that is stored in `localStorage` and never reaches the buses is
+     * ruling 026's failure with a volume knob on it, and nothing could see the
+     * difference from outside. A read-only projection of what `update` was last
+     * given — no new state. */
+    get levels() {
+      return {
+        sound: current.sound,
+        volumeMaster: current.volumeMaster,
+        volumeEffects: current.volumeEffects,
+        volumeAmbience: current.volumeAmbience,
+      };
+    },
     dispose() {
       if (!context) return;
       try { ambienceVoice?.osc.stop(); ambienceVoice?.sub.stop(); } catch { /* not started */ }

@@ -154,12 +154,25 @@ export async function openLocalSession(given) {
     async tick(count = 1) {
       // Every tick's events, as the worker does it: a batched tick that reports
       // only the last tick's events is a gate asserting nothing happened.
+      //
+      // **And ONE change for the whole batch, also as the worker does it**
+      // (CG64, fastengine's P4). This used to call `run` per tick, so `tick(12)`
+      // announced twelve times here and once on the mirror session — the seam
+      // the browser actually plays on and the one the native client follows.
+      // The two are meant to be member for member the same, and a listener
+      // cannot be written against both when a batch means different things to
+      // each: `game.js` advances the trend arrow's baseline and pushes alerts
+      // on every change it is handed, so a 400-tick catch-up did that four
+      // hundred times on one side and once on the other. The reducer is called
+      // directly rather than through `run` for exactly that reason, and the
+      // change is announced after the loop.
       let outcome;
       const events = [];
       for (let n = 0; n < count; n += 1) {
-        outcome = run({ type: CMD_TICK });
+        outcome = apply(state, { type: CMD_TICK });
         for (const event of outcome.events) events.push(event);
       }
+      notify({ type: CMD_TICK }, { result: outcome.result, events });
       return { result: outcome.result, events };
     },
     /** A loaded city, copied field by field into the state everything holds —

@@ -63,6 +63,47 @@ export function shouldAutosave(tick, lastSavedTick) {
   return tick - lastSavedTick >= AUTOSAVE_TICKS;
 }
 
+/** Is it worth autosaving because the player is LEAVING? (CG68b)
+ *
+ * `specs/plan.md` §2.7 has promised an autosave "on visibility loss" since the
+ * plan was written and no client has ever listened for it. The interval above
+ * is a game year, and CG68 made a session's first autosave wait that long on
+ * purpose — so the tab closed inside that year took the city with it, which is
+ * the exact case the promise was for.
+ *
+ * The question a departure asks is different from the one the clock asks: not
+ * "has a year passed" but "has anything happened at all since the last
+ * autosave". And the CG68 rule holds as it stands: **no baseline means wait**,
+ * so a city that has just been started or just been loaded and then hidden
+ * writes nothing — which is what protects the autosave the player chose to
+ * keep.
+ */
+export function shouldAutosaveOnLeaving(tick, lastSavedTick) {
+  if (lastSavedTick === undefined) return false;
+  return tick !== lastSavedTick;
+}
+
+/** Is the autosave on disk THIS city's to overwrite? (CG68b)
+ *
+ * The first cut of the departure autosave answered "has anything happened"
+ * and wrote — and `save_smoke` caught it re-opening CG68 at the door: a fresh
+ * city hidden after seven ticks replaced a four-hundred-tick autosave with
+ * eleven ticks of nothing. The risk is not symmetric. Losing a long city is a
+ * disaster and losing a city you poked at for thirty seconds is not, so a
+ * departure UPDATES this city's autosave and never CLAIMS the slot from
+ * another one.
+ *
+ * Identity, as cheaply as it can honestly be had: an empty slot is anybody's,
+ * a different seed or a different map size is somebody else's city, and a
+ * record further on than we are is a longer game than ours — which also covers
+ * the same seed played twice, in the safe direction. */
+export function autosaveIsThisCity(summary, state) {
+  if (!summary) return true;
+  if (summary.seed !== state.options.seed) return false;
+  if (summary.size !== state.width) return false;
+  return summary.tick <= state.tick;
+}
+
 /** Enough to choose between two cities without loading either. */
 export function slotSummary(state, slot, savedAt) {
   return {

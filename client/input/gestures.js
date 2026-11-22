@@ -197,6 +197,24 @@ export function up(g, p) {
 
 /** The browser took the pointer away — a system gesture, a lost capture. End
  * cleanly rather than leaving a stroke open forever. */
+/** Throws away whatever is in flight and says nothing about it (CG17).
+ *
+ * `cancel` ENDS an open stroke, and ending a stroke is `paintEnd`, which is
+ * `commit()` — so a tool change in the middle of a drag built the stroke with
+ * the tool that was in hand, and **Escape, which reads as "cancel", built.**
+ * A tool change wants the other verb: the pointers forgotten, nothing
+ * committed, and `paintEnd` left to belong to the release that earns it. */
+export function abandon(g) {
+  g.painting = false;
+  g.pointers.clear();
+  g.panning = false;
+  g.press = undefined;
+  g.anchor = undefined;
+  g.pinch = undefined;
+  g.twisted = 0;
+  return [];
+}
+
 export function cancel(g) {
   const out = [];
   endStroke(g, out);

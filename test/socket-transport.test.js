@@ -270,10 +270,71 @@ test("a soft refusal is a result for one command, not the end of the room", asyn
   // The rate limit is a RESULT by design (§3.7.3): never a disconnect, because
   // a player who clicks too fast has not done anything wrong.
   const posted = transport.post({ type: "apply", command: { type: CMD_SET_TAX, actor: 1, rate: 7 } });
-  socket.push({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true });
+  // Echoing the `id` the client chose, because that is what the room does
+  // (CG9): a refusal that names no post cannot answer one.
+  socket.push({
+    type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command",
+    id: socket.last(C2S.COMMAND).id,
+  });
   const reply = await posted;
   assert.equal(reply.result, RESULT.RATE_LIMITED);
   assert.equal(transport.closed, false, "a soft refusal closed the room");
+  transport.dispose();
+});
+
+test("a soft refusal answers the command it was ABOUT, and nothing hangs (CG9)", async () => {
+  // fastengine's CG9, captured on a real room: a joiner sent 27 commands in a
+  // second, 7 were refused, and the client resolved posts 2–8 as
+  // `rateLimited` — commands the room had APPLIED — answered the rest a frame
+  // late, and left the last post pending **for ever** (`pending` stayed 1).
+  // The room refuses the NEWEST commands and the client was answering its
+  // OLDEST post, so every answer after the first refusal was somebody else's.
+  const { room, socket, transport } = await connected();
+  const first = road(room, 1, 6);
+  const second = { type: CMD_SET_TAX, actor: 1, rate: 7 };
+
+  const postedFirst = transport.post({ type: "apply", command: first });
+  const postedSecond = transport.post({ type: "apply", command: second });
+  assert.equal(transport.pending, 2, `${transport.pending} pending`);
+
+  // The room took the first and refused the second, which is what being over
+  // the limit looks like: the refusal names the post by the id the client sent.
+  const sent = socket.of(C2S.COMMAND);
+  assert.equal(sent.length, 2);
+  assert.notEqual(sent[0].id, sent[1].id, "two posts were sent under one id");
+  socket.push({
+    type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command", id: sent[1].id,
+  });
+  assert.equal((await postedSecond).result, RESULT.RATE_LIMITED, "the refused post was not answered");
+  assert.equal(transport.pending, 1, "the refusal spent somebody else's post");
+
+  // And the first is answered by the room's own frame, as it always was.
+  room.submit(1, first);
+  socket.push(room.beat());
+  assert.equal((await postedFirst).result, RESULT.OK, "the applied command was not answered ok");
+  assert.equal(transport.pending, 0, `${transport.pending} post(s) left pending for ever`);
+  transport.dispose();
+});
+
+test("a soft refusal that names no post answers none of them (CG9)", async () => {
+  // The other half: `of: "resync"` is not an answer to anything the player
+  // posted (CG7), and neither is a refusal with no `id` at all — the client and
+  // the room are one build at the door, so a command refusal always carries
+  // one. Guessing is what spent the wrong post for a year.
+  const { socket, transport } = await connected();
+  const posted = transport.post({ type: "apply", command: { type: CMD_SET_TAX, actor: 1, rate: 5 } });
+  const before = transport.softRefusals;
+  socket.push({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "resync" });
+  socket.push({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command" });
+  assert.equal(transport.pending, 1, "a refusal that named no post spent one anyway");
+  assert.equal(transport.softRefusals, before + 2,
+    "a refusal that answered nothing was not counted as one");
+  // The post is still live, and the room's frame answers it.
+  socket.push({
+    type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command",
+    id: socket.last(C2S.COMMAND).id,
+  });
+  assert.equal((await posted).result, RESULT.RATE_LIMITED);
   transport.dispose();
 });
 
@@ -568,8 +629,14 @@ test("a throttled resync does not spend a pending command", async () => {
   assert.equal(transport.softRefusals, 1, "the resync refusal was not counted");
   assert.equal(transport.pending, 1, "the resync refusal spent the pending command");
 
-  // The command's own refusal still answers it.
-  socket.push({ type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command" });
+  // The command's own refusal still answers it — naming it, which is what the
+  // room does since CG9: a refusal with no `id` answers nothing at all, and
+  // this test hung on the old hand-written one until it was given the id too
+  // (a double has to be as lossy as the real thing, not less).
+  socket.push({
+    type: S2C.REFUSED, reason: REFUSAL.RATE_LIMIT, soft: true, of: "command",
+    id: socket.last(C2S.COMMAND).id,
+  });
   const answered = await posted;
   assert.equal(answered.result, RESULT.RATE_LIMITED);
   assert.equal(transport.pending, 0);

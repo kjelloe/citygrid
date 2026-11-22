@@ -55,6 +55,43 @@ test("the echo transport and the local seam play the same city, hash for hash", 
   local.dispose();
 });
 
+test("a batch of ticks is ONE change on both seams, with every tick's events (CG64)", async () => {
+  // fastengine's CG64: `tick(12)` was twelve notifications in the page and one
+  // on the worker's mirror — which is the seam the browser actually plays on,
+  // and the one the native client follows. The two are meant to be member for
+  // member the same, and a listener cannot be written against both if a batch
+  // means different things to each: `game.js` advances the trend arrow's
+  // baseline and pushes alerts on every change it is handed (CG28, CG29), so a
+  // 400-tick catch-up did that work four hundred times on one side and once on
+  // the other.
+  const remote = await openMirrorSession({ options: OPTIONS }, createEchoTransport());
+  const local = await openLocalSession({ options: OPTIONS });
+  const seen = { remote: [], local: [] };
+  remote.onChange((change) => seen.remote.push(change));
+  local.onChange((change) => seen.local.push(change));
+
+  const a = await remote.tick(12);
+  const b = await local.tick(12);
+  assert.equal(seen.remote.length, 1, `${seen.remote.length} announcements on the mirror`);
+  assert.equal(seen.local.length, 1, `${seen.local.length} announcements in the page`);
+
+  // And the same change, member for member — which is the claim, not just the
+  // count.
+  assert.equal(seen.local[0].command.type, seen.remote[0].command.type, "a different command");
+  assert.equal(seen.local[0].result, seen.remote[0].result, "a different result");
+  assert.equal(seen.local[0].tick, seen.remote[0].tick, "a different tick");
+  assert.equal(seen.local[0].events.length, seen.remote[0].events.length,
+    `${seen.local[0].events.length} events in the page against ${seen.remote[0].events.length}`);
+  assert.deepEqual(seen.local[0].events, seen.remote[0].events, "different events");
+  // The returned outcome carries every tick's events too, which is what the
+  // batch is for: the gates read it.
+  assert.equal(a.events.length, b.events.length, "the returned events differ");
+  assert.equal(await remote.hash(), await local.hash(), "twelve ticks apart");
+
+  remote.dispose();
+  local.dispose();
+});
+
 test("a rejected command is a toast, not a rollback: nothing changes", async () => {
   const transport = createEchoTransport();
   const remote = await openMirrorSession({ options: OPTIONS }, transport);

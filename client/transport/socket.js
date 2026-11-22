@@ -76,6 +76,17 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
    */
   const waiting = [];
 
+  /** The id this client puts on each posted command, so a refusal can name the
+   * post it is about (CG9). It was the OLDEST post that a soft refusal spent —
+   * and the room refuses the NEWEST commands, the ones over the limit, so every
+   * answer after the first refusal was somebody else's: fastengine captured a
+   * joiner sending 27 commands in a second, 7 refused, posts 2-8 resolved
+   * `rateLimited` for commands the room had APPLIED, and the last post left
+   * pending for ever. A counter is enough — it never leaves this socket, and it
+   * is beside the command rather than inside it, because what is inside the
+   * command reaches the reducer. */
+  let nextPostId = 0;
+
   /** Is this frame entry the command that post is waiting for? The room echoes
    * the command it was given with `actor` filled in, so every key of mine has
    * to be there and equal; `actor` is the room's to decide, and a field the
@@ -133,10 +144,13 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
   let readySeats = [];
   let hostSeat = 0;
   /** Why the room ended this session, if it said (X2d). A kick is a REFUSED
-   * followed by a close; a reaped room, a restarted server and a pulled cable
-   * are a close with nothing before it, and the page has to tell those apart —
-   * one has a sentence to show and the others have "the room could not be
-   * reached". */
+   * followed by a close — and since CG27 so are **a reaped room and a server
+   * shutting down**, which send `ROOM_CLOSED` before they drop the socket.
+   * This branch and the sentence for that code were both here from the start;
+   * the server simply never sent it, so the one case the page could explain
+   * best looked exactly like a pulled cable. A pulled cable still arrives as a
+   * close with nothing before it, and still reads "the room could not be
+   * reached", which is now the honest division. */
   let endedBecause;
   /** Soft refusals that were not about a command (CG7): a throttled resync.
    * Counted because a silent branch is one nothing can prove runs. */
@@ -303,8 +317,16 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
         // command with it told a player their accepted road was refused.
         // Absent on an older server, which means a command — the reading it
         // has always had.
-        if (message.soft && (message.of ?? "command") === "command") {
-          waiting.shift()?.resolve({ ...fullPatch(), type: "result", result: RESULT.RATE_LIMITED, events: [] });
+        // **And it answers the post it NAMES** (CG9). `id` is the one this
+        // client sent with the command; the room echoes it. A refusal that
+        // names no post answers none — the client and the room are one build
+        // at the door, so a command refusal always carries one, and guessing is
+        // what spent the wrong post.
+        if (message.soft && (message.of ?? "command") === "command"
+          && waiting.some((post) => post.id === message.id)) {
+          const at = waiting.findIndex((post) => post.id === message.id);
+          const [post] = waiting.splice(at, 1);
+          post.resolve({ ...fullPatch(), type: "result", result: RESULT.RATE_LIMITED, events: [] });
         } else if (message.soft) {
           // Nothing to resolve: the city is unchanged and the ask may be
           // repeated later. The session's own gap is what decides when.
@@ -418,8 +440,10 @@ export function createSocketTransport(url, given = {}, { connect, storage } = {}
       }
       if (message.type === "apply") {
         return new Promise((resolve, reject) => {
-          waiting.push({ resolve, reject, command: message.command });
-          sendOrHold({ type: C2S.COMMAND, command: message.command });
+          nextPostId += 1;
+          const id = nextPostId;
+          waiting.push({ resolve, reject, command: message.command, id });
+          sendOrHold({ type: C2S.COMMAND, command: message.command, id });
         });
       }
       if (message.type === "save") return Promise.resolve(host.handle({ type: "save", id: nextId++ }).reply);

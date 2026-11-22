@@ -76,6 +76,14 @@ export const config = Object.freeze({
   // with the worker on, `CITY.state` is a mirror and writing to it changes a
   // copy the next patch overwrites.
   worker: params.get("worker") !== "0",
+  /** **The clock starts stopped** (CG64's round, 2026-11-17). Three gates play
+   * a scripted city and call `CITY.pause()` as their first act — which is one
+   * tick too late: the page has been running at 400 ms a tick since boot, so
+   * whether a tick landed before the pause depends on how busy the machine is.
+   * `worker_smoke` compares its two arms tick for tick and read **201 vs 202**
+   * on a loaded box, which is a gate going red for the weather. With
+   * `?paused=1` the arms are exact. */
+  paused: params.get("paused") === "1",
 });
 
 function show(html) {
@@ -294,6 +302,9 @@ async function boot() {
       // asked for stillness got streaming traffic and a cycling sun.
       reducedMotion: document.documentElement.dataset.motion === "reduced",
       worker: config.worker,
+      // `?paused=1`: the clock starts stopped, for a gate that plays a scripted
+      // city (CG64's round). Pausing from inside the page is one tick late.
+      paused: config.paused,
       // **The room, if one was named** (X1c). `?join=<code>` is the only thing
       // that opens a socket; without it nothing here changes and
       // `offline_smoke` keeps asserting that singleplayer makes no network

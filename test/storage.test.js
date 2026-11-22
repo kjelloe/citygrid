@@ -14,7 +14,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  shouldAutosave, slotSummary, sortSlots, packExport, unpackImport, slotLabel, SLOTS,
+  shouldAutosave, shouldAutosaveOnLeaving, autosaveIsThisCity, slotSummary, sortSlots,
+  packExport, unpackImport, slotLabel, SLOTS,
 } from "../client/storage/saves.js";
 import { toSave, fromSave } from "../engine/save.js";
 import { hashState } from "../engine/state.js";
@@ -51,6 +52,54 @@ test("autosave fires on its interval and not on every tick", () => {
   assert.equal(shouldAutosave(143, 0), false);
   assert.equal(shouldAutosave(144, 0), true, "a game year later, yes");
   assert.equal(shouldAutosave(145, 144), false);
+});
+
+test("leaving the page autosaves whatever the clock says (CG68b)", () => {
+  // The promise in `specs/plan.md` §2.7 since the plan was written, with no
+  // listener behind it for the whole project: the interval is a game YEAR, and
+  // CG68 made a session's first autosave wait that long on purpose — so the tab
+  // closed inside that year took everything the player did in it.
+  //
+  // A departure asks a different question from the clock's: not "has a year
+  // passed" but "has anything happened since the last autosave".
+  assert.equal(shouldAutosaveOnLeaving(1, 0), true, "a tick of play is worth keeping");
+  assert.equal(shouldAutosaveOnLeaving(143, 0), true, "and so is most of a year");
+  assert.equal(shouldAutosaveOnLeaving(0, 0), false, "nothing has happened yet");
+  assert.equal(shouldAutosaveOnLeaving(144, 144), false, "the clock has just written one");
+  // A resync can move the tick backwards (`shouldAutosave` has the same
+  // branch): a city that is not the one we autosaved is worth autosaving.
+  assert.equal(shouldAutosaveOnLeaving(100, 200), true, "a city at an earlier tick is a new city");
+});
+
+test("and CG68's rule still holds at the door (CG68b)", () => {
+  // The whole of CG68 in one line: **no baseline means wait, not write.** A
+  // city just started or just loaded and then hidden must write nothing, or
+  // hiding the tab does exactly what CG68 fixed — takes the city the player
+  // chose to keep and puts an empty one in its place.
+  assert.equal(shouldAutosaveOnLeaving(0, undefined), false);
+  assert.equal(shouldAutosaveOnLeaving(5000, undefined), false,
+    "a long-played city with no baseline is a session that has not set one yet");
+});
+
+test("a departure never takes another city's autosave slot (CG68b)", () => {
+  // **The gate caught this one, not the test.** The first cut of the departure
+  // autosave asked "has anything happened" and wrote — and `save_smoke`'s CG68
+  // arm read `autosave at 402 → 11`: a fresh city, hidden after seven ticks,
+  // had replaced a four-hundred-tick city with eleven ticks of nothing. That is
+  // CG68 re-opened at the door, and the risk is not symmetric: losing a long
+  // city is a disaster, losing one you poked at for thirty seconds is not.
+  const city = { options: { seed: 1003 }, width: 64, tick: 11 };
+  assert.equal(autosaveIsThisCity(undefined, city), true, "an empty slot is anybody's");
+  assert.equal(autosaveIsThisCity({ seed: 1003, size: 64, tick: 402 }, city), false,
+    "a longer game of the same city is not ours to overwrite");
+  assert.equal(autosaveIsThisCity({ seed: 1003, size: 64, tick: 11 }, city), true,
+    "our own record, at the tick we last wrote it");
+  assert.equal(autosaveIsThisCity({ seed: 1003, size: 64, tick: 5 }, city), true,
+    "our own record, from earlier in this session");
+  assert.equal(autosaveIsThisCity({ seed: 77, size: 64, tick: 5 }, city), false,
+    "another seed is another city");
+  assert.equal(autosaveIsThisCity({ seed: 1003, size: 96, tick: 5 }, city), false,
+    "the same seed at another size is another city");
 });
 
 test("a session with no baseline does not autosave at all (CG68)", () => {

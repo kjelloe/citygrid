@@ -65,6 +65,34 @@ export function heldFor(key) {
   return HELD_KEYS[key] ?? HELD_KEYS[key.toLowerCase()];
 }
 
+/** How much one wheel event zooms (CG20, fastengine's port audit).
+ *
+ * It was a flat **1.12 per event, whatever the event said**. A mouse notch is
+ * one event and 12% is right for it; a trackpad sends dozens of small events a
+ * second and each one was a full notch, so a two-finger scroll crossed the
+ * whole zoom range before the hand had moved.
+ *
+ * So the step follows the distance the wheel reports, in the units it reports
+ * it in: `deltaMode` 0 is pixels (a notch is about 100 of them), 1 is lines and
+ * 2 is pages. One notch is one step; a small trackpad delta is a small step;
+ * and the whole thing is capped, because a flung trackpad or a `deltaMode: 2`
+ * from a browser nobody has tested would otherwise teleport the camera.
+ *
+ * Returns the FACTOR to zoom by — above 1 zooms out, below 1 zooms in — so the
+ * caller keeps the sign convention it already had.
+ */
+export const WHEEL_STEP = 1.12;
+export const WHEEL_NOTCH_PX = 100;
+export const WHEEL_MAX_STEPS = 3;
+
+export function wheelZoom(deltaY, deltaMode = 0) {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 1;
+  const perNotch = deltaMode === 1 ? 3 : deltaMode === 2 ? 1 : WHEEL_NOTCH_PX;
+  const notches = Math.min(Math.abs(deltaY) / perNotch, WHEEL_MAX_STEPS);
+  const factor = WHEEL_STEP ** notches;
+  return deltaY > 0 ? factor : 1 / factor;
+}
+
 /** Tiles panned in one frame. `span` scales it: a pan that crosses the visible
  * view in `PAN_SECONDS` feels the same zoomed in and zoomed out, and a fixed
  * tiles-per-second would crawl across a whole map and race across a street. */

@@ -13,7 +13,6 @@
 
 import { price } from "../../engine/build-commands.js";
 import { CMD_UNDO } from "../../engine/commands.js";
-import { buildingCost } from "../../engine/utilities.js";
 import { footprintAt, isOrientable } from "../ui/build-model.js";
 import { RESULT } from "../../shared/protocol.js";
 import { pickTile, groundPoint } from "../render/picking.js";
@@ -21,10 +20,12 @@ import { panBy, zoomBy, rotate, setYawStep, yawBy, pitchBy, clampToMap, applyPos
 import { CAMERA_BUTTONS } from "../ui/camera-model.js";
 import { buttonsToIntent, looksNow, INTENT } from "./buttons.js";
 import { edgeScroll, isBorderPull, EDGE_SECONDS } from "./edge.js";
-import { heldFor, panStep, turnStep, zoomFactor, turnMode, nearestYawStep, TAP_SECONDS } from "./held.js";
+import {
+  heldFor, panStep, turnStep, zoomFactor, turnMode, nearestYawStep, wheelZoom, TAP_SECONDS,
+} from "./held.js";
 import { editing, ownsArrows } from "./focus.js";
 import { fitBounds, sameView } from "../world/fit.js";
-import { createGestures, down, move, up, cancel } from "./gestures.js";
+import { createGestures, down, move, up, cancel, abandon } from "./gestures.js";
 import { lineTiles, rectTiles, toRuns, tileIndex, runsLength } from "./runs.js";
 import { TOOLS, DRAG, buildCommand, toolForKey } from "./tools.js";
 
@@ -46,6 +47,10 @@ export function createController(canvas, session, renderer, options = {}) {
   // holds.
   const state = session.state;
   const actor = options.actor ?? 1;
+  /** A watcher is in the room without a seat (X4e), so there is nothing it
+   * could build — and a command it posts is DROPPED by the room rather than
+   * refused, so the post waits for ever (CG18). One answer, in `setTool`. */
+  const watching = options.watching === true;
   const onChange = options.onChange ?? (() => {});
   const onPreview = options.onPreview ?? (() => {});
   const onResult = options.onResult ?? (() => {});
@@ -105,14 +110,20 @@ export function createController(canvas, session, renderer, options = {}) {
     const runs = toRuns(indices);
     let quote;
     if (tool.priceKind) {
-      // The zone goes with the command: `priceZone` validates it, and a quote
-      // without one is an INVALID the ghost would paint red for the wrong
-      // reason (J1).
-      quote = price(state, { type: tool.command, actor, runs, zone: tool.zone }, tool.priceKind);
+      // **The command the click would send, quoted** — assembled by the same
+      // helper `commit()` uses, so the thing priced and the thing sent cannot
+      // be different shapes. A building is aimed and an area tool is dragged;
+      // the zone and the kind ride along because `buildCommand` puts them
+      // there, and a zone quote without one is an INVALID the ghost would paint
+      // red for the wrong reason (J1).
+      const asked = tool.drag === DRAG.POINT
+        ? buildCommand(ui.tool, actor, {
+          x: tiles[0].x, y: tiles[0].y, def: ui.def, orientation: ui.orientation,
+        })
+        : buildCommand(ui.tool, actor, { runs });
+      if (asked) quote = price(state, asked, tool.priceKind);
     }
-    // Buildings have no staging path to price, so the cost comes from the same
-    // helper the reducer charges with rather than from a table in the client.
-    const cost = ui.def ? buildingCost(state, ui.def) : quote?.cost;
+    const cost = quote?.cost;
     // A HINT, not a rule. The reducer still decides and the click still goes
     // through — this only colours the ghost and names the likely reason, so the
     // player learns before committing rather than being told "0 tiles" after.
@@ -125,6 +136,35 @@ export function createController(canvas, session, renderer, options = {}) {
     // ground it is from a count. Already derived above, so this carries it
     // rather than deriving it twice.
     onPreview({ tiles: runsLength(runs), cost, result, at: indices });
+  }
+
+  /** The ghost for a building under the pointer, coloured by the QUOTE.
+   *
+   * Both hover paths tested `buildingCost(...) <= treasury()` and nothing else,
+   * so a footprint on a neighbour's land, over a road, on a locked definition
+   * or on a slope too steep was GREEN until the click came back refused — the
+   * CG21 class on the one tool whose preview never ran `price()`. `preview()`
+   * cannot do this job: it hides the ghost when no stroke is open, which is
+   * every hover.
+   *
+   * The readout goes with the colour, because a ghost that turns red without
+   * words is a refusal the player has to guess at.
+   */
+  function hoverBuilding(tile) {
+    const tool = TOOLS[ui.tool];
+    const asked = buildCommand(ui.tool, actor, {
+      x: tile.x, y: tile.y, def: ui.def, orientation: ui.orientation,
+    });
+    const quote = asked && tool.priceKind ? price(state, asked, tool.priceKind) : undefined;
+    const tiles = footprintAt(tile.x, tile.y, ui.def, undefined, ui.orientation);
+    const refused = quote !== undefined && quote.result !== RESULT.OK;
+    renderer.showGhostTiles(tiles, !refused);
+    onPreview({
+      tiles: tiles.length,
+      cost: quote?.cost,
+      result: quote?.result,
+      at: tiles.map((t) => tileIndex(t.x, t.y, state.width)),
+    });
   }
 
   function extendTo(pixelX, pixelY) {
@@ -364,11 +404,10 @@ export function createController(canvas, session, renderer, options = {}) {
         case "hover": {
           const tile = tileAtPixel(intent.x, intent.y);
           ui.hover = tile;
-          if (tile && ui.tool && ui.def) {
-            // Red before the press, not after. Same hint as the stroke preview.
-            const affordable = buildingCost(state, ui.def) <= treasury();
-            renderer.showGhostTiles(footprintAt(tile.x, tile.y, ui.def, undefined, ui.orientation), affordable);
-          } else if (tile && ui.tool) renderer.showGhost(tile.x, tile.y, true);
+          // Red before the press, not after — and for every reason the reducer
+          // has, not only the purse (the CG21 class).
+          if (tile && ui.tool && ui.def) hoverBuilding(tile);
+          else if (tile && ui.tool) renderer.showGhost(tile.x, tile.y, true);
           else renderer.hideGhost();
           break;
         }
@@ -657,10 +696,23 @@ export function createController(canvas, session, renderer, options = {}) {
   /** Starts or stops a held camera intent. The cluster and the keyboard both
    * come through here, which is what makes ruling 042 §1's "a button that does
    * something a key cannot is a defect" true by construction. */
+  /** One hold per DIRECTION, not per intent (CG19, fastengine's port audit).
+   *
+   * All four arrows — and all four pad buttons — are the one `pan` button with
+   * an axis, and this Map was keyed by the button's id. So holding Up and then
+   * Right replaced the Up axis with Right's (**no diagonal pan existed at
+   * all**) and releasing either key deleted the single entry, so the other,
+   * still held, stopped too. The handle is the id AND the axis now, which makes
+   * two directions two holds and the same direction from a key and from a
+   * button one — and both callers pass the axis on release for the same
+   * reason. */
+  const holdHandle = (id, axis) => (axis ? `${id}:${axis.x},${axis.y}` : id);
+
   function holdCamera(id, on, axis) {
-    if (!on) { cameraHold.delete(id); return; }
+    const handle = holdHandle(id, axis);
+    if (!on) { cameraHold.delete(handle); return; }
     const button = CAMERA_BUTTONS.find((b) => b.id === id);
-    if (button) cameraHold.set(id, { button, axis });
+    if (button) cameraHold.set(handle, { button, axis });
   }
 
   /** One frame of whatever is held.
@@ -672,7 +724,27 @@ export function createController(canvas, session, renderer, options = {}) {
     if (!(dt > 0)) return false;
     const turning = stepFreeTurn(dt);
     if (cameraHold.size === 0) return turning;
-    for (const { button, axis } of cameraHold.values()) applyCamera(button, axis, dt);
+    // **The pans are SUMMED** (CG19): two arrows held are one pan along the
+    // diagonal, normalised so that a diagonal is not √2 times faster than a
+    // straight one, and two opposite arrows cancel — which is what a player
+    // holding both expects and what the old one-entry Map could never do.
+    // Everything else (tilt, zoom) is applied as it comes.
+    let panButton;
+    let panX = 0;
+    let panY = 0;
+    for (const { button, axis } of cameraHold.values()) {
+      if (button.intent === "pan" && axis) {
+        panButton = button;
+        panX += axis.x;
+        panY += axis.y;
+        continue;
+      }
+      applyCamera(button, axis, dt);
+    }
+    if (panButton && (panX !== 0 || panY !== 0)) {
+      const length = Math.hypot(panX, panY);
+      applyCamera(panButton, { x: panX / length, y: panY / length }, dt);
+    }
     return true;
   }
 
@@ -837,7 +909,11 @@ export function createController(canvas, session, renderer, options = {}) {
 
   const onWheel = (event) => {
     event.preventDefault();
-    zoomAt(event.deltaY > 0 ? 1.12 : 1 / 1.12, event.offsetX, event.offsetY);
+    // **The wheel's own distance** (CG20): a flat 1.12 per event is right for a
+    // mouse notch and wrong by two orders of magnitude for a trackpad, which
+    // sends dozens of small events a second. `wheelZoom` reads `deltaY` in the
+    // units `deltaMode` names and caps the result.
+    zoomAt(wheelZoom(event.deltaY, event.deltaMode), event.offsetX, event.offsetY);
   };
   const onContextMenu = (event) => event.preventDefault();
 
@@ -999,7 +1075,9 @@ export function createController(canvas, session, renderer, options = {}) {
       turnBuilding();
       return;
     }
-    if (event.key === "Escape") { setTool(undefined); handle(cancel(gestures)); }
+    // `setTool` abandons the stroke itself now (CG17), so Escape does not need
+    // a second cancel — and the second one was the half that committed.
+    if (event.key === "Escape") setTool(undefined);
     else if (!modified && event.key === " ") {
       event.preventDefault();
       options.onSpeedToggle?.();
@@ -1024,7 +1102,7 @@ export function createController(canvas, session, renderer, options = {}) {
     const spec = heldFor(event.key);
     if (!spec) return;
     if (spec.id === "rotate-left" || spec.id === "rotate-right") endTurn();
-    else holdCamera(spec.id, false);
+    else holdCamera(spec.id, false, spec.axis);   // the axis names the hold (CG19)
   };
   // A key held while the window loses focus is a key that never comes up, and
   // the walker walks into a wall for as long as the tab is in the background.
@@ -1056,7 +1134,17 @@ export function createController(canvas, session, renderer, options = {}) {
   globalThis.addEventListener?.("blur", onBlur);
 
   function setTool(name, def) {
-    handle(cancel(gestures));
+    if (watching) return;
+    // **A tool change DROPS the stroke** (CG17, fastengine's port audit). This
+    // was `handle(cancel(gestures))`, and `cancel` ends an open stroke with a
+    // `paintEnd`, which is `commit()` — so changing tool or pressing Escape in
+    // the middle of a drag built the stroke with the tool that was in hand.
+    // Escape reads as "cancel" and it BUILT. `paintEnd` belongs to the release
+    // that earns it; a tool change throws the trail away and hides the ghost.
+    abandon(gestures);
+    ui.trail = [];
+    ui.start = undefined;
+    onPreview(undefined);
     ui.tool = TOOLS[name] ? name : undefined;
     ui.def = def;
     // A new tool faces the way the catalogue drew it. Carrying the last
@@ -1078,10 +1166,7 @@ export function createController(canvas, session, renderer, options = {}) {
     // open, so the first cut turned the footprint and then left the player with
     // no ghost at all until they moved the mouse.
     if (ui.start) preview();
-    else if (ui.hover) {
-      const affordable = buildingCost(state, ui.def) <= treasury();
-      renderer.showGhostTiles(footprintAt(ui.hover.x, ui.hover.y, ui.def, undefined, ui.orientation), affordable);
-    }
+    else if (ui.hover) hoverBuilding(ui.hover);
     onChange();
   }
 

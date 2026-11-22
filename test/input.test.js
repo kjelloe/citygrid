@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tileIndex, lineTiles, rectTiles, toRuns, runsLength } from "../client/input/runs.js";
-import { createGestures, down, move, up, cancel } from "../client/input/gestures.js";
+import { createGestures, down, move, up, cancel, abandon } from "../client/input/gestures.js";
 import { editing, ownsArrows } from "../client/input/focus.js";
 import { TOOLS, toolCommand, isAreaTool, buildCommand } from "../client/input/tools.js";
 import { createState } from "../engine/state.js";
@@ -21,6 +21,7 @@ import { NET_AVENUE } from "../client/constants-mirror.js";
 import "../engine/build-commands.js";
 import {
   HELD_KEYS, heldFor, panStep, turnStep, zoomFactor, turnMode, nearestYawStep,
+  wheelZoom, WHEEL_STEP, WHEEL_MAX_STEPS,
   FAST_MULTIPLIER, FREE_TURN_SECONDS,
 } from "../client/input/held.js";
 import { CAMERA_BUTTONS, PAN_SECONDS, TURN_PER_SECOND } from "../client/ui/camera-model.js";
@@ -231,6 +232,32 @@ test("cancel ends a stroke so a lost pointer cannot leave one open", () => {
   down(g, P(1, 100, 100));
   assert.deepEqual(types(cancel(g)), ["paintEnd"]);
   assert.deepEqual(types(cancel(g)), [], "cancelling twice must not end it twice");
+});
+
+test("abandon throws a stroke away and says nothing (CG17)", () => {
+  // `cancel` ENDS a stroke, and ending one is `paintEnd`, which the controller
+  // turns into `commit()`. `setTool` called it before changing the tool — so
+  // changing tool or pressing **Escape** in the middle of a drag built the
+  // stroke with the tool that was in hand. Escape reads as "cancel" and it
+  // built.
+  //
+  // So a tool change wants the other verb, and the difference between the two
+  // is the whole fix: one emits `paintEnd`, the other emits nothing.
+  const g = createGestures({ building: () => true });
+  down(g, P(1, 100, 100));
+  move(g, P(1, 140, 100));
+  assert.deepEqual(types(abandon(g)), [], "abandoning a stroke announced something");
+  assert.deepEqual(types(up(g, P(1, 140, 100))), [],
+    "the release after an abandon still ended a stroke");
+  // And the pointers are forgotten, as `cancel` forgets them: a pan that
+  // thought a finger was still down would move the map on the next move.
+  assert.equal(g.pointers.size, 0);
+  assert.equal(g.painting, false);
+
+  // The other verb is unchanged, because a lost pointer still ends its stroke.
+  const h = createGestures({ building: () => true });
+  down(h, P(1, 100, 100));
+  assert.deepEqual(types(cancel(h)), ["paintEnd"], "cancel stopped ending strokes");
 });
 
 test("a stroke that never started does not end", () => {
@@ -601,4 +628,69 @@ test("a player who is typing keeps every key", () => {
   assert.equal(editing({ tagName: "BUTTON" }), false);
   assert.equal(editing(undefined), false);
   assert.equal(editing({}), false, "something with no tag name is not a field");
+});
+
+// --- CG20: the wheel's own distance ------------------------------------------
+
+test("a mouse notch is one zoom step (CG20)", () => {
+  // A flat 1.12 per event was right for exactly this case and nothing else.
+  // 100 px is one notch in `deltaMode: 0`, which is what a mouse sends.
+  assert.ok(Math.abs(wheelZoom(100, 0) - WHEEL_STEP) < 1e-9, String(wheelZoom(100, 0)));
+  assert.ok(Math.abs(wheelZoom(-100, 0) - 1 / WHEEL_STEP) < 1e-9, String(wheelZoom(-100, 0)));
+});
+
+test("a trackpad's small deltas are small steps (CG20)", () => {
+  // **Dozens of events a second, each a full notch**: a two-finger scroll
+  // crossed the whole zoom range before the hand had moved. Ten pixels is a
+  // tenth of a notch, and ten of them are one notch — which is the property
+  // that matters, because a trackpad sends the distance in pieces.
+  const tenth = wheelZoom(10, 0);
+  assert.ok(tenth > 1 && tenth < 1.02, `a tenth of a notch zoomed by ${tenth}`);
+  assert.ok(Math.abs(tenth ** 10 - WHEEL_STEP) < 1e-9,
+    `ten tenths of a notch are ${tenth ** 10} rather than one notch`);
+});
+
+test("and a flung wheel is capped (CG20)", () => {
+  // A kinetic trackpad fling, or a `deltaMode: 2` from a browser nobody has
+  // tested, would otherwise teleport the camera across the whole range.
+  const capped = WHEEL_STEP ** WHEEL_MAX_STEPS;
+  assert.ok(Math.abs(wheelZoom(100000, 0) - capped) < 1e-9, String(wheelZoom(100000, 0)));
+  assert.ok(Math.abs(wheelZoom(-100000, 0) - 1 / capped) < 1e-9, String(wheelZoom(-100000, 0)));
+});
+
+test("the wheel reads the units the event names (CG20)", () => {
+  // `deltaMode` 1 is LINES and 2 is PAGES. A line is not a pixel, and treating
+  // 3 lines as 3 pixels is a zoom nobody can feel.
+  assert.ok(wheelZoom(3, 1) > 1.1, `three lines zoomed by ${wheelZoom(3, 1)}`);
+  assert.ok(wheelZoom(1, 2) > 1.1, `one page zoomed by ${wheelZoom(1, 2)}`);
+  assert.equal(wheelZoom(0, 0), 1, "no delta, no zoom");
+  assert.equal(wheelZoom(Number.NaN, 0), 1, "a NaN delta must not become a NaN span");
+});
+
+// --- CG19: the four arrows are four holds ------------------------------------
+
+test("the four arrows carry four different axes, and nothing else does (CG19)", () => {
+  // The defect was a Map keyed by the button ID, and all four arrows are the
+  // one `pan` button: holding Up then Right REPLACED the Up axis with Right's,
+  // so there was no diagonal pan at all, and releasing either key deleted the
+  // single entry so the other, still held, stopped too.
+  //
+  // The controller keys its holds by the id AND the axis now. This is the part
+  // of it node can see: the table gives four distinct axes, which is what makes
+  // four distinct handles possible.
+  const axes = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((key) => heldFor(key));
+  assert.equal(new Set(axes.map((a) => a.id)).size, 1, "the four arrows are not one button");
+  const handles = axes.map((a) => `${a.id}:${a.axis.x},${a.axis.y}`);
+  assert.equal(new Set(handles).size, 4, `four arrows made ${new Set(handles).size} handle(s)`);
+  // And opposite arrows sum to nothing, which is what makes "both held" mean
+  // "no pan" rather than "the last one pressed".
+  const up = heldFor("ArrowUp").axis;
+  const down = heldFor("ArrowDown").axis;
+  assert.equal(up.x + down.x, 0);
+  assert.equal(up.y + down.y, 0);
+  // The keys that are NOT a pan carry no axis, so their handle is the id alone
+  // and a second press of the same key cannot become a second hold.
+  for (const key of ["PageUp", "PageDown", "+", "-", "q", "e"]) {
+    assert.equal(heldFor(key).axis, undefined, `${key} carries an axis`);
+  }
 });

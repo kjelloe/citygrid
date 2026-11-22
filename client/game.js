@@ -36,14 +36,17 @@ import { loadQuests } from "./content.js";
 import { questCatalogue, activeQuests } from "../engine/quests.js";
 import {
   CMD_QUEST_CHOICE, CMD_SET_TAX, CMD_SET_FUNDING, CMD_RESOLVE_REQUEST, CMD_WITHDRAW_REQUEST,
-  CMD_BULLDOZE, CMD_REQUEST_DEMOLITION, CMD_REPORT_NUISANCE, CMD_PING,
+  CMD_BULLDOZE, CMD_REQUEST_DEMOLITION, CMD_REPORT_NUISANCE, CMD_PING, CMD_UNDO,
   CMD_SET_STATUS, CMD_LEAVE, CMD_SET_REQUEST_POLICY,
 } from "../engine/commands.js";
 import { RESULT } from "../shared/protocol.js";
 import { decodeRuns } from "../shared/grid.js";
 import { clampRate, clampFunding } from "./ui/budget-model.js";
 import { toSave } from "../engine/save.js";
-import { shouldAutosave, slotSummary, slotLabel, packExport, unpackImport, SLOTS } from "./storage/saves.js";
+import {
+  shouldAutosave, shouldAutosaveOnLeaving, autosaveIsThisCity, slotSummary, slotLabel,
+  packExport, unpackImport, SLOTS,
+} from "./storage/saves.js";
 import { putSave, getSave, listSaves, available } from "./storage/db.js";
 import { t, locale as currentLocale } from "./i18n.js";
 
@@ -208,6 +211,13 @@ export async function startGame(root, given = {}) {
 
   const controller = createController(canvas, sim, renderer, {
     actor: seat,
+    // **A watcher has no tool** (CG18, fastengine's port audit). `hud.js` leaves
+    // the toolbar out for a watcher and the controller was never told, so the
+    // tool KEYS still picked one — and a stroke then posted a command the room
+    // drops without an answer (`submit` returns false for seat 0), which left
+    // that post pending for ever. Read by `setTool`, so the keys, the toolbar
+    // and anything reaching in from a console all meet the same answer.
+    watching: sim.room !== undefined && !(seat > 0),
     onChange: () => {
       hud.refresh();
       // The compass follows a free orbit, so it is told on every view change
@@ -223,7 +233,12 @@ export async function startGame(root, given = {}) {
       // offer is declined by ignoring it and the player should know why the
       // ground did not go.
       const tiles = command?.runs ? decodeRuns(command.runs) : undefined;
-      hud.setResult(result, tiles);
+      // **The right sentence for the refusal** (CG63). `result.invalid` reads
+      // "That cannot go there", which is not what Ctrl+Z with an empty record
+      // means — and a player meets it often now that a zone or a building ends
+      // the record instead of leaving an older road standing as the answer.
+      if (result === RESULT.INVALID && command?.type === CMD_UNDO) hud.setStatus(t("status.nothingToUndo"));
+      else hud.setResult(result, tiles);
       if (result === RESULT.NOT_OWNER && command?.type === CMD_BULLDOZE && tiles) {
         hud.offerAsk(tiles, command.runs);
       }
@@ -454,7 +469,9 @@ export async function startGame(root, given = {}) {
   }
   // In a room the speed is already running at whatever the host set, so the
   // label starts from the ROOM rather than from this page's idea of 1x.
-  if (sim.roomSpeed === undefined) setSpeed(1);
+  // `?paused=1` starts it stopped, which is what a gate that plays a scripted
+  // city wants: pausing from inside the page is always one tick late.
+  if (sim.roomSpeed === undefined) setSpeed(given.paused === true ? 0 : 1);
   else followRoomSpeed(true);
 
   /** Build the HUD again: a language change, and since CG6 a room handed on.
@@ -566,6 +583,37 @@ export async function startGame(root, given = {}) {
       save(SLOTS.auto);
     }
   });
+
+  /** **The autosave the plan has promised since it was written** (CG68b).
+   * `specs/plan.md` §2.7 says "on visibility loss" and no client has ever
+   * listened for it: the clock's interval is a game YEAR (CG68 made a
+   * session's first one wait that long, so that starting a city could not take
+   * the previous one), which leaves the tab closed inside that year losing
+   * everything the player did in it.
+   *
+   * `visibilitychange` and not `pagehide`/`beforeunload`, deliberately: the
+   * write is an IndexedDB `put` and a browser will not wait for an async write
+   * on unload, so a record half-written at the door would be worse than none.
+   * A HIDDEN tab is still alive and the write finishes — and the page lifecycle
+   * fires this before `pagehide` anyway, so a closing tab is covered by the
+   * same listener on the way out.
+   *
+   * It writes only when the city has MOVED since the last autosave, and CG68's
+   * rule is untouched: a city just started or just loaded and then hidden
+   * writes nothing at all. */
+  async function onHidden() {
+    if (globalThis.document?.visibilityState !== "hidden") return;
+    if (!shouldAutosaveOnLeaving(state.tick, lastAutosaveTick)) return;
+    // **And whose slot is it?** (CG68b's own gate caught this.) A departure
+    // updates THIS city's autosave; it never claims the slot from another one,
+    // or hiding a tab does what CG68 fixed — a fresh city taking the long one
+    // the player meant to come back to.
+    const record = await getSave(SLOTS.auto);
+    if (!autosaveIsThisCity(record?.summary, state)) return;
+    lastAutosaveTick = state.tick;
+    await save(SLOTS.auto);
+  }
+  globalThis.document?.addEventListener?.("visibilitychange", onHidden);
 
   // --- saving ---------------------------------------------------------------
 
@@ -820,6 +868,7 @@ export async function startGame(root, given = {}) {
       canvas.removeEventListener("pointerdown", unlockAudio);
       hudRoot.removeEventListener("pointerdown", unlockAudio);
       globalThis.removeEventListener?.("keydown", unlockAudio);
+      globalThis.document?.removeEventListener?.("visibilitychange", onHidden);
       audio.dispose();
       minimap?.dispose();
       hud.dispose?.();

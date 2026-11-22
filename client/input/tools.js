@@ -46,14 +46,14 @@ export const TOOLS = {
   zoneResidential: { command: CMD_PAINT_ZONE, drag: DRAG.RECT, zone: ZONE_RESIDENTIAL, priceKind: "zone", icon: "zoneR", key: "1" },
   zoneCommercial: { command: CMD_PAINT_ZONE, drag: DRAG.RECT, zone: ZONE_COMMERCIAL, priceKind: "zone", icon: "zoneC", key: "2" },
   zoneIndustrial: { command: CMD_PAINT_ZONE, drag: DRAG.RECT, zone: ZONE_INDUSTRIAL, priceKind: "zone", icon: "zoneI", key: "3" },
-  dezone: { command: CMD_DEZONE, drag: DRAG.RECT, priceKind: null, icon: "dezone", key: "0" },
+  dezone: { command: CMD_DEZONE, drag: DRAG.RECT, priceKind: "dezone", icon: "dezone", key: "0" },
 
   bulldoze: { command: CMD_BULLDOZE, drag: DRAG.LINE, priceKind: "bulldoze", icon: "bulldoze", key: "b" },
 
   // Every placeable building shares one tool; which definition it places is a
   // parameter, so adding a building to data/buildings.json adds it to the game
   // without touching input.
-  building: { command: CMD_PLACE_BUILDING, drag: DRAG.POINT, priceKind: null, icon: "building" },
+  building: { command: CMD_PLACE_BUILDING, drag: DRAG.POINT, priceKind: "building", icon: "building" },
 };
 
 /** Tools that send run-length areas. Kept in step with the engine's
