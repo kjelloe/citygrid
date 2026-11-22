@@ -18,9 +18,13 @@ per-tier budgets in `data/cityviewer.json` or an amendment to ruling 040 with th
 fixture hash moves. **Detail goes where the eye is**: the street camera and `city 20t` first
 (D8's rows), silhouettes only at `city 80t`.
 
-**Status 2026-11-12 — 40 items, 32 built, 8 open.** S24 is new: fastengine's
-audit found every box in the L3 kits wound inside out, and the arithmetic is in
-the row below rather than in another repo.
+**Status 2026-11-19 — 46 items, 39 built, 7 open.** S24 was fastengine's CG90 —
+every box in the L3 kits wound inside out — and it is built (2026-11-15). Three
+more of theirs are built on 2026-11-19 and are rows below: **CG11** (the baker
+kept one matrix by reference, so a chunk of street carried one pole however long
+it was), **CG12** (`trim` ignored its second distance: a kerb trimmed at a seam,
+and road patches seven times their length) and **CG13** (the coping searched for
+a copy with `indexOf`, found −1 every time, and the wall had no top).
 
 **Status 2026-10-14 — 39 items, 32 built, 7 open.** Everything the evening is played under is
 built: the kits, the ground, the streets, the water and the bridge, the windows and interiors, the
@@ -1403,6 +1407,48 @@ where the water meets the shore.**
 
 **Gate.** `bridge_shots` and `water_shots` re-taken; `embankment_shots` after beside before;
 `walkthrough` and `passability` unmoved.
+
+## CG14, CG15, CG16 — Three more the native port copied (S each, life + lod) — fastengine's audit — **ALL BUILT 2026-11-19 as `slice-CG14`**
+
+- **CG14** `pose` in `train.js`, `boats.js` and `plane.js` culled against `bounds.z0`/`z1`;
+  `visibleBounds` returns `x0, x1, y0, y1` — its second axis IS the world's z, named y because the
+  box is a tile rectangle. So the comparison was with `undefined`, every test was false, and a train
+  ten screens off the top of the viewport was posed every frame. `traffic.js`, `pedestrians.js` and
+  `services.js` had it right, which is why it survived: **the three that were wrong were the three
+  nobody compared.**
+- **CG15** The first frame of a session has no previous one, so `dt` is 0 — and a vessel at `at = 0`
+  satisfied the `at <= 0` ARRIVAL test, turned round and set `waited = dwell`: **every ferry and
+  cargo ship sat ten seconds at its dock every time the page opened.** `if (dt <= 0) return;`, and
+  the test measures where the ferry is one second in with a zero-length first frame and without one.
+- **CG16** The ladder's first rung read `> 0` where `KEEP_STREET_CHUNKS` is 1 and `AGAIN` only
+  decides whether a rung repeats, so a plan that already asked for one chunk dropped it at the first
+  `stepDown` and `chunkCeiling` remembered 0 for that view. Clamped at `KEEP_STREET_CHUNKS`: one
+  number, two readers. A second row holds the case a clamp could break — a view too far out for
+  baked streets is still 0, which is the resolvability gate's answer and not the budget's.
+
+**Two of the three are in `client/life/`, a native-mirror path.** `transport` green (rails,
+harbours, ferries, aircraft), `render` 8 s of 60, suite 2,282 twice.
+
+## CG11, CG12, CG13 — Three renderer bugs the native port copied (S each, renderer) — fastengine's audit — **ALL BUILT 2026-11-19 as `slice-CG11`**
+
+- **CG11** `baker.js`'s `partOf` kept `matrix.elements` **by reference** and every caller reuses one
+  `Matrix4` — `bakeWires` makes one and translates it per pole and per arm — so every part in a
+  bucket shared the LAST translation: **one pole and one arm per chunk of street**, however long it
+  was. The copy is in the baker rather than a matrix per caller. Proved in the PAGE, because
+  `baker.js` imports three: two unit boxes, one reused matrix, and the old code's merged geometry
+  spanned **100..101 with 72 vertices** — two boxes stacked at one place.
+- **CG12** `trim(points, metres)` took one distance and both callers pass two, so both ends were cut
+  by the first. A kerb at a SEAM must not be trimmed at all (ruling 043) and was being cut by the
+  junction's frontage whenever the far end was the junction; and a road patch asking "start at `at`,
+  3.5 m long" got **24 m on a 40 m run**, or nothing at all on a short one.
+- **CG13** The coping — the band between the wall's face and the kerb — looked up its parallel point
+  with `line.indexOf(run.points[k])`, and `retainingRuns` returns COPIES, so it was **−1 every
+  time** and the band sat on the wall's own face. The runs carry `at` now. **`client/world/` is a
+  native-mirror path**, so that field is fastengine's to pick up.
+
+**Measured in pictures**, same cameras: the wall shot moved **1,126 px of 921,600 (0.12%) in a
+900×147 band** and the street corner **5,589 px (0.61%) in 975×373**. Suite 2,279 twice,
+`street_shots`, `embankment_shots`, `render` and `lanes_dump` green.
 
 ## S24 — Every box is wound inside out (S, renderer) — fastengine's CG90, 2026-11-12
 

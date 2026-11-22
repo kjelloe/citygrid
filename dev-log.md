@@ -18693,3 +18693,1404 @@ from a measured pair the next time it is run alone, the way `quick`, `kits` and
 `access` were this round; raising it on one reading is what M2's rule forbids.
 The rows read *the money's arrow points somewhere after a tick ("▲")* and
 **tick "▲" → tool "▲" → refresh "▲"**, which is the whole item in one line.
+
+### slice-CG63: undo takes back the last thing you did, not the last road (2026-11-15)
+
+`runArea` kept `outcome.undo` for roads, avenues, wire, pipe, rail and bulldoze.
+`paintZone` and `dezone` computed exactly the same record — `commit()` returns
+one for every transaction — and **threw it away**; `placeBuilding` threw its one
+away too. So the record kept naming an older area build, and a player who paved
+a street, zoned a row beside it and pressed Ctrl+Z **kept the zone and lost the
+street**. fastengine reproduced it on `openLocalSession` (road, residential row,
+`undo` answers `ok`, road tiles bare, zone standing) and the button says "Undo"
+whatever was done last, so the wrong thing vanished with no warning at all.
+
+**Three writers, one record.** `lastUndoFor`, `clearUndo` and `rememberUndo`
+moved out of `build-commands.js` into `engine/undo-record.js`, because
+`build-commands.js` already imports `priceZone` from `development.js` and the
+obvious import back would have been a cycle. Zoning and dezoning now call
+`rememberUndo` — pure tile edits with a refund, which is precisely what the
+rewind machinery takes — and no hashed field was added for them.
+
+**A building CLEARS the record instead.** The rewind writes tile layers back;
+the building itself is a record in `state.buildings` pushed outside the
+transaction, so rewinding its commit would restore the owner and zone bits and
+leave the building standing. Undoing a placement needs the record to carry a
+building id — a new field on a hashed nested record, which is a `SAVE_VERSION`
+bump, five places and a fixture re-pin — so the honest answer today is that
+there is nothing to take back, and the stale road record is dropped rather than
+offered. Filed as **CG63b**.
+
+**A setting changed after a build does not clear it**, which the audit also
+listed. A tax or funding change puts nothing on the ground and shows its own
+value on its own slider: the road is still there and the refund is still right,
+so undo meaning *the last change to the ground* hides nothing. Said here so the
+omission is a decision and not a gap.
+
+**The refusal has words of its own.** `result.invalid` reads "That cannot go
+there", which is nonsense for Ctrl+Z with an empty record — and a player meets
+it constantly now that a zone or a building ends the record. `status.nothingToUndo`
+("Nothing to take back" / "Ingenting å ta tilbake") in both locales.
+
+**Hashed state moved, by design.** `state.undo` is non-empty from the first
+`paintZone` step on, so `founding.json` re-pinned 5 of 15 hashes and
+`two_player.json` 9 of 13 — era 31, reason string in the fixtures, **no event
+drift** (`empty.json` moved 0 of 4). This is not a balance change: nothing reads
+the record but `CMD_UNDO`, the deputy does not undo, and no sweep number is
+voided.
+
+**Measured.** Suite **2,243 twice** (+3: the zone is what undo takes back, a
+dezone is rewound, a building leaves nothing to undo — all three red with the
+three calls removed, which was tried). `screens` green, **316 s of a 360 s
+budget** (ui_smoke 197, play_smoke 119), and the four `play_smoke`
+configurations each print the whole item: *undo takes back the zone painted last
+(0 of 21 tiles still zoned)*, *undo leaves the road the zone was painted beside
+(13 of 13)*, *a second undo has nothing left to take*, *an empty record is
+refused in words about undo (status "Nothing to take back")*. Two tools in one
+block, because one tool could never have shown it. The `kits` sweep owed from
+the fascia slices also came back green here: 478 s of 720 s, `motion_shots` 130 s
+and no frozen-pair failure now that its first page is a warm-up shot.
+
+**The native client mirrors none of the four paths.** `client/mirror.js`,
+`client/world/`, `client/life/` and `worker/sim-host.js` are untouched, and the
+`sim-host` message shape is unchanged, so `PROTOCOL_VERSION` stays at 3. The
+**build hash** is what moves: it is `engine/`, `shared/` and `data/` only and
+the join handshake compares it, so it went `ae8e1d1d3262` → `2bfb9a89db26` and
+a native client built against the old engine is refused at the door rather than
+desyncing in the room. fastengine still has a rebuild to do — they post the
+same `undo` to the same engine and now get the behaviour their oracle asked
+for.
+
+### slice-CG1b: what else does the engine keep between calls? (2026-11-15)
+
+CG63's omissions sweep asked CG1's question of the whole engine instead of the
+one field CG1 named: **a module-level binding that is written after its
+declaration is state the reducer carries outside `state`.** That is three
+things at once — a leak between the 64 rooms one process can host, a replay
+that does not reproduce, and a value no save can restore. `engine/deputy.js`
+had two.
+
+- **`var lastSpot = -1`** — the tile the last utility went on, written inside
+  `placeUtility` and read by `openTheHarbour` to lay a road to a ferry
+  terminal. CG1's shape exactly: in a two-room process, room B's terminal takes
+  its road toward room A's last power station. `placeUtility` answers the tile
+  now (`-1` when it did not build), its thirteen other callers ask `>= 0`, and
+  the comment that argued for the global — *"the alternative is every one of
+  its six callers learning about that"* — is gone with it.
+- **`var bodyCache = { tick, width, list }`** — the water bodies, cached across
+  calls on the TICK AND THE WIDTH. Two rooms of one size at one tick in one
+  process share that key outright, so the deputy's harbour search in room B ran
+  against **room A's water**, and the only thing that ever said no was the
+  reducer refusing the command. `findSpotFor` computes `waterBodies(state)` once
+  per search instead, and only for a definition with `needsBody` — which is what
+  the cache's own comment was protecting (a flood fill per candidate TILE), not
+  what it was doing.
+
+**The guard is the point, not the two fixes.** `test/subset.test.js` now scans
+`engine/` for a module-level `var`/`let` written anywhere after its declaration,
+against an allowlist of seven that are allowed to exist, each with the reason it
+is not state: five tables filled once at load (`CATALOGUE` twice, `RULES`,
+`HANDLERS`, `MIGRATIONS`), two lookup tables in `terrain.js`, and `civic.js`'s
+`scratch`, which is re-sized **and zeroed** on every use and is the shape the
+water cache should have had. A new one has to be argued into that list. The
+instrument is verified against a planted global, and against a declaration it
+must not read as a write.
+
+**Measured, and this is the part that matters for every number in the project.**
+A change to what the deputy DECIDES voids every sweep number, and the fixtures
+cannot see it. So: the soak, three cities, forty years each, **run on the old
+`deputy.js` and then on the new one** — `07c2552dbfd13715`, `52d4879d3e11f117`,
+`ae2b9a4b29a6e9b7` **both times, byte for byte**. Nothing is voided and no era
+is bumped. And the instrument was checked before the reading was believed: a
+probe printed what those cities actually build, and two of the three reach **a
+marina and a ferry terminal**, so the changed path and its road are inside the
+A/B rather than beside it. Suite **2,245 twice** (+2: the law and its planted
+violation).
+
+The native client copies none of this (`deputy.js` is not one of the four
+paths), but the build hash moves because `engine/` did.
+
+### slice-G6: the bulldozer could not remove a building (2026-11-16)
+
+The sweep after CG1b asked what else `engine/` claims and does not do, and the
+answer was the biggest thing found in this project for a long time.
+`NEEDS_BULLDOZE` has told the player "clear it first" since **slice 1.3**;
+`bulldozeInto` cleared networks, zoning, forest and ruins and **never a
+building**. So a misplaced coal plant was permanent, in a game whose design
+sheet says *"Bulldozer: remove structures and infrastructure"* — and the
+command did not even refuse. Measured with a probe before anything was
+written:
+
+```
+placed { x: 3, y: 6 }   buildings 1
+bulldoze result: ok     events: [{"kind":"built","actor":1,"tiles":0,"cost":0}]
+buildings after: 1      buildingId on the tile: 1
+```
+
+**Ok, nothing done, a `built` event, and the success cue.** "I tried" and "I
+did" are the same to the caller, and here they were the same to the player.
+
+**The multiplayer half is worse.** The whole demolition-request lifecycle
+(X3a–X3c — the request, the owner's answer, the per-pair cap, the expiry, the
+derelict override, the compensation) resolves through `approveRequest`, which
+runs its own `begin`/`bulldozeInto`/`commit`. So a neighbour agreed, the
+requester paid the bill AND the offer, the roads and zoning went — and the
+building stayed. It looked right only because the derelict override is about
+RUINS, and a ruin is a tile flag whose building record is already gone.
+
+**A structure comes down whole.** `razeInto` stages every tile of the
+footprint, whichever one the player clicked, prices one bulldoze per footprint
+tile, checks `canDemolish` on **every** tile rather than the clicked one, and
+returns the ground to nature exactly as a cleared network does. A second tile
+of the same building later in the same run costs nothing, because `peek` reads
+the staged zero. The record itself is not a tile write, so — like
+`placeBuilding`'s push — it is dropped after the commit, by one exported
+`dropRazed(state, outcome, tx)` that **both** commit paths call (ruling: one
+clear function for every commit path, which is what X3c's ruin clock taught).
+`tx.razed` carries the ids; `dropBuildingRecord` is split out of
+`development.js`'s `removeBuilding` so the bulldozer stages its tiles like
+every other edit and only needs the record gone.
+
+**And a bulldoze that took a building has nothing to offer undo** (CG63's rule
+applied in the other direction): the rewind puts tile layers back, and an empty
+shell with none of its occupancy, condition or age would be worse than the
+honest refusal. A bulldoze with no building in it keeps its undo, which has its
+own row so the guard cannot cost every other clearance its rewind.
+
+**Measured.** Suite **2,252 twice** (+7: the footprint price, one tile of the
+run taking all of it, the neighbour's refusal leaving the city byte-identical,
+the quote matching the bill, both undo arms, and the approved request that now
+takes the building down). `screens` **293 s of 360** and `sim` **324 s of 450**,
+both green, and `play_smoke` drives the whole thing **by hand in four
+configurations** — build menu, park, bulldozer, `1 → 0` buildings and the tile's
+`buildingId` back to 0. The deputy decides nothing differently: the soak's three
+forty-year cities hash `07c2552dbfd13715`, `52d4879d3e11f117`,
+`ae2b9a4b29a6e9b7` exactly as they did before the slice, because its only
+bulldoze is over `state.derelicts`, where the building record is already gone —
+so no sweep number is void and no era moves. The fixtures did not move either,
+which is itself the finding: not one pinned sequence has ever bulldozed a
+building.
+
+**The gate cost two lessons, both about what a block borrows.** It flew the
+camera to the lot and did not put it back, which failed three camera rows two
+hundred lines later; and then it left the **tool** changed, so the zone the
+block after it re-paints was dragged with an empty hand — which panned the
+camera, opened the inspector over the middle of the screen and failed six rows
+in two configurations. A block restores what it changed, and the tool in hand is
+part of the camera's state as much as the target is.
+
+**And its own sweep found the next item.** The deputy's `stations`, `marinas` and `terminals` are
+one-shot gates on a tally **nothing decrements**, so a rail station or a harbour that burns down,
+decays or is now bulldozed is never rebuilt, and `hubX/hubY` can go on pointing at a demolished
+plant. Fire has been able to do that since B1a; a player can do it deliberately as of today, which
+is how it was noticed. The fix is one module over — `placeBuilding`'s `onePerSeat` rule asks
+`alreadyHas(state, actor, def)`, which derives the answer and cannot go stale — but deriving it
+changes what the deputy decides in any city that lost one of the three, so it is **an era with a
+sweep in the same commit**. Filed as G7, with a null arm named: a city that never loses one must
+hash identically.
+
+Nothing the native client mirrors changed, but the build hash moves (`engine/`).
+
+### slice-G7: era 32 — what the deputy owns is asked of the city (2026-11-17)
+
+`if (deputy.stations >= 1) return false;` — and `deputy.marinas < 1`, and
+`deputy.terminals < 1`. Three one-shot gates on **counters the deputy
+increments when it builds**, which nothing decrements. So the gate answers *have
+I ever built one* while the city is asking *is there one now*, and two things
+followed from that:
+
+- a rail station, a marina or a ferry terminal that **burned down, was flooded
+  or (since G6, yesterday) was bulldozed was never rebuilt** — and the city went
+  on paying upkeep on a railway to nowhere;
+- a deputy **new to the city built a second one**. The room makes a new deputy
+  on every regency and loses it on every restart, so the tally is born at zero
+  beside a city that already has a station. That half needs no disaster at all,
+  which is why it is the test that states the defect in one line: *a deputy with
+  an empty tally built 2 of railStation*.
+
+`owns(state, seat, def)` is the question asked of `state.buildings`, which is
+how `placeBuilding`'s own `onePerSeat` rule has asked it since T5. **A fourth
+gate of the same shape turned up while this entry was being written** —
+`deputy.avenues >= 1`, the one trunk upgrade a seat gets — so an avenue a
+disaster or a bulldozer cleared ended trunk upgrades for that seat for good, and
+a deputy new to the city widened a second street beside the avenue already
+there. It is read from the ground now, inside the map scan `upgradeTrunk`
+already does; the cap is still one avenue, it is the question that changed. That
+is the write-up doing the work the write-up is for: the fourth instance only
+became visible once the sentence *"a one-shot gate on a counter"* was general.
+
+**Two of the tallies stayed tallies, and the line between them is the point.**
+`deputy.zoned === 0` asks whether this deputy has ever started a town, which
+orders its own first moves — and must not become false again because somebody
+cleared the lots, or the deputy would stop supplying a bulldozed quarter.
+`deputy.bridges` against `bridgeCap` is a cap on EFFORT. A tally is right when
+the question is about the agent's own history and wrong when it is about what
+the city has now. The tallies
+stay as what they honestly are — how many this deputy has built in its life,
+which is what `soak`'s telemetry row prints. **`deputy.hubX`/`hubY` went in the
+same slice**: written on the first power station and read by nothing since G2
+(A86) taught the carrier search to find a LIVE piece of grid rather than a
+remembered position — the same lesson from the other side, because a remembered
+tile cannot know the plant on it was demolished.
+
+**The null arm first.** The soak's three forty-year cities never lose one of the
+three (`fires 0`), and they hash `07c2552dbfd13715`, `52d4879d3e11f117`,
+`ae2b9a4b29a6e9b7` on both sides of the slice, byte for byte. A probe printed
+what those cities build — `marina 1, ferryTerminal 1, railStation 1` on two of
+the three — so the identical hashes mean "this city never meets the case" rather
+than "the arm cannot see the subject".
+
+**Then the era, because the decision changed: era 32**, `reports/balance-era32.md`,
+200 games × 25 years × four configurations, 677 s of a 780 s budget. The move
+**tracks how often a city loses one of the three**, which is the whole claim:
+
+| configuration | disasters in 200 games | population p25 | treasury p25 |
+|---|---|---|---|
+| demanding-64 | 901 | 1444 → **1511** (+4.6%) | 1736480 → **1856932** (+6.9%) |
+| relaxed-64 | 117 | 1514 → 1549 (+2.3%) | 5021948 → 5122970 (+2.0%) |
+| steady-64 | 239 | 1494 → 1497 (flat) | 3609767 → 3660833 (+1.4%) |
+| steady-64-nodisasters | 0 | 1476 → 1477 | 3568162 → 3576353 |
+
+demanding also takes p75 population 1766 → **1905** (+7.9%). **The
+no-disasters arm moved too**, by a tenth of a percent, and that is the honest
+part of the reading: `options.disasters` turns off `disasters.js` and **not
+`fire.js`**, so a building can still burn down in that arm — a city that loses
+its one station to an ordinary fire now gets it back. The deputy **spends more
+and ends richer**, because a station and a terminal are gates: the railway it
+refused to rebuild was costing its city about five percent of its people and its
+money on a disaster-prone map. Every arm still ends **200 of 200 living cities**
+with **0** that reached a hundred residents and emptied; relief fired 23 times
+on demanding in both eras; land value is within a point everywhere.
+
+**Attributed, not combined.** Era 30's rule — two rules in one era get an arm
+each — applies to four gates in one slice, so the sweep ran **twice**: once with
+the three buildings derived and the avenue still a tally, then again with all
+four. The two 800-game runs are **byte-identical**, in the report and in every
+row of the 764 KB JSON. So the whole of the move above is the three buildings,
+and the avenue is correctness the sweep **cannot see** at this sample — no city
+in 800 games ever lost its avenue. No arm file is kept, because it would be a
+copy of the era report and the byte-identity is the finding; the avenue is
+pinned by a unit test instead (*an avenue that is gone is widened again, and a
+second one is not*, which goes red against the old line). Eleven and a half
+minutes to learn that, and worth it: the alternative was a note claiming four
+fixes behind one number.
+
+**Two notes on comparability.** Era 31's report has no "rules that fired" row,
+because that line was added to the tool after era 31 was measured (`7d7a279`) —
+the row is the instrument growing, not the change. And era 31 was an **identity**
+for singleplayer (measured byte-identical to era 30 in all four configurations),
+so era 32 is the first single-seat movement since era 30. `region-era31.md` is
+**void** under this era: the four-seat re-measure is 2,000 games and about an
+hour, so it is filed as an item rather than run here, and the `region` GATE —
+10 games × 5 arms × 2 configurations, 222 s of 300 — is green and wrote no
+report, which is the floor that stops a sample overwriting an era.
+
+Suite **2,255 twice** (+3). The era bump is what made the suite red until the
+sweep landed: `test/rules.test.js` holds *every balance era has a sweep report
+that justifies it*, which is the tripwire that stops an era existing without a
+measurement — and it fired exactly as intended, in the same commit.
+
+### slice-CG63b/CG63c: the record says what it wrote, and a placement is undoable (2026-11-17)
+
+Two halves of one field list, because one `SAVE_VERSION` bump pays for both.
+
+**CG63b — a placement is undoable.** CG63 made `placeBuilding` *clear* the
+record, and said why: the rewind writes tile layers, and the building is a
+record in `state.buildings` pushed outside the transaction, so rewinding its
+commit would restore the owner and zoning bits and leave the building standing
+on ground it had just been given back. One integer fixes that — `building` on
+the record — and `undoLast` puts the owner and the zoning back, clears the
+footprint's `buildingId`, and drops the record through G6's own
+`dropBuildingRecord`. **The other direction stays refused, and the asymmetry is
+the point**: undoing a placement takes away a building that is one command old
+and has no history; undoing a *demolition* would have to invent a level, a
+condition, an occupancy and an age that are gone.
+
+**CG63c — a record that no longer describes the ground.** Before this, the only
+staleness `undoLast` could see was a change of **owner** — and ground changes
+without changing hands. The record carries `values` now, what the action wrote,
+parallel to `previous`, and the rewind is refused unless every tile still holds
+it. Only the **last** write to each tile and layer is compared, because a
+transaction may stage the same pair twice and the earlier values were never
+meant to be on the ground at the end. The test drives the case end to end
+through the request lifecycle: seat 1 paves a road, seat 2 asks for it to go,
+seat 1 agrees, **seat 2 pays** — and seat 1's undo would have written the
+pre-road values over ground that is already clear and taken a refund for a road
+somebody else paid to remove. It is refused, and the record is spent rather than
+left to be tried again at every key press.
+
+**`RESULT.CHANGED`** — "That ground has changed since then" / "Grunnen har
+endret seg siden da". Its own code, because *nothing to take back* and *that is
+not the city you left* are different things to be told, and because
+`NOT_OWNER` is about who owns it. `test/i18n.test.js` is what made that three
+files instead of one.
+
+**The four places, as the rule says.** `copyUndoRecords` in `engine/state.js`,
+`writeState` (both new fields appended *after* the ones already there, because a
+hash is an ordered field list), a migration **9 → 10** that drops the records —
+`values` read off the ground today would make a stale record look fresh, which
+is the exact defect CG63c refuses — and a fixture re-pin: **founding 14 of 15
+hashes, two_player 11 of 13**, era 32, no event drift. `HASHED_FIELDS` does not
+change, which is why the two-file rule cannot see this one.
+
+**A row that pinned a compromise outlived the compromise.** CG63's own test *"a
+building placed after a road leaves nothing to undo"* asserted the limitation,
+and it is rewritten as the rule the rest of the tools already had: the building
+placed last is what undo takes back, and the road stays.
+
+**Measured.** Suite **2,262 twice** (+7: four for the two halves, three for the census the sweep asked for). `quick` 154 s of 240 — the migration's
+set — and `play_smoke` drives the pair by hand in four configurations: place a
+park from the build menu, **Undo takes it back**, place it again, bulldoze it.
+`ui_smoke` and `play_smoke` together came to **365 s of a 360 s budget**, which
+is the fifth time M2's rule has fired: `screens` is split into `screens`
+(`ui_smoke`, 227 s of a new 300) and **`hands`** (`play_smoke`, 149 s of 210).
+The split is the honest reading of the pair — `ui_smoke`'s four readings are
+247/197/181/216 with no new rows since CG28, which is the box, while
+`play_smoke` went 111 → 149 on three blocks in two days, which is content. Two
+documents and two tests had to learn the new set: `test/gates.test.js`'s
+`SMOKE_SETS`, and `test/docs.test.js`, whose word list stopped at "sixteen" —
+*prose that carries a number about the code goes stale in silence*, which is
+that test's own comment and which caught this.
+
+**And the sweep that followed found a refusal nobody can be given.** Adding a
+result code raised the question of what would have caught one that was declared,
+translated and never returned — and the answer was nothing: both of
+`test/i18n.test.js`'s censuses are about the SENTENCE (every code has words,
+every string has a code). A third direction, counting `RESULT.<NAME>` across
+`engine/`, `server/`, `shared/` and `worker/` through the comment-and-string
+stripper, says **`MODE_FORBIDDEN` is produced zero times** — declared in slice
+1.3, worded in both catalogues, listed in `specs/plan.md` beside the seven that
+work, and unreachable for the life of the project. It is Wave 6.1's refusal,
+waiting for the five mode commands that are constants with no handler, so it is
+allowlisted with that reason rather than deleted; every other code has exactly
+one producer, which the census now holds. The excuse has its own row too, so it
+cannot go stale, and a third row verifies the counting on planted sources —
+including that a code named only in a comment or a string does not count as a
+code path.
+
+The native client mirrors none of the four paths, but **hashed state moved**, so
+the build hash does and a stale native build is refused at the door;
+`PROTOCOL_VERSION` is unchanged and `SAVE_VERSION` is 10.
+
+### slice-CG64: one call, one change — and the clock gets a lever (2026-11-17)
+
+`tick(12)` was **twelve** notifications on the in-page session and **one** on
+the worker's mirror, which is the seam the browser actually plays on and the one
+the native client follows. The two are meant to be member for member the same,
+and fastengine filed it as a P4 because nothing shows it to a player: the page's
+clock asks for one tick, and the gates that batch read `state.tick`.
+
+**It is worse than cosmetic, though, and the reason is two slices old.** Since
+CG29 `game.js` pushes alerts and plays cues on every change it is handed, and
+since CG28 it advances the trend arrow's **baseline** on every change that is a
+tick. So a 400-tick catch-up — which `save_smoke` and `mvp_acceptance` both do —
+did that work four hundred times on one seam and once on the other, and a
+listener written against one of them is wrong on the other. `session-local.js`
+calls the reducer directly in the loop now and announces after it, with every
+tick's events and the final tick, exactly as the mirror does. The test is the
+item's own claim rather than a count: **both seams, one change, same command,
+same result, same tick, same events, same hash.**
+
+**And the sweep found a gate going red for the weather.** Running `quick`
+turned up `worker_smoke`'s two arms at **201 vs 202 ticks** — then three runs
+alone, all green at 201, which is what `a-gate-run-is-exclusive` costs every
+single time (the box had another session's seven `node --test` processes and ten
+MSBuild workers on it). The race is real and pre-existing: the gate's first act
+is `CITY.pause()`, and the clock has been running at 400 ms a tick since boot,
+so *whether a tick lands before the pause depends on how busy the machine is*.
+A pause from inside the page is always one tick late.
+
+`?paused=1` starts the clock stopped, threaded the way every other boot flag is
+(`config.paused` → `startGame`'s `given`, never the engine's options, which are
+hashed state). `worker_smoke` passes it and its arms now read **exactly 200 and
+200** with one hash, instead of 201 and 201 by luck. One lever, one reader, and
+the gate is 9.5 s instead of 15.4 s because no clock runs beside the script.
+`quick` is **141 s of 240** with all eight green.
+
+Suite **2,263 twice** (+1). The build hash does not move — this is `client/`,
+which is why a client-only fix cannot refuse a native build — and
+`PROTOCOL_VERSION` and `SAVE_VERSION` are unchanged.
+
+### slice-CG9: a soft refusal answers the post it is about (2026-11-18)
+
+The room refuses the commands over **20 a second** as a result, never a
+disconnect — and the client resolved its **oldest** pending post with that
+refusal. The room refuses the *newest* commands, so every answer after the
+first refusal was somebody else's. fastengine captured it on a real room: a
+joiner sent 27 commands in a second, 7 were refused, **posts 2–8 were resolved
+`rateLimited` for commands the room had applied**, the rest were answered a
+frame late, and the last post was left pending **for ever** (`pending` stayed
+1). A promise that never settles is a hang; it was filed P3 only because a hand
+is slow — a drag is one `runs` command.
+
+**The post has a name now.** The client puts an `id` on each command it sends,
+beside the command and never inside it — what is inside a command reaches the
+reducer — and the room echoes it on `refused{soft, of:"command"}`. A refusal
+that names no post answers none and is counted as a soft refusal, which is the
+path `of:"resync"` has taken since CG7: the client and the room are one build at
+the door, so a command refusal always carries one, and guessing is exactly what
+spent the wrong post. No `PROTOCOL_VERSION` bump — the field is additive on a
+message both sides of one build agree about — and nothing hashed.
+
+**A double has to be as lossy as the real thing.** CG7's own test pushed a
+hand-written `refused{soft, of:"command"}` with no id, so it hung the moment the
+client started matching: the test file is the one place where a refusal is
+written by hand rather than by the room, and all three such pushes now carry the
+id. That is the second time this project's socket double has had to be taught
+what the wire really sends.
+
+**And the end-to-end gate did not exist.** Nothing in the project drove the
+per-second command limit over a real wire: the unit tests run on a double, and
+`room_soak`'s clients are hand-rolled sockets with no posts at all. `room_smoke`
+is the only place where a real page, the real transport, a real socket and the
+room's own limiter meet, so the burst lives there — twenty-five commands in one
+second, measured as a **race against a timeout** rather than awaited, because
+`Promise.all` on the defect would simply hang the gate. It reads *every post in
+a burst over the limit is answered (0 never answered)*, **19 ok and 6
+rateLimited of 25** against a limit of 20 — the bound rather than a guessed
+number, because the room cannot have applied more than its limit in one second
+and a command sent just before the burst falls in the same second — and *nothing
+left pending afterwards*.
+
+**Which is how the sweep found that `room_smoke` had been red for three days.**
+CG47's first-run controls card shipped on 2026-11-15; it is a dialog over the
+HUD that swallows the next click, and five browser gates each learned to dismiss
+it in their own helper. This one was missed, and `room` is not in the set a
+slice runs, so nobody saw it: the gate died on an intercepted camera click
+**87 checks in**, and the three days of slices since all went out on a gate that
+could not finish. Dismissing it after the load is not enough either — there are
+thirteen contexts in this file and several are opened outside `openClient` — so
+one `newContext()` helper writes `controlsCard: false` into the settings before
+the page loads, and every context in the gate goes through it. **137 checks, all
+green**, `room` 328 s of 360.
+
+**One more instrument, found the same way.** `room_churn` failed inside `wire`
+and passed alone: *both clients saw the same stream once both were in it* was
+`|a.frames - b.frames| <= 2`, which measures **how long the join took** rather
+than the stream — on a loaded box it is three. It subtracts the frames `a` saw
+before `b` existed now, which is the claim the comment always made, and the
+tolerance is one beat. `wire` is **111 s of 180**, both green.
+
+Suite **2,265 twice** (+2). `client/` and `server/` only: the build hash does
+not move.
+
+### slice-M16: one way to put the first-run card away (2026-11-18)
+
+CG9's round found `room_smoke` red for three days behind CG47's controls card.
+This is the class behind that: the dismissal had been **copied into fourteen
+gate files, forty-two times**, each one a hand-written
+`document.querySelector("#controls-dismiss")?.click()` after a load. Six of
+those copies were in `room_smoke` — and it was red anyway, because the card is
+up before a gate's first click and none of the six covered the contexts that
+mattered. Forty-two copies of a precondition are forty-two chances to be one
+click late.
+
+`tools/lib/firstrun.mjs` is the one implementation, and it has two shapes
+because the gates have two needs: **`cardOff(context)`** writes the setting
+before any page in that context loads, so the card never exists — one call
+covers every page the context will ever open — and **`dismissCard(page)`**
+clicks it away on a page already open. A gate that MEANS to meet the card calls
+neither, which is why the guard bans the dismissal rather than the selector:
+`play_smoke` has a row that must meet it, and `reach_smoke` and `a11y_smoke`
+measure it.
+
+**Two guards, because the class has two directions.** *One way to put the card
+away, and the gates share it* fails on any gate that inlines the click again.
+*A gate that opens the game puts the card away, or says why not* fails on a gate
+that loads `index.html`, clicks, and never puts the card away — with an
+allowlist of five whose subject IS the card, or which never click. That second
+one found `tools/street_proof.mjs` doing it a **third** way, by the button's
+LABEL — which is right there and is in the allowlist with the reason: it is not
+a gate, and it photographs other worktrees, including ones from before the card
+existed, whose ids and wording differ.
+
+**And then the gate got faster and a seat race fell out.** With 42 page
+round-trips gone, `room_smoke` reached its eight-browser block before the seats
+five earlier blocks had released were free: *"Every seat in that room is
+taken"*. A closed tab holds its seat for two minutes, which is right for a
+player whose train is in a tunnel and impossible for one process playing twenty
+pages. Two halves: `closeClient` **leaves the room** before closing the context
+— a command, so the room frees the seat at once, and it is what a player does
+rather than what a crashing tab does — and the gate's own server holds a seat
+for **15 s** rather than two minutes, which still outlives the only thing the
+hold is asked for here (a reload coming back to its own seat, CG25). Five
+teardowns now leave, four of them pages rather than clients.
+
+**And the same question of the rest of the harness, measured not guessed.**
+"Wait for the city" is **35 copies across 14 files** with three error messages
+and timeouts between 30 s and 60 s; `chromium.launch` has **20 sites in four
+shapes**, and **five picture tools pass only `--no-sandbox`** where fourteen pin
+`--use-gl=swiftshader --enable-unsafe-swiftshader` — which matters because every
+frame time and every picture this project argues from is SwiftShader's. A probe
+settled whether that is a defect: both launches get
+`ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)`
+on this box, with the flags and without them. So it is an inconsistency with one
+place to fix it rather than five pictures off another rasteriser, and it is
+filed as **M17** with the counts and that measurement in it.
+
+**Measured.** Suite **2,267 twice** (+2, both guards). Every set that owns one
+of the fourteen gates: `quick` 151 s of 240, `access` 198 s of 360, `hands`
+149 s of 210, `screens` 212 s of 300, `budget` 272 s of 330, `skin_shots` green,
+and `room` **148 s of 360 with 137 checks** — against 328 s on the same content
+yesterday, because forty-two dismissals and a held-seat wait are what the gate
+used to spend its afternoon on.
+
+### slice-CG10: the same missing route, sixty times a second (2026-11-18)
+
+**`client/life/services.js` is one of the four paths the native client mirrors
+(`client/mirror.js`, `client/world/`, `client/life/`, `worker/sim-host.js`), so
+fastengine has this change to follow — and they found it, and did it first.**
+
+`muster()` runs every frame, and an errand with no route was searched again on
+every one of them: an outbreak no clinic can drive to, a crime beat in a road
+island, a station on the wrong network. `vehicle()` tries up to eight starts ×
+eight ends, so **64 `routeBetween` calls of up to 20,000 pops each, sixty times
+a second**, for an answer that cannot change — because the lane graph is fixed
+for a `createServices` object's life (`scene.js` builds a new one on
+`worldChanged`), so a search that failed fails again.
+
+Two sets inside `createServices`: `noLeg` keyed by the two link ids, which is
+exactly what `routeBetween` reads, and `noErrand` keyed by the two points, which
+saves the `nearestLinks` fan-out as well. Neither key carries the KIND, because
+a road an engine cannot drive is a road an ambulance cannot drive either. And
+nothing is remembered about a journey that SUCCEEDED — that answer is the
+vehicle itself.
+
+**Measured, the same city back to back, twice.** On the saturated 96 (3,120
+links): **mean 7.654 ms → 0.104 ms**, p95 9.874 → 0.381, max 17.866 → 0.665,
+with an **identical fleet** — 1 engine, 11 patrols, 2 ambulances — which is the
+"no answer changes" half of the claim and the half that would be worth nothing
+asserted. On `lanes_dump`'s own deputy 64: **2.006 → 0.391 ms mean**, 4.319 →
+0.864 p95, and about **twenty unroutable errands a frame** are what the
+difference is made of (2,412 skipped against 276 searched over 120 frames).
+fastengine's port measured 4.2 → 0.49 ms on their box; this is the same shape on
+this one.
+
+**The ladder is a gate's output from now on.** `lanes_dump` prints the services
+step — mean, p95, max over 120 **warm** frames, with the searches and the skips
+beside it, because a time with no `skipped` in it cannot say whether the city
+even has an unroutable errand — and fails over **1.5 ms mean**. That threshold
+is measured rather than guessed: 3.8× under the new mean and **it fails the old
+code**, which is the only way to know a tripwire would have caught the thing it
+is for. `lanes` 48 s of 240, `budget` 294 s of 330, `render` 7 s of 60.
+
+**The test's own fixture had to be measured too.** The first cut stranded a
+station on the road row `test/services.test.js` already used for its
+"another network" test — and the station answered the fire anyway, because that
+row is a dead-end stub whose links have no `next`, so `vehicle()`'s filter
+dropped them and its eight-wide fan-out reached the town five tiles away. The
+island is a RING now. `nearest-lane-is-often-a-stub`, from the other end.
+
+**And the class is closed, not filed.** The sweep asked the same question of
+every other module in `client/life/`: `routeBetween` and `nearestLink` appear
+**twelve times in `services.js` and zero times in the other six**. Boats, trains
+and planes walk routes computed once at construction and `update(dt)` only
+advances them; the ambient traffic has no errand to route at all. So this was
+the only per-frame search in the lane, and there is nothing to file behind it.
+
+Suite **2,269 twice** (+2: the missing route is searched once, and a route that
+does exist is still found after the cache has an opinion). `client/life/` only —
+no hashed state, no build hash, nothing on the wire.
+
+### slice-M17: one launcher, one way to wait (2026-11-19)
+
+M16 took 42 copies of the first-run card's dismissal out of fourteen gates and
+its sweep counted what else had grown the same way. Both were measured before
+being touched, and the numbers are the argument:
+
+- **"Wait for the city": 34 copies across 14 files**, in three shapes — 24 at a
+  60 s timeout, 9 at 90 s, one spelled `60_000`. It is the first thing a browser
+  gate does, and the line that decides what the gate SAYS when the page does not
+  boot; copied 34 times, that was three different things.
+- **25 `chromium.launch` calls in four shapes.** Fourteen pinned
+  `--use-gl=swiftshader --enable-unsafe-swiftshader`; **five of the tools that
+  take PICTURES passed only `--no-sandbox`** (`compare_sheet`,
+  `palette_compare`, `street_shots`, `sun_shots`, `style-sheet`); one added
+  `--disable-dev-shm-usage`; `screenshot.mjs` had its own list; and
+  `tools/lib/pixdiff.mjs` — a *shared helper* — had a fifth.
+
+`tools/lib/browser.mjs` holds all of it now — **renamed from `firstrun.mjs`,
+because a module that launches Chromium and waits for cities is not "the
+first-run card" any more**, and 27 importers is the cheapest this rename will
+ever be: `launchArgs`/`launchBrowser`,
+`waitForCity(page, timeout?)`, `started(page, timeout?)` — the wait and the card
+in one call, which is what 28 of the 34 sites wanted — and M16's `cardOff` and
+`dismissCard`. **Two gates had already invented `started` privately**,
+`a11y_smoke` and `lobby_smoke`, with the reason written out in both; their
+copies are gone and the reason is in the shared one. Four guards in
+`test/tools.test.js` now hold the four shapes.
+
+**What the rewrite cost, which is the interesting part.** The suite caught two
+things I did not:
+
+1. **Ten dead imports.** Every call site became `started(page)`, so ten gates
+   imported `dismissCard` and never used it — *no module imports a name it never
+   uses* went red on my own slice, which is the guard from
+   `a-dead-declaration-fences-dead-imports` earning its place again.
+2. **A name collision `node --check` cannot see.** `offline_smoke` has a local
+   `const started = await offline.evaluate(…)`, which shadows the import for the
+   whole module — so the call eight lines ABOVE it hit the temporal dead zone:
+   *"Cannot access 'started' before initialization"*. Syntax-checking every file
+   passed; running the gate is what said so. The local is `offlineCity` now, and
+   a scan for the same collision across every file that imports the helper found
+   no others.
+
+The third thing was M16's own guard going red for the right reason: a gate that
+calls `started(page)` has put the card away without ever naming `dismissCard`,
+so the guard had to learn the helper it was written for.
+
+**Measured.** Suite **2,271 twice** (+4 guards, −0 behaviour). Every set that
+owns one of the twenty-five files: `quick` 150 s of 240, `access` 152 of 360,
+`hands` 104 of 210, `screens` 244 of 300, `room` 153 of 360, `budget` 289 of
+330, `lanes` and `render` green.
+
+**`shots` passed all nine checks and its TIME is void**: 662 s of a 390 s
+budget, measured while another session was building llama.cpp — two `cc1plus` at
+100% and a load average of **26.4** on a twenty-core box. That is
+`a-gate-run-is-exclusive`, and a budget read against a compile is not a finding,
+so nothing is restated from it; it wants one run alone. Every gate in the set is
+green, which is what the slice needed to know. The five
+re-flagged picture tools are the ones worth watching, and the probe from the
+sweep says why they are safe: both launches get
+`ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)`
+on this box, so pinning the flags changes which Chromium default they would
+survive, not which rasteriser they use today.
+
+### slice-M18: the controls nobody ever pressed (2026-11-19)
+
+The round asked for omissions "including user scenarios not covered by a test",
+so the sweep got an instrument instead of a guess: **`tools/control_census.mjs`**
+opens the real page, opens every panel a player can open, lists every button,
+input and select in the DOM, and crosses that against the SOURCE of every gate.
+`reach_smoke` asks whether a control can be *reached*; this asks whether any
+gate ever *presses* it and looks at what happened.
+
+**99 controls on the page. Four real gaps**, each hand-verified, because the
+census both over- and under-reports and knowing how is the whole skill of
+reading it: a gate that enumerates a family from the DOM names none of it
+(`ui_smoke` reads the thirteen overlay names off the page), a templated selector
+proves a gate can press SOME member of a family and not this one, and two pad
+buttons are driven by CLASS, which the census does not read. All three rules are
+written into the tool.
+
+1. **The five funding dials had never been turned by any gate.** `CMD_SET_FUNDING`
+   has its own tests and the budget drawer has offered Lean/Normal/Generous per
+   service since T6 — and nothing had ever changed one. That is the half of the
+   budget a player spends every game. Driven now through the DOM's own `change`
+   event (`select.value = x` fires nothing, which is the trap a hand-written
+   version falls into first): **5 of 5 reach the city**, and the drawer reads
+   back what the city holds.
+2. **Six camera buttons were the untested MIRRORS of six tested ones.** The list
+   had `pad-left`, `pad-down`, `rotate-left`, `tilt-up`, `zoom-out`; the cluster
+   has eleven buttons. A pair with one side driven can ship with the other
+   side's sign inverted — which is the shape of CG42, in this very cluster — so
+   the mirrors assert the DIRECTION: rotate right turns the other way, tilt down
+   lowers the pitch, zoom in makes the span smaller.
+3. **The hand (`#camera-hand`) had never been pressed at all.** It is a LATCH,
+   not a mover, so a row asking whether the camera moved would have passed on a
+   button that does nothing: the claim is the one the button makes — the latch
+   flips, `aria-pressed` follows it (ruling 028), and pressing again puts it
+   back.
+4. **Save/load slot 3, and slot 2.** `SLOTS.manual` has had three members since
+   the drawer was built and the gate drove `slot1` and the autosave. A player
+   who keeps three cities is the reason there are three, and the question one
+   slot cannot ask is whether they are SEPARATE — so the two are saved five
+   ticks apart and read back at **tick 611 and 617**.
+5. **The Avenue tool had never been dragged by a hand.** The deputy lays them,
+   the reducer tests `kind: "avenue"`, `reach_smoke` clicks the button — and a
+   tool posting the wrong `kind` would be charged as a road, built as a road and
+   pass every test in the project. Nine avenue tiles beside thirteen plain road
+   tiles, in all four configurations.
+
+**And the slot block taught the lesson the hard way, again.** Written where it
+read best — beside the other slot rows, two hundred lines earlier — it filled
+every slot and turned *"an empty slot is disabled on the load row"* red: a step
+that changes the city changes what the steps after it can ask. It sits after
+that claim now, with the reason in a comment.
+
+**Measured, and two of the three runs are void.** `ui_smoke` alone: **240
+checks, green**, including the eight new rows. `play_smoke` alone: green,
+including the avenue in all four configurations. `save_smoke` alone: green with
+both slot rows. The SET runs are a different story: `screens` and `hands` both
+failed on a **60 s page-boot timeout** at load average **28.4**, with a
+sibling's `retromulticiv` at 453% CPU and **fastengine's own native citygrid
+client at 337%** on the same box. A gate run is exclusive; those two readings
+are the weather, not the slice, and the gates want one run each on a quiet
+machine before their budgets are read again.
+
+The census is kept as a tool rather than made a gate, precisely because it needs
+a human read — and it is named in the `review-round` skill, which is where the
+question comes from.
+
+**And it has only seen a singleplayer page.** Those 99 controls are what
+`index.html` has with no room behind it; a ROOM adds the roster, the inbox, chat,
+kick, ready, start, the away button and the ask panel, and not one of them was in
+the 99. `room_smoke` drives many of those — but "many" is exactly what a census
+exists to replace with a number, so one run with `?join=` beside a real room is
+filed as the next step.
+
+### slice-M18b: the census in a room (2026-11-19)
+
+M18's census had only ever seen a singleplayer page — 99 controls, none of them
+a room's. `--room` hosts a room by pressing Host on a page, the way `room_smoke`
+does, and joins it with a second page: **113 controls**, and two gaps behind the
+fourteen a room adds.
+
+- **Two of the three standing answers had never been pressed.** `approve` was
+  driven (X3b's own gate line) and `manual` and `decline` were not — and those
+  two are the ones a player reaches for when a neighbour is asking too often.
+  *"Always say no"* is the answer the feature exists to make possible without
+  being at the keyboard. All three are pressed now, read back off the city, and
+  the control's `aria-pressed` with them.
+- **`#ask-cancel` had never been pressed by anything.** The panel has three
+  buttons and two were driven; the third is the one that must leave nothing
+  behind. Both halves are asserted: no request filed and the panel closed, and
+  then **the next refusal opens it again** — because a cancel that left `asking`
+  armed would file the OLD tiles on the next Ask.
+
+**And the census learned a third shape of "covered".** It was reporting the five
+funding dials M18 had just covered, because that block presses them with
+`select[data-service]` — an attribute selector with no value, which covers every
+member of the family by construction. That is now one of the three forms it
+reads, beside a literal selector and a value named anywhere; a TEMPLATED
+selector still counts only when the gate also names the value, which is the rule
+that surfaced slot 3.
+
+`room_smoke` green, 142 checks.
+
+### slice-CG68b: the autosave the plan promised and no client had (2026-11-19)
+
+`specs/plan.md` §2.7 has said the city autosaves "on visibility loss" since the
+plan was written. **There has never been a `visibilitychange` listener in the
+client.** CG68 is what made that matter rather than merely untrue: a session's
+first autosave waits a game YEAR on purpose — so that starting a city cannot
+take the one you were playing — which leaves the tab closed inside that year
+losing everything done in it.
+
+`shouldAutosaveOnLeaving(tick, lastSavedTick)` is the departure's own question:
+not "has a year passed" but "has anything happened at all", with CG68's rule
+untouched — **no baseline means wait**, so a city just started or just loaded
+and then hidden writes nothing.
+
+**`visibilitychange` and not `pagehide`/`beforeunload`, deliberately.** The write
+is an IndexedDB `put` and no browser waits for an async write on unload; a
+record half-written at the door is worse than none. A hidden tab is still alive
+and the write finishes, and the page lifecycle fires this one first anyway, so a
+closing tab is covered on its way out.
+
+**Then the gate caught the first cut re-opening CG68 at the door.** The row read
+`autosave at 402 → 11`: a fresh city, hidden after seven ticks, had replaced a
+four-hundred-tick autosave with eleven ticks of nothing. The risk is not
+symmetric — losing a long city is a disaster and losing one you poked at for
+thirty seconds is not — so a departure **updates this city's autosave and never
+claims the slot from another one**. `autosaveIsThisCity(summary, state)` is that
+question, with identity as cheaply as it can honestly be had: an empty slot is
+anybody's, a different seed or map size is somebody else's, and a record further
+on than we are is a longer game than ours (which also covers the same seed
+played twice, in the safe direction).
+
+**Measured.** Suite **2,274 twice** (+6: three for the departure rule, three for
+the slot's ownership). `save_smoke` has three rows and they are the three cases:
+*hiding a fresh tab does not take the long city's autosave* (402 → 402),
+*hiding the tab writes the autosave of the city whose slot it is* (402 → 411),
+and *hiding it again with nothing played writes nothing*. The hide is
+**synthetic** — `document.visibilityState` is read-only, so the property is
+redefined and the real event dispatched — and what that does and does not prove
+is written beside it: it proves the listener exists, reads the state, applies
+CG68's rule and writes; it does not prove the browser fires the event, which is
+the one part no gate can test and the spec can.
+
+**The box, for the record.** This round ran at load average **19 to 51** with a
+sibling's `retromulticiv` at 453% CPU, fastengine's native citygrid client at
+337% and another session's headless Chromium pair at 430% each. Every gate was
+green when run alone — `save_smoke`, `room_smoke`, `update_smoke`,
+`control_census` — and two SET runs (`quick` 224 s of 240 with an
+`update_smoke` that passes alone, and `screens`/`hands` earlier) are void for
+timing and for failures alike. A gate run is exclusive, and nothing is restated
+from a reading taken beside somebody else's build.
+
+### slice-CG11/CG12/CG13: three renderer bugs the native port copied (2026-11-19)
+
+fastengine found these three while porting our renderer and fixed them in their
+own; ours had them all. **`client/world/retaining.js` is one of the four paths
+the native client mirrors**, so CG13's half of this is one for them to follow
+back.
+
+**CG11 — one pole and one arm per chunk, however long the street.**
+`baker.js`'s `partOf` kept `matrix.elements` **by reference**, and every caller
+reuses one `Matrix4`: `bakeWires` makes one and calls `makeTranslation` per pole
+and per arm. So every part in a bucket shared the LAST translation. The fix is a
+copy in the baker rather than a matrix per caller — sixteen numbers per part is
+the price of a caller not having to know.
+
+**Proved in the page, because `baker.js` imports three and node cannot load
+it.** `client_smoke` bakes two unit boxes with one reused matrix at two
+translations and reads the merged geometry's x extent: it must span ~101 and it
+spanned **100..101 with 72 vertices** against the old baker — two boxes' worth of
+geometry stacked at one place, which is the defect in one number. A unit claim,
+run where the unit lives.
+
+**CG12 — `trim` ignored its second distance.** It took one and both callers in
+`streets-l3.js` pass two, so both ends were cut by the FIRST. Two consequences,
+and both are written in those callers' own comments:
+
+- a kerb at a **seam** must not be trimmed at all (ruling 043 — trimming there
+  leaves a tile-wide hole wherever an avenue becomes a street), and it was being
+  cut by the junction's frontage whenever the FAR end was the junction;
+- a road patch asks `trim(pts, at, runLen - at - 3.5)`, which reads as "start at
+  `at`, 3.5 m long". A symmetric cut around `at` made that **24 m on a 40 m run —
+  seven times the length**, a resurfaced street rather than a patch, and on any
+  run shorter than twice `at` it came back EMPTY, so the patch never appeared.
+
+**CG13 — the wall had no top.** The coping band is supposed to sit between the
+wall's face and the kerb, and it asked for the matching point of the parallel
+line with `line.indexOf(run.points[k])` — but `retainingRuns` returns COPIES, so
+the answer was **−1 every time** and the fallback put the band on the wall's own
+line. Every embankment in every city, for as long as there have been walls. The
+runs carry `at` (which point of the line each came from) now: an index is
+cheaper than a search and cannot be −1. The test asserts the property the caller
+needs — `line[p.at]` is the point `p` was made from — and also that `indexOf`
+still cannot work, so that if the copies ever go, the rule can go with them.
+
+**Measured in pictures**, same cameras, the two gates that aim at this geometry:
+`smoke-S18-wall1-after.png` moved **1,126 px of 921,600 (0.12%) in a 900×147
+band** — the coping, the length of the wall — and `smoke-S3-corner.png` moved
+**5,589 px (0.61%) in 975×373** — the kerb at the junction and the patches.
+`street_shots`, `embankment_shots`, `render` and `lanes_dump` all green, suite
+**2,279 twice** (+5: four for `trim`'s two distances including the patch the
+caller actually asks for, one for the run's index).
+
+**The box, again.** Load average 15 with somebody else's headless Chromium at
+841% and `overworld` at 364%, so the quiet-box budget pass that four sets are
+waiting for is still not possible. Pixel counts and pass/fail are not
+load-sensitive; nothing in this entry is a timing.
+
+### slice-M18c: the lobby's census, and the two rows it found (2026-11-19)
+
+The census has now seen all three modes. The lobby — the only screen every
+player sees — holds **71 controls**, and two gaps:
+
+- **`#watch` ("Just watch") had never been pressed.** `room_smoke` made its
+  watcher with `?watch=1` in the URL; the BUTTON beside Join, which is the only
+  way a player reaches spectating at all, had nothing on it. It now joins the
+  way a player does — open the lobby, type the code, press Just watch — which
+  also proves the button carries the code from the same field Join uses.
+  Unchanged: a watcher sees the city, takes no seat, and has **0 tools and 15
+  overlays**.
+- **Six volume buttons had never been pressed**: Quiet/Normal/Loud (and Off) for
+  effects and for ambience. The mixer's model is pure and tested and the Sound
+  on/off toggle is driven (CG60, CG61) — the levels a player actually sets had
+  nothing at all. A level stored in `localStorage` and never passed to the buses
+  is ruling 026's failure with a volume knob on it, **and nothing could see the
+  difference from outside**, so `mixer.levels` is a read-only projection of what
+  `update` was last given. All four levels on both buses reach it: `0`, `35`,
+  `100`, `70`.
+
+**And the first cut of that row said three choices where `LEVELS` has four.**
+Off is a real choice — a player who wants the city quiet but the clicks audible
+turns ONE bus off — and the count comes from the model now rather than from a
+number typed into the gate, which is the lesson two blocks above it in the same
+file.
+
+`ui_smoke` **250 checks**, `room_smoke` green, suite 2,279 twice.
+
+### slice-CG14/CG15/CG16: three more the native port copied (2026-11-19)
+
+**`client/life/` is one of the four paths the native client mirrors, and two of
+these three are in it** — so `Trains.Pose`, `Boats.Pose`, `Planes.Pose` and
+`Boats.Update` are fastengine's to follow, and they have already done it.
+
+**CG14 — trains, boats and planes were culled on one axis.** `pose` compared
+against `bounds.z0` and `bounds.z1`; `visibleBounds` returns `x0, x1, y0, y1` —
+its second axis IS the world's z, named y because the box is a tile rectangle.
+So the comparison was against `undefined`, every `<`/`>` was false, and nothing
+was ever culled on that axis: a train ten screens above the viewport was posed
+every frame. `traffic.js`, `pedestrians.js` and `services.js` all had it right,
+which is what made it invisible — the three that were wrong were the three
+nobody compared.
+
+**CG15 — every ferry sat ten seconds at its dock when the page opened.** The
+first frame of a session has no previous one, so `dt` is 0; a vessel starting at
+`at = 0` then satisfied `at <= 0`, which is the ARRIVAL test, turned round and
+set `waited = dwell`. A frame with no time in it has not arrived anywhere. The
+test measures what a player sees — where the ferry is one second in, with a
+zero-length first frame and without one — and goes red against the old code.
+`sail` is unaffected and the comment says why.
+
+**CG16 — the chunk under the camera was given up after all.**
+`KEEP_STREET_CHUNKS = 1` and its comment say the walker's own chunk is never
+dropped ("a street view of unbaked instanced boxes is not a cheaper picture of
+the same place, it is a different place"), and the ladder's first rung read
+`> 0`. `AGAIN` only decides whether a rung REPEATS, so a plan that already asked
+for one chunk dropped it at the first `stepDown` and `chunkCeiling` remembered 0
+for that view — at medium over the saturated 64's centre the four chunks shed to
+1, then to 0, and the street stayed instanced. The rung is clamped at
+`KEEP_STREET_CHUNKS` now: one number, two readers. A view too far out for baked
+streets at all is still 0, by the resolvability gate, which is a different
+question from the budget's — and that is its own test row, because a clamp that
+forced a chunk at city zoom would be a worse bug than the one it fixed.
+
+**Measured.** Suite **2,282 twice** (+3). `transport` — the four gates that
+photograph rails, harbours, ferries and aircraft — **all green**; `render` 8 s of
+60; `lanes_dump` green. The transport set read 340 s of a 330 s budget at load
+average 13.5, which is the box again and not a finding.
+
+### slice-M18d: the lever nobody pulled (2026-11-19)
+
+The control census has done three modes, so the sweep took the other axis: the
+**seventeen URL levers**, and which of them no gate drives. Sixteen are driven
+somewhere — `life` and `seed` and `size` by eighteen gates each, `lock` by ten,
+`worker` by five, down to `lang`, `seat`, `build`, `watch` and `perfMap` by one.
+
+**`?debug=1` was driven by nothing.** And it is not an inert flag: `main.js`
+**awaits** `runDebugChecks()` inside `boot()`, so a throw anywhere in that
+75-line module does not spoil a report — it stops the city opening. The first
+thing anybody reaches for when the game misbehaves was the one switch no gate
+had ever touched.
+
+`serve_smoke` pulls it now, and the report is worth asserting rather than just
+surviving: it carries **`hashStable`** (the highest-value alarm this project
+has — the same state hashed twice) and the untranslated strings on screen. Four
+rows, 4 s, in the set every slice runs: the city boots at `48×48`, the hash is
+stable, nothing on screen is an untranslated key, and no page or console error.
+
+### slice-CG17/CG18: Escape built, and a watcher could pick up a tool (2026-11-20)
+
+**CG17 — Escape reads as "cancel" and it BUILT.** `setTool` began with
+`handle(cancel(gestures))`, and `cancel` ENDS an open stroke with a `paintEnd`,
+which the controller turns into `commit()`. So changing tool, or pressing
+Escape, in the middle of a drag sent the stroke **with the tool that was in
+hand** — a player who drags a road, thinks better of it and hits Escape has
+built the road. Escape then did it twice over: the branch called `setTool` AND a
+second `cancel`, and the second one was the half that committed.
+
+The two verbs are now distinct, and the difference is the whole fix: `cancel`
+ends a stroke (a lost pointer still has to), **`abandon` throws it away and
+emits nothing**. A tool change abandons, clears `ui.trail` and `ui.start`, drops
+the preview and hides the ghost; `paintEnd` belongs to the release that earns
+it. The test asserts both sides — `abandon` announces nothing and the release
+after it ends nothing, while `cancel` still ends a stroke.
+
+**`onPointerCancel` keeps `cancel`, and that is a decision rather than an
+oversight**: a pointercancel is the OS taking the pointer away mid-drag, where
+the tiles were drawn and committing them is at least defensible. The audit did
+not name it and I have not changed it quietly.
+
+**CG18 — a watcher could pick up a tool, and the post waited for ever.**
+`hud.js` leaves the toolbar out for a watcher and **the controller was never
+told**, so the tool keys still picked one; a stroke then posted a command the
+room DROPS rather than refuses (`submit` returns false for seat 0), and that
+post waited for ever — CG9's shape, from the other end. `watching` reaches the
+controller now and `setTool` is where it is read, so the keys, the toolbar and
+anything reaching in from a console all meet the same answer.
+
+**And the gate row for it was vacuous until it was checked against the old
+code.** The first cut dispatched the keys with a BUTTON focused — the card's own
+dismiss, from `started(page)` — and the controller ignores keys the focus owns
+(ruling 028, CG101), so it passed against the unfixed client too. With
+`#city` focused and the REAL keys (`r a w p l b 1 2 3`; the zones are digits,
+which the first cut also got wrong) the old code leaves the watcher holding
+`zoneIndustrial` and the fixed one holds nothing. **A row that cannot fail is
+worse than no row**, and the only way to know is to run it against the defect.
+
+**Measured.** Suite **2,283 twice** (+1 pure, +1 gate row). `hands` 118 s of
+210, `screens` 193 of 300, `access` 148 of 360, `room` 155 of 360 — all green,
+and all four comfortably inside budget on a box at load average 11, which is the
+quietest it has been in three days.
+
+**And the budget pass four sets were waiting for finally happened**, because the
+box went quiet (load average **5.9**). `shots` reads **304 s of a 390 s budget**
+with all nine green — against **662 s** on 2026-11-19, when a sibling was
+building llama.cpp. The one number that says what three days of readings were
+worth: `embankment_shots` **31.7 s quiet against 98 s under load**, and
+`service_shots` 83 s against 183. Nothing is restated — every set is inside its
+budget on a quiet box, which is what M2's rule asks and what the contended
+readings could not say either way. For the record, all five from today:
+`quick` 154/240, `hands` 118/210, `screens` 193/300, `access` 148/360,
+`room` 155/360, `shots` 304/390.
+
+### slice-CG19/CG20: the diagonal that never existed, and the trackpad (2026-11-20)
+
+**CG19 — there was no diagonal pan by keyboard.** All four arrows are the ONE
+`pan` button carrying a screen-space axis, and the hold map was keyed by the
+button's **id**: holding Up and then Right replaced the Up axis with Right's,
+and releasing either key deleted the single entry so the other, still held,
+stopped too. The same defect was on the cluster's pad, where two fingers on a
+phone can hold two directions.
+
+The handle is the id **and the axis** now, which makes two directions two holds
+and the same direction from a key and from a button one hold — so neither caller
+had to learn a new argument, only to pass the axis on release. And the pans are
+**summed**: two arrows are one pan along the diagonal, normalised so a diagonal
+is not √2 faster than a straight one, and two opposite arrows cancel. Tilt and
+zoom are applied as they come.
+
+**CG20 — a trackpad zoomed like forty mouse notches.** The wheel was a flat
+`1.12` per EVENT whatever `deltaY` said: right for a mouse notch, and a
+two-finger scroll sends dozens of small events a second, each a full step.
+`wheelZoom(deltaY, deltaMode)` reads the distance in the units the event names
+(pixels, lines or pages), turns 100 px into one notch, and caps the result at
+three steps so a kinetic fling or an untested `deltaMode: 2` cannot teleport the
+camera.
+
+**Both were verified against the defect, and the first cut of CG19's gate row
+was not good enough.** Measuring the camera from BEFORE the two presses passed
+on the broken build, because each keydown also applies a tap (`TAP_SECONDS`, so
+a press shorter than a frame still moves) and the Up tap moved z before Right
+replaced the axis. Both samples are taken while both keys are down now, so only
+the HOLD is moving anything — and then the row reads `z` frozen on the old code
+and moving on the new one. The numbers, same gate, same machine:
+
+| | old | new |
+|---|---|---|
+| two arrows held, z moved | **0.000** | 1.83 |
+| one arrow released, the other still down | **stopped** | still panning |
+| ten 10 px wheel deltas | **×3.106** | ×1.120 |
+| one 100 px wheel notch | ×1.120 | ×1.120 |
+
+**Measured.** Suite **2,288 twice** (+5: four for the wheel's units and its cap,
+one for the four arrows' axes). `screens` and `hands` are green; their times
+(300 s and 212 s) were taken at load average 16–31 and are void — this morning's
+quiet readings on the same content plus these rows are 193 s and 118 s.
+
+### slice-pinch: the gesture no gate had ever driven (2026-11-20)
+
+The omissions sweep asked for **user scenarios with no test**, and the phone's
+main zoom was one: `test/input.test.js` has covered the centroid arithmetic in
+`gestures.js` since the recogniser was written — including the classic bug where
+lifting one finger compares the remaining one against the two-finger centroid
+and the map leaps by half the pinch width — but **nothing had ever sent two
+touches to the page**. The arithmetic and the plumbing are different claims, and
+the plumbing is the half a player feels.
+
+Three rows in `play_smoke`'s touch arms, through the same CDP session the border
+pull uses (a constructed `PointerEvent` carries a pointer id the browser has no
+record of, so `setPointerCapture` throws on it): a spread zooms in (28 → 8), a
+pinch zooms back out (8 → 19.7), and lifting one finger moves the map by 0.00
+tiles.
+
+**And writing them found two gate defects and one fact about the layout.**
+
+- **The pinch block borrowed the camera.** A zoom at a centroid *pans*, and this
+  one moved the view by 0.32 tiles — which moved `round(targetX - 0.5)` from 24
+  to 23 and took the pavement out from under a row **600 lines below**, because
+  `cameraWas` is captured after this block and so the restore down there
+  inherited the shift instead of undoing it. It now puts the camera back and
+  checks that it did.
+- **That row never stated its precondition.** "Zooming past the minimum span
+  drops into the street" needs `enterStreet` to find PAVEMENT, under the hovered
+  tile or the middle of the view; with neither, it failed as *"left the camera in
+  city"* and said nothing about why. It asserts the pavement first now, so the
+  next drift says what it is.
+- **`#city`'s centre is not always `#city`.** On a phone-width viewport,
+  entering the street brings up the rail and the inspector and they cover the
+  middle of the canvas — so the wheel meant to leave the street went to
+  `#bands`, the canvas never saw it, and the row read "still street" as if the
+  game had refused. The entry had worked because in city mode that same point
+  *is* the canvas: **the layout changed underneath the gate between its two
+  wheels.** Both now ask the page what they would hit (`canvasPoint`) and say so
+  if nothing on the canvas is reachable. No player is blocked — a phone has no
+  wheel, and Escape leaves the street — but a gate that drives a POINT must ask
+  what is under it.
+
+**Measured.** Suite 2,288 twice. `play_smoke` green in all four arms,
+twelve rows added or hardened.
+
+### slice-turn: the player turns the phone sideways (2026-11-20)
+
+The second scenario the sweep found with no test at all. `client/game.js` has
+listened for `resize` since the renderer landed — `fit()` and
+`renderer.resize(canvas.width, canvas.height)` — and **nothing had ever driven
+it**: every gate picks a viewport at the start and keeps it. An orientation
+change is the common case, and a window dragged to a monitor with a different
+`devicePixelRatio` is the same event.
+
+Four rows in `ui_smoke`'s phone block, 390×844 turned to 844×390: the backing
+store follows the CSS size at the device ratio, the camera's **aspect** follows
+it (0.462 → 2.164 — a stale aspect is a stretched city), the renderer is still
+drawing afterwards, and the landscape layout does not scroll sideways (844 px of
+width and 390 of height is the tightest the rail is ever asked to be).
+
+**Planted the defect to check the rows can fail**, per the rule from CG18:
+with `addEventListener("resize", onResize)` commented out, the first two go red
+(`390×844 backing for 844×390 css`, `aspect 0.462 -> 0.462`) and the last two
+stay green — which is honest, because a canvas that never resized is still being
+drawn and the CSS layout still reflows by itself. Four rows, two of them
+load-bearing for this item, and now it is on the record which two.
+
+**And the instrument was wrong first.** `renderer.info?.().calls` does not
+exist — the counter is `renderer.renderer.info.render.calls`, which is what the
+overlay rows 300 lines above already use — so the row read **0 draw calls** and
+I nearly logged a renderer that stops drawing after a resize. *Verify the
+instrument before believing the reading*, every time.
+
+**Measured.** `ui_smoke` **257 checks**, green. Suite 2,288 twice.
+
+### slice-blur: the player alt-tabs away with a key held (2026-11-20)
+
+The third undriven scenario, and the last of the client's four environment
+handlers. `onBlur` exists for a stated reason — *"a key held while the window
+loses focus is a key that never comes up, and the walker walks into a wall for
+as long as the tab is in the background"* — and **no gate had ever taken the
+focus away mid-hold**.
+
+It matters more since CG19 this morning: the hold map is keyed by id *and* axis
+now, and a blur handler that deleted by id would have been quietly left behind
+by that change. `cameraHold.clear()` is wholesale, so it was safe — and the row
+is what says so from now on. Planted the defect (the `clear()` commented out):
+the camera keeps panning **2.996 tiles after the blur** and the row goes red.
+
+That closes the census of environment handlers: `resize` (the slice above),
+`visibilitychange` (CG68b's autosave), `blur` (here), and
+`pointerlockchange`, which the street gates drive by locking the pointer.
+
+**Measured.** `ui_smoke` **258 checks**, green. Suite 2,288 twice.
+
+### slice-CG21: the green ghost of a stroke nobody can pay for (2026-11-21)
+
+`commit` tests `treasury < cost` and answers `noFunds`. `priceOnly` returned
+`tx.result`, which says only whether the staging worked — and so a quote for a
+stroke the reducer would refuse came back **ok**. The preview's own purse test
+could not save it either: it ran `if (result === undefined)`, and a staged
+stroke never is. So a player dragged a road across a city they could not pay
+for, the ghost was **green the whole way**, and the click came back refused. A
+building was the only thing that got the hint, because a building has no quote.
+
+The fix is two lines in `priceOnly`, and they are `commit`'s own two lines in
+the same order, so a reader cannot be promised what the commit will take back.
+One place covers all three routes — a network stroke, a bulldoze and a zone,
+since `priceZone` quotes through `priceOnly` as well — and `price` has exactly
+one caller in the game, the preview.
+
+**Verified against the defect, and the usual trick did not work.** Reverting
+`engine/transaction.js` to `HEAD` broke the whole engine, because that file also
+carries G6's uncommitted `razed: []` and the city died on `tx.razed.length`
+before any row ran. **Planting the defect means planting only the defect**: with
+the two lines removed and nothing else, the poor arm of the browser row goes
+green and red again with them back.
+
+Two arms on one claim, `?funds=9000000` against `?funds=20`, same twelve-tile
+drag, same seed: the ghost is `#6bbf92` in a city that can pay and `#d8452b` in
+one that cannot. The first cut of the poor arm used `funds=120` and passed
+against the defect — **the drag covers six tiles, which cost less than 120** —
+so the purse is now below the price of a single tile, which no stroke length can
+make affordable. Escape ends the drag, which since CG17 abandons it rather than
+building it.
+
+**Measured.** Suite **2,290 twice** (+2: the quote's three routes, and the
+boundary on both sides — a purse exactly equal to the cost must still quote OK,
+because `commit` refuses only when `treasury < cost`). `ui_smoke` **260
+checks**, green.
+
+### slice-quote-class: the two tools with no quote at all (2026-11-21)
+
+CG21 was the quote lying. **Running the memory's own instruction — list the
+decision's refusals and check the dry run can return every one — found the class
+behind it**: two tools had `priceKind: null`, no quote at all, so their preview
+could never be anything but green.
+
+- **A building.** Its ghost went green on a neighbour's land, over a road it
+  would have to bulldoze, on a locked definition, on a slope past `maxPlinth`
+  and on a footprint off the map — every refusal `placeBuilding` has. The only
+  hint the preview managed was the purse, and only because a building's cost
+  comes from `buildingCost` rather than from a quote.
+- **Dezone.** It costs 2 a tile and refuses `notOwner` and `needsBulldoze`, and
+  a player saw neither — no price in the HUD either, because the readout's money
+  comes from the quote and there was none.
+
+`placeBuilding`'s validation is now `buildingPlan(state, command)`, which
+returns the refusal or OK with the turned footprint, and `priceBuilding` runs it
+and charges a throwaway transaction. `dezoneInto` came out of the dezone reducer
+the way `zoneInto` came out of zoning, and `priceDezone` sits beside
+`priceZone`. The test that matters is not "the quote says X" but **"the quote
+says what `apply` says"**, over a table of five placements.
+
+And the client had its own half: `preview()` only runs during a stroke, so the
+building's HOVER ghost had two copies of `buildingCost(...) <= treasury()` — the
+hover and `turnBuilding`. Both call one `hoverBuilding(tile)` now, which asks
+`price()` and **puts the reason in the readout**, because a ghost that turns red
+without words is a refusal the player has to guess at. The preview also quotes
+the command `buildCommand` assembles — the same helper `commit()` sends — so the
+thing priced and the thing sent cannot be different shapes.
+
+**Three browser rows, and two of them were vacuous first.**
+
+- The road-under-the-footprint row aimed at where a drawn road *ought to be on
+  screen*, the ghost stayed green, and **the green was correct** — the footprint
+  was simply not over the road. The road now goes under the tile the ghost
+  reports from its own instance matrix, and the row reads the HUD's
+  `data-result`, so a miss fails with `"one tile"` in the message instead of
+  looking like a defect.
+- The dezone row tested `/\d/` against the readout and **passed against the
+  defect**: "9 tiles" has a digit in it. It wants the money — `9 tiles · -§9`.
+- And the road command came back `invalid` for a while because the gate imported
+  `CMD_PLACE_ROAD` from `client/constants-mirror.js`, which does not export the
+  command ids; `/engine/commands.js` is what the gate beside it already used.
+
+With the defect planted (both `priceKind`s back to `null`), the building row
+reads `"one tile"` with no price and a green ghost, and the dezone row reads
+`"9 tiles"`. With the fix: `"Clear the ground first · -§540"`,
+`data-result="needsBulldoze"`, and `"9 tiles · -§9"`.
+
+**And the dead import the fix created**: `buildingCost` left
+`client/input/controller.js` when the last purse test went, and
+`test/unused-imports.test.js` caught it on the double run — the suite went RED
+between two greens for one line nobody would have looked for.
+
+**Measured.** Suite **2,293 twice** (+3). `ui_smoke` **263 checks**, green;
+`hands` green —
+`"phone: the pad pans under a finger"` and its rotate sibling went red once at
+load average 110 and both pass alone; a 350 ms hold starved of frames is the
+box, not the cluster.
+
+### slice-CG22/CG23/CG24: the popover you could not reach the end of (2026-11-21)
+
+**CG22 — 18 of 28 buildings were off the edge.** `.hud-build` is also a
+`.hud-toolbar`, and that is `flex-wrap: nowrap; overflow-x: auto`, so the
+catalogue was one row **3,359 px wide inside a panel 1,252 px wide** at this
+project's own gate viewport. The far end — the ferry terminal, the rail station,
+the airport, the city hall, the stadium — was reachable with Shift and a wheel,
+or with a scroll bar that is 0 px wide at 520 px and below, and nothing anywhere
+said so. The popover wraps now, with a capped height and vertical scroll,
+written as `.hud-toolbar.hud-build` so it beats `.hud-toolbar` wherever it sits
+and inside the phone media query too — **a media query does not raise
+specificity**, which this project has paid for once already. 0 of 28 past the
+edge, 1,252 inside 1,252.
+
+**And wrapping it found a third thing reaching into that band.** `setBuildMenu`
+already hid the rail and the advisor, because both overlap the strip the popover
+opens into. The camera cluster does too — and while the popover was one row tall
+nobody could know: `waterTreatment` could not be clicked at
+all, the pad took the press, and the gate failed with Playwright's own words
+(*"`<div class="camera-pad">` … intercepts pointer events"*). It hides with the
+other two now, by the same argument that is already in the comment above it.
+
+**CG23 — Escape left it covering the map.** The popover opened and closed
+through the Build button and nothing else; picking a building closed it, Escape
+put the TOOL down, and a press on the city did nothing. It closes on Escape (and
+returns the focus to the button that opened it) and on a press anywhere outside
+itself. Escape is deliberately not `preventDefault`ed: the controller's own
+Escape also puts the tool down, which is what a player pressing it expects.
+
+**CG24 was already fixed — and watched by nothing.** CG96 gave `.roster-row`,
+`.roster-name` and `.roster-status` their rules a week ago; the audit's
+"Mayor 1playing" cannot come back the same way. But **CSS cannot fail a unit
+test**, and the gate that drives this panel reads `textContent`, which is the
+same string laid out or run together. So `room_smoke` now measures the GAP in
+pixels between the name and the status, and allows the wrap the rule also asks
+for. An item can be stale and its defect still unguarded; reproducing the
+symptom is what tells the two apart.
+
+**And the row's own detail makes the point better than the comment does**:
+it passes with *"34px tall, 8px between the name and the status"* and prints the
+text as **"Mayor 1playing"** — because `textContent` has no spaces between two
+spans whatever the layout does. The string the old gate read is still the
+string; only the pixels ever said anything.
+
+**Measured.** Suite 2,293 twice. `room_smoke` green, 34 px tall with an 8 px
+gap. `ui_smoke` **267 checks**, green, with all four new rows red first: 18 past the edge, 3,359 inside 1,252, and both close rows
+failing. The run took 12 minutes against a usual 3–5 — the box was at load
+average 114 with three of a neighbour's headless Chromiums at 230% CPU each — so
+no timing from this round is a budget.
+
+### slice-CG26/CG27: a word before the door shuts, and a chat with no rules (2026-11-21)
+
+**CG27 — `REFUSAL.ROOM_CLOSED` had no sender for the life of the project.** The
+protocol declared it, both catalogues had a sentence for it, and the client had
+**the branch** for it — `endedBecause = message.reason`, with a comment naming
+"a reaped room, a restarted server and a pulled cable" and saying the page has
+to tell those apart. It could not: a reaped room and a shutdown were a socket
+that closed with nothing before it, indistinguishable from a cable. The action
+existed and the word was never spoken, which is
+`words-without-the-action` the other way round.
+
+`room.closing()` now says it and hands back the connections, the way `kick`
+already does, and both paths call it: `reapEmpty` before it drops the room, and
+`stop()` on shutdown. **The watchers are the point.** A watcher takes no seat
+(X4e), so a room with watchers and no players is EMPTY to the reaper — they are
+precisely the people still looking at the city when it goes. One watcher cannot
+be allowed to pin a room open for ever, so it is still reaped; it is no longer
+silent. And the client comment is corrected, because it now describes a division
+that is real.
+
+**And the census that found it read one table of two.** The result-code
+reachability sweep from M-week covers `RESULT`, the reducer's codes. `REFUSAL`
+— the door's — was checked for strings in both catalogues and **never for a
+sender**. It is covered now, over `server/`, `shared/` and `worker/`: `shared/`
+because `compatible()` is what returns `VERSION_MISMATCH` and `BUILD_MISMATCH`,
+and a sweep of `server/` alone would have called those two dead as well — the
+mistake that found the real one. The table's own declaration does not count as a
+sender; a function in the same file that returns one does. Verified by sending
+the code as a bare `"roomClosed"` string: the census goes red, so it is also a
+guard on using the named constant.
+
+**CG26 — the chat log was a numbered list.** CG96 dressed the five room panels
+and stopped at their buttons. Inside the chat panel the log is an `<ol>`, so
+Chromium numbered it and ran the speaker into the words: *"1. Mayor 2hello from
+native"* — the roster's "Mayor 1playing" with a list marker in front. The field
+and the send button were the browser's own, 21 px tall. It is `.roster-row`'s
+shape now: a flex line with a gap, the name holding its width, the words taking
+the slack and wrapping anywhere (a 240-character word must not widen the
+drawer), and the field matching the panel's buttons.
+
+**Measured.** Suite **2,296 twice** (+3: the two CG27 paths and the REFUSAL
+census). `room_smoke` green, with the new row red first against the real defect:
+**marker decimal, 0 px between the name and the words, field 21 px tall** — and
+`marker none, 7 px, 40 px` with the rules in. The CG24 row beside it still
+prints `"Mayor 1playing"` as its text, because `textContent` never had the
+answer.
+
+### slice-CG30/CG31/CG32/CG49: four from the alerts, the status line and contrast (2026-11-22)
+
+Read the audit's P4 tail as a batch rather than one slice at a time. Four were
+real and are fixed; three were already done and are recorded as such.
+
+**CG30 — no disaster alert could be jumped to.** `at` is what makes an alert row
+clickable, and it was built from `event.x` and **`event.z`**. Only a ping
+carries `z`: the HUD renames a tile's `y` to `z` on the way into `CMD_PING`
+(`onPing({ x: report.x, z: report.y })`), and every event the engine emits spells
+it `y` — `{ kind: "burntDown", id, x: building.x, y: building.y }`. **Two names
+for one idea**, and the model knew one of them, so `fireStarted`, `fireSpread`,
+`fireOut`, `burntDown`, `wrecked` and `abandoned` all had nowhere to go: the six
+alerts a player most wants to fly to were the six rows that could not be
+clicked. The model reads either spelling now, and a second test pins the
+assumption that makes that safe — **the ping is the only engine event carrying a
+`z`** — by scanning every `kind:` line in `engine/`. Renaming the ping's field
+would change what the frame carries and the native client reads, for a cosmetic
+gain; the asymmetry is cheaper to name than to remove.
+
+**CG31 — two warnings collapsed into one another's words.** Repeats merge by
+kind and the row kept the FIRST event's words, so a flood warning followed by a
+wildfire read *"Flood warning ×2"*: the count was right and the sentence
+belonged to somebody else. The named disaster is part of the match now.
+
+**CG32 — the status line was written once and never cleared.** "Saved to auto",
+"There is no street here to stand on" stayed up until another status replaced
+it, which could be minutes or never. It clears after six seconds, on the same
+timer pattern the invite's "Copied" already used.
+
+**CG49 — a skin silently cancelled high contrast.** `:root[data-contrast="high"]`
+and `:root[data-skin="dark"]`/`[data-skin="retro"]` set the same five properties
+at the same specificity, and the skins are written later in the file. So with
+either skin chosen, `--bg` came back `#0e1116` or `#b8bcc4` instead of black.
+**An accessibility setting a decoration can switch off is not a setting.** Fixed
+by specificity, not by order — `:root[data-skin][data-contrast="high"]` outranks
+every skin wherever it sits, and the next skin added below cannot undo it.
+
+**And the gate could not see CG49 because it drove the two one at a time.**
+`a11y_smoke` has tested high contrast and tested each skin since P30; the
+combination had never been asked. One configuration proves one configuration,
+again — this time the configuration was the PAIR.
+
+**Measured.** Suite **2,299 twice** (+3). `a11y_smoke` green with the new row
+red first: `{"dark":{"bg":"#0e1116"},"retro":{"bg":"#b8bcc4"}}` against black.
+`ui_smoke` **269 checks**. CG32's row was verified with a purpose-built probe
+rather than the gate, because the planted run's buffered stdout was lost when
+the perf-card block timed out at 300 s on a box under load 100 — the probe reads
+`"Nothing to take back"` still on screen after seven seconds without the timer,
+and an empty line with it.
+
+**Already done, re-read and recorded:** CG29 (the frame that answers your own
+post — fixed in `every-frame-is-news`), CG38 (`.policy-choice[aria-pressed]` got
+its rule with CG96), CG44 (the minimap's size comes from `MINIMAP_SIZE` and the
+canvas is `image-rendering: pixelated` with the border accounted for).

@@ -8,9 +8,11 @@ film, the worker — should land on `main`. Same rules as the cityviewer hand-of
 workflow, tests first, green twice, a dev-log entry with numbers, commit as `slice-<id>` only
 when asked.*
 
-**Status 2026-10-15 — 17 items, 15 built, 2 open.** M7 merged `main` and Kjell pushed it; M9 and
-M14 re-cut the gate sets (sixteen of them now); M10 was closed by A137; M11, M12, M13 are built,
-and **M12b** put the ops directory in the box's shape on 2026-10-15.
+**Status 2026-11-19 — 22 items, 20 built, 2 open.** M7 merged `main` and Kjell pushed it; M9 and
+M14 re-cut the gate sets (seventeen of them now — `screens` split into the driven half and the
+played half at CG63b); M10 was closed by A137; M11, M12, M13 are built, **M12b** put the ops
+directory in the box's shape on 2026-10-15, and **M16** gave the gates one way to put the first-run
+card away on 2026-11-18.
 
 | Open | What it is | Waiting on |
 | --- | --- | --- |
@@ -693,6 +695,130 @@ and not on the box; `proxy_pass` port equals the unit's. `game-ops/test.sh` gree
 **Done when** `box/nginx-site.sh citygrid --dry` renders the HTTP form without a complaint, and
 `DEPLOYING.md`'s first-time steps are eight commands a person can run in order with nothing
 transcribed by hand.
+
+## M16 — Forty-two copies of one precondition (S, instruments) — found by CG9's gate, 2026-11-18 — **BUILT 2026-11-18 as `slice-M16`**
+
+CG47's first-run controls card is a dialog over the HUD that swallows the next click, and a gate's
+context is always a fresh profile — so every gate that opens the game meets it. The dismissal had
+been copied into **fourteen gate files, forty-two times**, by hand. `room_smoke` had six of them and
+was **red for three days and five slices anyway**, because the card is up before a gate's first
+click and none of its six covered the contexts that mattered; `room` is not in the set a slice runs,
+so nobody saw it.
+
+*As built.* `tools/lib/firstrun.mjs`: `cardOff(context)` writes the setting before any page in that
+context loads (one call, every page it will ever open) and `dismissCard(page)` clicks it away on a
+page already open. Two guards in `test/tools.test.js` hold both directions — no gate inlines the
+click, and no gate that clicks forgets the card — with an allowlist of five whose subject IS the
+card. The second guard found a **third** idiom in `tools/street_proof.mjs`, by the button's label,
+which is right for a script that photographs other worktrees and is allowlisted saying so.
+`sim-gate` now says to run `room` after a HUD slice, not only after a multiplayer one.
+
+**And the speed-up it bought exposed a seat race.** With 42 page round-trips gone, `room_smoke`
+reached its eight-browser block before five earlier blocks' seats were free: *"Every seat in that
+room is taken"*. `closeClient` leaves the room before closing the context — a command, so the seat
+is freed at once, which is what a player does and not what a crashing tab does — and the gate's
+server holds a seat for 15 s rather than two minutes, which still outlives the only thing the hold
+is asked for here (CG25's reload). `room` is **148 s of 360 with 137 checks**, against 328 s on the
+same content the day before.
+
+## M18c — The lobby's census (XS, coverage) — 2026-11-19 — **BUILT 2026-11-19**
+
+The third mode, and the only screen every player sees: **71 controls**, two gaps. **`#watch`** —
+"Just watch", beside Join — had never been pressed by anything; `room_smoke` made its watcher from
+`?watch=1` in the URL, so the button a player actually uses had no test. And **six volume buttons**
+(Off/Quiet/Normal/Loud for effects and for ambience) had never been pressed: the mixer's model is
+tested and the Sound toggle is driven, but the levels a player sets reached nothing a gate could
+read, so `mixer.levels` is a read-only projection of what `update` was last given and `ui_smoke`
+drives all eight. The first cut of that row asserted three choices where `LEVELS` has four — Off is a
+real choice — so the count comes from the model now.
+
+## M18b — The census in a room (XS, coverage) — M18's own next step, 2026-11-19 — **BUILT 2026-11-19**
+
+`--room` hosts a room by pressing Host on a page and joins it with another: **113 controls** against
+the singleplayer page's 99, and two gaps behind the fourteen a room adds. **Two of the three
+standing answers** (`manual`, `decline`) had never been pressed — in a feature whose whole point is
+answering while nobody is there — and **`#ask-cancel`** had never been pressed at all, where the
+claim worth asserting is not only "nothing was filed" but that the next refusal opens the panel
+again. Both are rows in `room_smoke` now (142 checks, green).
+
+The census also learned a third shape of "covered": an attribute selector with no value
+(`select[data-service]`), which covers a family by construction — it had been reporting the five
+funding dials M18 covered an hour earlier.
+
+## M18 — The controls nobody ever pressed (S, instruments + coverage) — asked for by P123's round, 2026-11-19 — **BUILT 2026-11-19 as `slice-M18`**
+
+The round asked for omissions "including user scenarios not covered by a test", so the sweep got an
+instrument: `tools/control_census.mjs` opens the real page, opens every panel, lists every button,
+input and select in the DOM, and crosses that against the source of every gate. `reach_smoke` asks
+whether a control can be REACHED; this asks whether anything PRESSES it.
+
+**99 controls, four real gaps**, each covered in the gate that owns the screen:
+
+- **the five funding dials**, never turned by any gate — the half of the budget a player spends
+  every game (`ui_smoke`: 5 of 5 reach the city, and the drawer reads back what the city holds);
+- **six camera buttons that were the untested mirrors of six tested ones**, plus the hand latch
+  never pressed at all — and the mirrors assert the DIRECTION, because a pair with one side driven
+  can ship with the other side's sign inverted, which is the shape of CG42 in that very cluster;
+- **save/load slot 3**, with slot 1 and the autosave covered — and the two slots are read back five
+  ticks apart, because the question one slot cannot ask is whether they are separate;
+- **the Avenue tool, never dragged by a hand** — the deputy builds them and the reducer tests
+  `kind: "avenue"`, so a tool posting the wrong kind would be charged as a road, built as a road,
+  and pass every test in the project.
+
+The census is kept as a TOOL and not a gate: it under-reports a family a gate enumerates from the
+DOM, over-reports controls driven by class, and a templated selector proves a gate can press some
+member of a family rather than this one. All three rules are in its header, and it is named in the
+`review-round` skill, which is where the question comes from.
+
+**Measured.** `ui_smoke` alone 240 checks green, `play_smoke` alone green in four configurations,
+`save_smoke` alone green. The `screens` and `hands` SET runs are void — a 60 s page-boot timeout at
+load average 28.4, with a sibling's `retromulticiv` at 453% CPU and fastengine's own native citygrid
+client at 337% on the same box.
+
+## M17 — Two more preconditions copied into every gate (S, instruments) — found by M16's sweep, 2026-11-18 — **BUILT 2026-11-19 as `slice-M17`**
+
+*As built.* `tools/lib/browser.mjs` — **renamed from `firstrun.mjs`**, because a module that launches
+Chromium and waits for cities is not "the first-run card" any more, and 27 importers is the cheapest
+that rename will ever be. It holds `launchArgs`/`launchBrowser(chromium)`, `waitForCity(page,
+timeout?)`, `started(page, timeout?)` (the wait AND the card, which is what 28 of the 34 sites
+wanted) and M16's `cardOff`/`dismissCard`. **Two gates had already invented `started` privately** —
+`a11y_smoke` and `lobby_smoke`, each with the reason written out — and their copies are gone with the
+reason folded into the shared one. Four guards in `test/tools.test.js` hold the four shapes.
+
+**The suite caught two things the rewrite introduced and I did not.** Ten gates were left importing
+`dismissCard` and never using it, because every call site became `started(page)` — *no module imports
+a name it never uses* went red on my own slice. And `offline_smoke` had a local `const started = await
+offline.evaluate(…)` that shadows the import for the whole module, so the call eight lines ABOVE it
+hit the temporal dead zone: **`node --check` passed on every file and running the gate is what said
+so**. A scan for the same collision across all 27 importers found no others. M16's own guard also had
+to learn the new helper: a gate that calls `started(page)` has put the card away without ever naming
+`dismissCard`.
+
+**Measured.** Suite 2,271 twice; `quick` 154 s of 240, `access` 152 of 360, `hands` 104 of 210,
+`screens` 244 of 300, `room` 153 of 360, `budget` 289 of 330, `lanes`/`render` green. `shots` passed
+all nine checks at a **void** 662 s of 390 — another session was building llama.cpp, load average
+26.4 — so nothing is restated from it and it wants one run alone.
+
+
+
+M16 took 42 copies of one precondition out of fourteen gates. Asking the same question of the rest
+of the gate harness found two more, measured rather than guessed:
+
+- **"Wait for the city": 35 copies across 14 files** of
+  `page.waitForFunction(() => globalThis.CITY !== undefined)`, with timeouts between 30 s and
+  60 s and three different error messages. `lobby_smoke` already wraps it locally as `started(page)`,
+  which is the shape — in `tools/lib/` with the dismissal beside it, since every caller wants both.
+- **Twenty `chromium.launch` sites in four different shapes.** Fourteen pin
+  `--use-gl=swiftshader --enable-unsafe-swiftshader`; **five pass only `--no-sandbox`**
+  (`compare_sheet`, `palette_compare`, `street_shots`, `sun_shots`, `style-sheet`); one more adds
+  `--disable-dev-shm-usage`; `screenshot.mjs` has its own list. Every frame time and every picture
+  this project argues from is SwiftShader's, and five of the tools that take pictures do not say so.
+
+**Measured before filing, because the five are the part that would matter**: both launches get the
+same rasteriser on this box — `ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)),
+SwiftShader driver)` with the flags and without them — so this is an inconsistency rather than a
+defect today, and the value is one place for the flags when Chromium's defaults move. That is why it
+is an S and not a P2.
 
 ## M15 — The deploy script is read, not driven (M, ops) — found 2026-10-15, **v1.1**
 

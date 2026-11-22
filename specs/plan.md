@@ -103,8 +103,24 @@ JOIN {name, seat}                  LEAVE {seat}           SET_SPEED_VOTE {n}
 Placement is **transactional**: a command stages writes into a scratch buffer, prices the
 whole edit (including auto-bulldoze of one's own rubble), then commits all-or-nothing or
 fails with `OK | INVALID | NO_FUNDS | NEEDS_BULLDOZE | NOT_OWNER | OUT_OF_SECTOR |
-MODE_FORBIDDEN`. The undo stack is the inverse of one committed transaction, and undo is
-refused once another player's command has touched the same cells.
+MODE_FORBIDDEN`. Seven of those eight are given by a code path; **`MODE_FORBIDDEN` is not and
+never has been** (found by CG63b's round, 2026-11-17) — it is Wave 6.1's refusal, declared in slice
+1.3 with the rest and waiting for the commands it is for, which are constants with no handler
+(`claimSector`, `openBorder`, `mutualAid`, `offerContract`, `resolveContract`). It is allowlisted in
+`test/i18n.test.js` with that reason now, beside a census that refuses any OTHER refusal code
+nothing can give: the two censuses that existed were both about the sentence, so a code with words
+in both catalogues and no path to it passed them. The undo stack is the inverse of one committed
+transaction, and undo is refused once another player's command has touched the same cells.
+
+**A structure comes down whole** (G6, 2026-11-16). `NEEDS_BULLDOZE` told the player to clear a
+building first from slice 1.3 and the bulldozer could not: it cleared networks, zoning, forest and
+ruins, answered `ok` with nothing done, and a misplaced building was permanent — including under an
+approved demolition REQUEST, which runs the same function. A bulldoze over any tile of a building
+now stages that building's whole footprint, prices one bulldoze per footprint tile wherever the
+player clicked, permission-checks every tile of it, and returns the ground to nature; the record
+itself is dropped after the commit by the one function both commit paths call, because a building is
+not a tile write. Nothing restores it: a bulldoze that took a building leaves nothing for undo,
+which is the same rule as a placement's.
 
 ### 2.2 Tile state (SoA)
 
@@ -200,7 +216,17 @@ This is the part of the design that has no singleplayer equivalent, and it decid
   because an autosave that overwrites the city you saved deliberately takes something it cannot give
   back, and the autosave has its own slot for the same reason — and **nothing saves on visibility
   loss**: there is no `visibilitychange` listener in the client at all. Filed as a work item rather
-  than left as a claim.)*
+  than left as a claim — and **built on 2026-11-19 as CG68b**, which is the bullet below.)*
+- **And on visibility loss** (CG68b, 2026-11-19), which is the case the game-year clock cannot
+  cover: CG68 makes a session's first autosave wait a year on purpose, so the tab closed inside that
+  year took everything done in it. A hidden tab writes the autosave when anything has happened since
+  the last one — `visibilitychange` and not `pagehide`, because the write is an IndexedDB `put` and
+  no browser waits for an async write on unload, while a hidden tab is still alive and the lifecycle
+  fires this first anyway. **A departure updates this city's autosave and never claims the slot from
+  another city**: an empty slot is anybody's, a different seed or map size is somebody else's, and a
+  record further on than we are is a longer game than ours. The first cut of it had a fresh city
+  taking a four-hundred-tick autosave after seven ticks of play, which is CG68 re-opened at the
+  door, and `save_smoke` is what said so.
 - **The autosave clock belongs to the SESSION** (CG68). It starts at the tick the session opened on,
   so a new city's first autosave lands a game year in and the previous city's autosave survives
   until then. It used to start at `undefined`, which the policy read as "save now": "Start this
@@ -238,6 +264,15 @@ multiplayer:    client ──> session-remote.js ──ws──> server/room.js 
 
 The **session seam** is the whole investment: `session.state`, `session.apply(command)`,
 `session.onChange`. Every UI module uses only that and never knows whether a socket exists.
+
+**And the contract includes how many times it calls you** (CG64, 2026-11-17). The two
+implementations agreed on the city and not on the notifications: `tick(12)` was twelve changes in
+the page and one on the mirror. That is not cosmetic, because the listener does work per change —
+`game.js` pushes alerts and plays cues on every one (CG29) and advances the money's trend baseline
+on every one that is a tick (CG28) — so a 400-tick catch-up did that four hundred times on one seam
+and once on the other. **One call is one change** on both, carrying every tick's events and the
+final tick. A seam with two implementations is interchangeable only if a listener cannot tell which
+one it is on.
 
 **Built 2026-10-04** (W1, W2), and it did not exist from day one — every `apply()` ran on the
 render thread for the life of the project until then. What is there now: `state`, `apply`, `undo`,
@@ -292,8 +327,66 @@ local and immediate.
   4,096-cell drag's record would be a quarter of a megabyte per seat in every save. Over the bound
   the build stands and there is no way back, which is visible; an unbounded record is a save
   nobody can host.
+- **The record says what it WROTE, and a placement is undoable** (CG63b/CG63c, 2026-11-17,
+  `SAVE_VERSION` 10). Each record carries `values` beside `previous` — `previous` says what to put
+  back, `values` says what the ground must still look like for putting it back to mean anything —
+  and a `building` id, which is the whole of what undo needs to take a placement away again. A
+  rewind whose tiles no longer hold what the action left is refused as `RESULT.CHANGED`: the owner
+  check was the only staleness this could see, and ground changes without changing hands (a fire, a
+  flood, a demolition the seat itself agreed to and a neighbour paid for). Undoing a DEMOLITION
+  stays refused, because putting a building back would mean inventing the level, condition,
+  occupancy and age that went with it.
+- **Every command that can be the last one writes the record or clears it** (CG63, 2026-11-15).
+  The networks and bulldoze kept `outcome.undo`; zoning, dezoning and `placeBuilding` computed the
+  same record and threw it away, so the record went on naming an older road and Ctrl+Z after a
+  zone removed the street and left the zone. Zoning and dezoning keep theirs. A **placement clears
+  it** — that was CG63's answer, and CG63b is the better one above: the building id is in the
+  record now, so a placement is taken back rather than dropped. What still clears the record is a
+  bulldoze that took a building down (G6), for the reason the other direction cannot work. A setting (tax, funding) changes nothing
+  on the ground and leaves the record alone. The player-facing half is that an empty record is
+  refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **High contrast outranks every skin** (CG49, 2026-11-22). Both set the same five custom
+  properties, so precedence is stated by specificity — `:root[data-skin][data-contrast="high"]` —
+  and never by where the block sits in the file. A skin added below it cannot undo it.
+- **An alert knows where it happened** (CG30). `at` comes from `event.x` and `event.z ?? event.y`,
+  because the engine's events spell a tile's second axis `y` and the ping command spells it `z`; a
+  test keeps the ping the only `z` in `engine/`. Two warnings with different names do not collapse
+  into one row (CG31), and the status line clears itself after six seconds (CG32).
+- **A room that ends says so** (CG27, 2026-11-21). `room.closing()` sends
+  `REFUSAL.ROOM_CLOSED` to every seat **and every watcher** and returns the connections for the
+  caller to close, the way `kick` does; the reaper calls it before dropping a room and `stop()`
+  calls it on shutdown. A pulled cable is still a close with nothing before it, and that is now the
+  honest division between "the room is gone" and "the room could not be reached". Watchers are the
+  case that matters: a watcher takes no seat, so a room with watchers and no players is empty to the
+  reaper.
+- **The build popover wraps, and closes like a menu** (CG22/CG23, 2026-11-21). It is the one panel
+  big enough to need a second line: 28 buildings in one row was 3,359 px inside 1,252, with 18 of
+  them off the edge. It wraps with a capped height, and the rail, the advisor **and the camera
+  cluster** all step aside while it is open, because all three reach into the strip it opens into.
+  Escape and a press outside close it, as a menu must.
+- **Every preview is the reducer's own answer** (CG21 and the class behind it, 2026-11-21). The
+  ghost, the HUD readout and the cost all come from `price(state, command, kind)`, which runs the
+  staging the command would and throws the transaction away — including the purse test, which is
+  `commit`'s two lines moved into `priceOnly`. Every tool has a price kind: a `null` there is a tool
+  whose preview cannot report a refusal, which is how a building's ghost stayed green on a
+  neighbour's land and a dezone stroke showed no price for a year. `placeBuilding`'s decision lives
+  in `buildingPlan`, and a building's hover ghost — which `preview()` never sees, because it hides
+  the ghost when no stroke is open — goes through one `hoverBuilding`, reason included.
+- **A held camera direction is a hold of its own** (CG19, 2026-11-20). The four arrows and the four
+  pad buttons are one `pan` button carrying an axis, and the holds were keyed by the button — so
+  there was no diagonal pan by keyboard at all, and releasing either of two held arrows stopped
+  both. A hold is named by its id AND its axis, and the pans are summed and normalised: two arrows
+  are one diagonal at one speed, two opposite arrows cancel. **And the wheel reads its own
+  distance** (CG20): a flat step per event is a mouse notch and forty notches a second on a
+  trackpad, so the step follows `deltaY` in the units `deltaMode` names, capped at three.
+- **A drag ends in exactly one of two ways** (CG17, 2026-11-20). A RELEASE commits it; a tool
+  change, Escape, or anything else that takes the tool out of the player's hand **abandons** it —
+  the trail is dropped, the ghost hidden, and no command posted. The two were one function
+  (`cancel`, which ends a stroke with a `paintEnd`, which is a commit), so Escape built the road it
+  was cancelling. A watcher, having no seat, has no tool at all: a command it posted would be
+  dropped by the room rather than refused, and the post would wait for ever (CG18).
 - Desync: a hash mismatch triggers a resync — the server sends the city and the client
   logs the divergent sequence number to a replay artifact. The alarm is loud, never silent.
   **Two comparisons, not one** (CG5, 2026-11-14): the page checks its mirror against its own
@@ -445,7 +538,13 @@ a browser could join a room.*
    what the reference implementation's tool events do). This is the single biggest load lever in
    a city builder and it is a client-side rule enforced by a server-side cap.
 3. **Per-seat rate limits**: commands/s, cells/command, pending requests/pair. Over the limit is
-   a UI toast, never a disconnect.
+   a UI toast, never a disconnect — **and the toast answers the command it was about** (CG9,
+   2026-11-18). The client puts an `id` on each command it posts, beside the command and never
+   inside it, and the room echoes it on the refusal; a refusal that names no post answers none.
+   The room refuses the NEWEST commands and the client used to resolve its OLDEST post, so a
+   27-command second resolved seven accepted roads as `rateLimited` and left the refused one
+   pending for ever. A promise that never settles is the defect, so the gate for it races a
+   timeout rather than awaiting the posts.
 4. **One sim per room, regardless of player count.** Clients run their own copy on their own CPU;
    the server's cost is flat in player count. This is the inverse of Fireline's scaling.
 5. **Snapshot on join is the only large payload** — ~360 KB raw at 128×128, ~40–70 KB under
@@ -991,6 +1090,13 @@ need it.
    outward instead of being paved ahead of, so a played city has an edge; the first street of a new
    city is the one exception. A blocked deputy hops to the town's fringe — fresh land two to
    `roadReach` tiles out — so it grows outward rather than paving itself in.
+   **And since G7 (era 32) what it owns is asked of the city, not of its own tally**: a railway, a
+   marina, a ferry terminal and the one trunk avenue were one-shot gates on counters the deputy
+   incremented when it built and nothing decremented, so anything a fire, a flood or a bulldozer
+   took away was never replaced, and a deputy new to a city — which is every regency and every room
+   restart, because the room makes a new one — built a second. Its tallies are its biography now;
+   `deputy.zoned` and `deputy.bridges` stay tallies deliberately, because "has this deputy started
+   a town" and "how many crossings will it go looking for" are questions about the deputy.
 2. **Seeded situations with identity.** A seed produces a recognisable strategic map ("the delta
    with three islands", "the valley with one pass"), named, previewed in the lobby, and shareable
    as a code that reproduces terrain, options and sector layout exactly.

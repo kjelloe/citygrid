@@ -11,7 +11,12 @@ measured when somebody last looked, which is a different claim and the only one 
   native-client audit** (CG1–CG8, CG25, CG29, CG47, CG65–CG68), the menu and keyboard review
   (CG95–CG102), and S24/CG90, which found every box in the renderer wound inside out. The claims
   below were re-read against this commit; the balance era is untouched, because none of those items
-  changed a rule the deputy plays by. What `4d4bacd` was, and still is under it: the room a
+  changed a rule the deputy plays by. **Since then (2026-11-15 to 11-20) the P3 tail has been coming
+  down as well**: CG9–CG18, CG63–CG64, CG10 and G6/G7 — undo that takes back the last thing you did,
+  a bulldozer that removes a building, a deputy that asks the city what it owns (era 32), service
+  vehicles that stop re-searching routes that do not exist, three renderer bugs the native port
+  copied, trains and boats culled on one axis, a ferry that no longer starts its day waiting, and an
+  Escape that no longer builds the road it was cancelling. What `4d4bacd` was, and still is under it: the room a
   player can host, join and play in (X0–X4i), the deployed server and its gates (M12, K6d), **the
   phone before the evening** (K6a–d, K7, K8 — gestures instead of key names, one rail, Copy link,
   a save a finger can load, every control at 44 px), a shadow you can see (S22d), and the rules a
@@ -22,8 +27,26 @@ measured when somebody last looked, which is a different claim and the only one 
   behind** until 2026-10-04, with every number on it measured against a game that no longer
   existed, so `test/docs.test.js` fails past fifty commits of drift rather than printing a note
   nobody reads (M7).
-- **Date:** 2026-11-15 (the claims above; the balance era below is 2026-10-09's)
-- **Balance era:** era 31 (`reports/balance-era31.md` and `reports/region-era31.md`), measured
+- **Date:** 2026-11-20 (the claims above; the balance era below is era 32's, 2026-11-17)
+- **Balance era:** era 32 (`reports/balance-era32.md`), measured 2026-11-17. G7: what the deputy
+  owns is asked of the city, not of a tally — `deputy.stations`, `marinas` and `terminals` were
+  one-shot gates on counters nothing decrements, so a rail station, marina or ferry terminal a fire,
+  a flood or a bulldozer took was **never rebuilt**, and a deputy new to a city (every regency,
+  every room restart) built a **second** one. The move tracks how often a city loses one:
+  demanding-64, with 901 disasters over 200 games, gains **+4.6% population at p25** (1444 → 1511),
+  +7.9% at p75 and **+6.9% treasury at p25**; relaxed +2.3%; steady flat on population and +1.4% on
+  p25 treasury. The no-disasters arm moved by a tenth of a percent, which is the honest part:
+  `options.disasters` turns off `disasters.js` and not `fire.js`, so a station can still burn down
+  there. The deputy spends more and ends richer, because a station and a terminal are gates — the
+  railway it refused to rebuild was costing its city about five percent of its people and its money.
+  Every arm still ends **200 of 200 living cities**, 0 emptied. The null arm is the soak: three
+  forty-year cities that never lose one of the three hash byte-for-byte across the slice. A fourth
+  gate of the same shape — the one trunk avenue — is derived too, and the sweep was run **twice** to
+  attribute the move: with the three buildings alone and with all four, byte-identical in every row,
+  so the whole of the move is the buildings and the avenue is correctness no 800-game sweep can see.
+  **`reports/region-era31.md` is void under this era** and the four-seat re-measure (2,000 games,
+  about an hour) is filed as an item rather than run here.
+- **Era 31** (`reports/balance-era31.md` and `reports/region-era31.md`), measured
   2026-10-09. X4g made the three multiplayer options that divide a region into rules — `splitRule`,
   `mutualAid`, `disasterAid` — which **no single-seat sweep could have measured**, because at one
   seat all three are arithmetic identities. So the era brought a second instrument: four seats,
@@ -54,9 +77,10 @@ measured when somebody last looked, which is a different claim and the only one 
 - **412 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
   reconstructed in one sitting from two days of uncommitted work, which is a thing this page records
   rather than hides: see `dev-log.md`, "The two days, committed".
-- **2,238 tests**, green twice in a row on every slice (`./test.sh`), and **sixteen gate sets** —
-  `quick`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`, `sim`, `sweep`, `region`,
-  `release`, `film` and `room` — every one of their budgets re-measured on a quiet machine at
+- **2,288 tests**, green twice in a row on every slice (`./test.sh`), and **seventeen gate sets** —
+  `quick`, `screens`, `hands`, `access`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`,
+  `sim`, `sweep`, `region`, `release`, `film`, `room` and `wire` — every one of their budgets
+  re-measured on a quiet machine at
   era 30 (M9), most of them downwards. `region` is era 31's: a four-seat city played five ways,
   because the options that divide a region's money cannot be measured at one seat. `release` is
   X7's: eight scripted clients on one region, which is the wave's own gate.
@@ -108,7 +132,9 @@ vendored and pinned; `ws` is the server's only dependency.
   roster, and a seat that is still yours for two minutes after you close the tab — then the deputy
   plays it, then the ground goes to the commons. A room nobody is in stops playing.
   `tools/room_smoke.mjs` drives **eight browsers** through all of it on the real server, one of
-  them a 390x844 phone (X7);
+  them a 390x844 phone (X7), and since CG9 a burst of **twenty-five commands in one second** —
+  every post answered, nineteen `ok` and six `rateLimited` against a limit of twenty, nothing left
+  pending, which is the only place a real page, the real transport and the room's own limiter meet;
   `tools/room_soak.mjs` plays **five city years with two real `ws` clients and ends on one hash**,
   checked every sim-month, and `room_churn` takes a seat away and gives it back over 5,586 frames
   with nobody diverging. A demolition request is state, a command and a hash; a room survives a
@@ -154,9 +180,10 @@ is only comparable within an era.
 
 | Set | Gates | Time | Budget | What it is |
 |---|---|---|---|---|
-| `quick` | 8 | **114 s** | 180 s | does it boot, keep a city and come back — eight cheap smokes and the §24 script (M14) |
-| `screens` | 2 | **276 s** | 360 s | the interface driven: `ui_smoke`, `play_smoke` (M14) |
-| `access` | 2 | **122 s** | 210 s | the interface audited: `reach_smoke`, `a11y_smoke` (M14) |
+| `quick` | 8 | **150 s** | 240 s | does it boot, keep a city and come back — eight cheap smokes and the §24 script (M14), and three save slots that are three cities (M18) |
+| `screens` | 1 | **240 checks** | 300 s | the interface driven: `ui_smoke` — every button hit-tested, every overlay rendered, **every funding dial turned and both sides of every camera pair pressed** (M18). Split from the played half at CG63b |
+| `hands` | 1 | **104 s** | 210 s | the interface PLAYED: `play_smoke` on a mouse viewport and a phone — a road, a zone, an avenue, a building, the bulldozer and undo, all by pointer |
+| `access` | 2 | **152 s** | 360 s | the interface audited: `reach_smoke`, `a11y_smoke` (M14) |
 | `render` | 3 | **6 s** | 60 s | the two walks and `passability` |
 | `lanes` | 1 | **39 s** | 240 s | `lanes_dump` — 211 s at era 28; B14 shrank the hilly city under it |
 | `budget` | 1 | **277 s** | 330 s | `budget_gate` — three tiers, two projections, four spans, two viewports |

@@ -29,14 +29,80 @@ round raised. Two are ratifications with no code (A107's gate criterion, A110's 
 is a re-scope of a slice that has not started (A111 → `workitems-world.md` S13). The four that are
 work are below, cheapest first; two of them are deputy-and-reducer changes and therefore two eras.*
 
-**Status 2026-10-14 — 19 items, all built, nothing open.** G1–G5, H1–H8, J1–J4, L1 and L2 are
-eras 12–30. The lane closed on 2026-10-08 with L2 (the price of clearing ground, with D8b's quest
-catalogue folded into the same era and an arm for each).
+**Status 2026-11-16 — 20 items, all built, nothing open.** G1–G6, H1–H8, J1–J4, L1 and L2.
+G1–G5, H1–H8, J1–J4, L1 and L2 are eras 12–30; the lane closed on 2026-10-08 with L2 (the price of
+clearing ground, with D8b's quest catalogue folded into the same era and an arm for each) and
+**re-opened on 2026-11-16**: G6 (built, no era at all because the deputy never does it) and **G7, era 32** —
+the deputy's one-shot tallies, which G6's sweep found. **Status 2026-11-17 — 21 items, all built,
+nothing open.**
 
 *How to read this file: a built item keeps two headings — the outcome first (**BUILT `<date>` as
 era N**), the item as written below it — so what was decided sits beside what was asked for. Every
 number belongs to the era named beside it; numbers from a previous era are void, not roughly
 comparable.*
+
+## G7 — The deputy counts its own buildings and never looks (M, deputy + a balance era) — found by G6's sweep — **BUILT 2026-11-17 as era 32**
+
+*As built.* `owns(state, seat, def)` asks `state.buildings`, the way `placeBuilding`'s `onePerSeat`
+rule has since T5, and the three tallies stay as the biographies they are. `deputy.hubX`/`hubY` went
+with it — written on the first power station, read by nothing since G2. **Null arm**: the soak's
+three forty-year cities, which never lose one of the three, hash byte-for-byte across the slice, and
+a probe first confirmed two of them do build a marina and a terminal. A **fourth** gate of the same
+shape — `deputy.avenues >= 1`, the one trunk upgrade — was found while writing the era up and is
+derived from the ground inside the scan `upgradeTrunk` already does; `deputy.zoned` and
+`deputy.bridges` stay tallies, because they ask about the deputy's own history rather than the
+city's present. The sweep ran **twice** to attribute the move (three buildings, then all four) and
+the two 800-game runs are byte-identical, so the whole of it is the buildings and the avenue is
+correctness no sweep at this sample can see — pinned by a unit test instead. **Era 32**
+(`reports/balance-era32.md`): the move tracks how often a city loses one — demanding-64 (901
+disasters) takes population p25 **1444 → 1511** and treasury p25 **1736480 → 1856932**, relaxed
++2.3%, steady flat on population, and the no-disasters arm moves a tenth of a percent because
+`options.disasters` turns off `disasters.js` and not `fire.js`. The deputy spends more and ends
+richer: the railway it refused to rebuild was costing its city about five percent of its people and
+its money. 200 of 200 living cities in every arm, 0 emptied.
+
+## G7 — the item as written
+
+`deputy.stations >= 1`, `deputy.marinas < 1` and `deputy.terminals < 1` are one-shot gates on a
+**tally the deputy increments when it builds**. Nothing decrements them, so a rail station, a marina
+or a ferry terminal that burns down, decays or is bulldozed is **never rebuilt** — and
+`deputy.hubX/hubY` can go on pointing at a power station that is no longer there, which is where
+`connectToHub` runs its wire. Fire and disasters have been able to do this since B1a; G6 means a
+player can now do it deliberately, which is how it was noticed.
+
+The shape of the fix is already in the reducer, one module over: `placeBuilding`'s `onePerSeat` rule
+asks `alreadyHas(state, actor, def)`, which **derives the answer from `state.buildings`** and cannot
+go stale. Each of the three gates becomes the same question asked of the city.
+
+**It is an era.** Deriving the answer changes what the deputy decides in any city that ever lost one
+of those three buildings, so it voids every sweep number: one slice, a sweep in the same commit, and
+a bumped era with the reason written down. A null arm is cheap here — a city that never loses one
+must hash identically.
+
+## G6 — The bulldozer removes a structure (M, reducer + the request path) — found by the sweep after CG1b — **BUILT 2026-11-16 as `slice-G6`**, no era
+
+*Found by asking what else `engine/` claims and does not do.* `NEEDS_BULLDOZE` has told the player
+to clear a building first since **slice 1.3**, and `bulldozeInto` cleared networks, zoning, forest
+and ruins — never a building. A misplaced coal plant was **permanent**, and the command did not even
+refuse: a probe printed `result: ok`, `tiles 0`, `cost 0` and a `built` event, so the player heard
+the success cue and the plant stayed.
+
+The **request lifecycle** (X3a–X3c) resolves through the same function, so a neighbour's approval
+cleared their roads and left their building standing — the one thing the whole lifecycle exists to
+do. It looked right only because the derelict override is about ruins, and a ruin is a tile flag
+whose building record is already gone.
+
+*As built.* `razeInto` stages every tile of the footprint whichever one was clicked, prices one
+bulldoze per footprint tile, permission-checks **every** tile, and returns the ground to nature as a
+cleared network does; `tx.razed` carries the ids and one exported `dropRazed` drops the records after
+the commit, called by `runArea` AND by `approveRequest` (one clear function for every commit path).
+A bulldoze that took a building leaves nothing to undo — CG63's rule the other way round — and one
+that took none keeps its rewind.
+
+**No era.** The deputy's only bulldoze is over `state.derelicts`, where the record is already gone:
+the soak's three forty-year cities hash identically on both sides of the slice, and not one pinned
+fixture has ever bulldozed a building. Seven tests, `screens` 293 s of 360, `sim` 324 s of 450, and
+`play_smoke` drives build menu → park → bulldozer by hand in four configurations.
 
 ## J1 — A zoning stroke knows what it will cost and why it will be refused (S) — A108 (Q136) — **BUILT 2026-10-03**
 

@@ -18,8 +18,8 @@ stand in for playtesting at scale, and every gameplay slice ends here.
 | **Map sweep** | `node tools/mapsweep.mjs [count] [size] [seats]` | Is generation fair? Acceptance rate and district spread. `MODE=`, `WATER=`, `STYLE=` |
 | **Client smoke** | `node tools/client_smoke.mjs` | Does the real client draw a real city? Page errors, draw calls, instancing |
 | **Screenshot** | `STYLE=… SPAN=… node tools/screenshot.mjs out.png [seed] [years]` | What does the renderer look like? |
-| **Play gate** | `node tools/play_smoke.mjs` | Can a person actually build, on a mouse AND on a phone? |
-| **UI gate** | `node tools/ui_smoke.mjs` | Does every button do what it claims, hit-tested? Does every overlay render, and render *differently*? |
+| **Play gate** | `node tools/gates.mjs hands` (`play_smoke`) | Can a person actually build, on a mouse AND on a phone? A set of its own since CG63b: it and `ui_smoke` went over the shared 360 s budget, and they were always two questions |
+| **UI gate** | `node tools/gates.mjs screens` (`ui_smoke`) | Does every button do what it claims, hit-tested? Does every overlay render, and render *differently*? |
 | **Save gate** | `node tools/save_smoke.mjs` | Does a city survive a closed tab, hash for hash? |
 | **MVP acceptance** | `node tools/mvp_acceptance.mjs` | All thirteen §24 criteria, desktop and phone |
 | **Disaster soak** | `node tools/disaster_soak.mjs [games] [years]` | Does every disaster fire, and leave a repairable city? |
@@ -38,7 +38,7 @@ stand in for playtesting at scale, and every gameplay slice ends here.
 | **Update gate** | `node tools/update_smoke.mjs` | Does a NEW build ever reach a player who already has the app? |
 | **Budget gate** | `node tools/gates.mjs budget` — a set of its own since B3a, when `render` reached 298 s of its 300 s budget and M2's rule says split rather than raise. `render` is walkthrough, passability and lanes_dump now (55 s of 120); `budget` is 231 s of 360 | Is the frame inside its triangle budget on a SATURATED city, at **both projections**, every tier and the opening span — and does the planner's estimate still match what three drew? |
 | **Picture gates** | `node tools/gates.mjs shots` and `node tools/gates.mjs transport` | Tools that COUNT what they photographed before calling it a river, a fire, a ruin, a patrol, a window, rain, an avenue, a railway or a harbour. They existed as hand-run scripts until P75's omissions round found that nothing ran them, and T4b SPLIT them along the lane when the one set reached 397 s of a 360 s budget: `shots` is the world and behaviour lanes (211 s), `transport` is T1-T4's (187 s) |
-| **Lane dump** | `node tools/lanes_dump.mjs [size]` | What did the lane graph come out as? Link, node, turn and signal counts, and the shortest link against a car's length. No browser: the model is pure |
+| **Lane dump** | `node tools/lanes_dump.mjs [size]` | What did the lane graph come out as? Link, node, turn and signal counts, the shortest link against a car's length, **and what the services step costs** — mean/p95/max over 120 warm frames with the route searches and the skips beside it, over a 1.5 ms budget (CG10). No browser: the model is pure, which is why this is the one frame cost in the project that is not SwiftShader's |
 
 **Read the era report before choosing a threshold.** Any rule keyed on a simulation quantity —
 `civic.pollutionAverage`, `crimeAverage`, `landValueAverage`, population, congested tiles — has a
@@ -114,6 +114,33 @@ perspective green beside phone perspective red said "portrait", not "perspective
 **Freeze the life before you measure or shoot.** `?life=0` (and `life: false` to
 `screenshot.mjs`) stops the traffic where it settled. Without it two shots of one city differ by
 however far the cars moved between them, and every picture gate becomes a flake.
+
+**A browser gate also needs the first-run card put away, and in the CONTEXT.** CG47's controls
+card is a dialog over the HUD that swallows the next click, and six gates now dismiss it — five of
+them learned on the day it shipped and `room_smoke` was missed, so it was **red for three days and
+five slices** and nobody saw it, because `room` is not in the set a slice runs. Clicking
+`#controls-dismiss` after the load is not enough where a gate opens many contexts (thirteen in
+`room_smoke`, several outside its own helper), so there are two shapes in **`tools/lib/browser.mjs`**
+and the first is the one to reach for: `cardOff(context)` writes the setting before any page in that
+context loads, and `dismissCard(page)` clicks it away on a page already open. Nothing else may do it
+— `test/tools.test.js` holds both directions (no gate inlines either idiom, and no gate that clicks
+forgets the card), because the hand-written version had grown to **42 copies across 14 gates**
+before anyone counted.
+
+**That module is where the rest of a gate's opening belongs too** (M17): `launchBrowser(chromium)`
+is the one Chromium — 25 launches in four shapes, five of the picture tools missing the SwiftShader
+flags the others pinned — and `started(page)` waits for the city and puts the card away in one call,
+which is what 28 of the 34 hand-written waits wanted. `waitForCity(page)` is the wait alone, for a
+gate whose subject IS the card. Four guards hold the four shapes. **And run `room` after a slice that touches the HUD**, not only after one that
+touches a room: a dialog that covers the page is a HUD change that only the room gate can see.
+
+**And freeze the CLOCK before you play a scripted city: `?paused=1`.** `CITY.pause()` from inside
+the page is one tick too late — the clock has been running at 400 ms a tick since boot, so whether
+a tick landed before the pause depends on how busy the box is. `worker_smoke` compares its two arms
+tick for tick and read **201 vs 202** on a loaded machine: a gate going red for the weather, and
+three runs alone to prove it was the weather and not the slice (which is what
+`a-gate-run-is-exclusive` costs every time). With the lever both arms are exactly 200. Any gate
+that scripts commands and then batches ticks wants it.
 
 ### A cost model is a memory, and memories go stale
 
@@ -385,6 +412,36 @@ else, because a two-game report looks exactly like a real one.
 Bump the era FIRST, or smoke the tool in a worktree. And read `git status` before committing a
 slice: a report whose era is not this slice's has no business in the diff.
 
+**Bumping the era makes the suite red until the sweep has run**, which is the tripwire that stops
+an era from existing without a measurement: `test/rules.test.js` holds *every balance era has a
+sweep report that justifies it*, so `data/balance.json`'s `era` and `engine/rules.js`'s mirror both
+go up, the suite goes red, and it comes back green when `reports/balance-era<N>.md` lands. Both
+places, as ever — the drift test compares every section but the note.
+
+## The null arm for a deputy-decision change (CG1b, G6, G7)
+
+CLAUDE.md: *a change to what the deputy DECIDES voids every sweep number, including a change that
+keeps every rule* — and the pinned fixtures cannot see it, because they are built from explicit
+commands and never run a deputy. The cheap, decisive instrument is the **soak run on both trees,
+back to back**:
+
+```
+cp engine/deputy.js /tmp/new.js && git show HEAD:engine/deputy.js > engine/deputy.js
+node tools/soak.mjs 40 1001 1002 1003        # before
+cp /tmp/new.js engine/deputy.js
+node tools/soak.mjs 40 1001 1002 1003        # after
+```
+
+Identical hashes mean the change is invisible to a city that never meets the case, which is the
+**null arm** and is what lets a refactor land without an era (CG1b's two module globals, G6's
+bulldozer). Different hashes mean it IS an era, and then the 200-game sweep decides what moved
+(G7: the deputy rebuilding a station a disaster took).
+
+**Verify the arm can see the subject before believing it.** The soak's three cities report
+`fires 0`, so they never lose a building — exactly the case G7 is about. One probe printed what
+those cities build (`marina 1, ferryTerminal 1, railStation 1` on two of the three), which is what
+made the identical hashes mean something rather than nothing.
+
 ## A rule the sweep cannot see (G3, era 16)
 
 Before running the gate, ask **does the deputy build the thing this rule is about?** G3 gave
@@ -424,6 +481,21 @@ sweeps could not:
 Its answer was that B1a's fire costs a demanding city **nothing** (+1.1%) and is worth **+10.4%**
 on steady — the opposite of the reading the era-4 sweep had carried for two months.
 
+## A per-frame search whose inputs cannot change is a cache you have not written (CG10)
+
+The service vehicles re-ran **64 Dijkstra searches a frame** for routes that did not exist — an
+outbreak no clinic can drive to, a beat on a road island — because a failure looks like "nothing
+happened" and costs exactly what a success costs. The lane graph is fixed for a `createServices`
+object's life (`scene.js` builds a new one on `worldChanged`), so the failures are as cacheable as
+the answers: **7.654 ms → 0.104 ms mean** on the saturated 96, with an identical fleet.
+
+Two rules came out of it:
+
+- **Keep both counters.** `searches` and `skipped` are printed side by side, because a time with no
+  `skipped` beside it cannot say whether the city under test has the case in it at all.
+- **Set the threshold so it fails the OLD code.** 1.5 ms mean here, against 2.006 before and 0.391
+  after — the only way to know a tripwire would have caught the thing it was written for.
+
 ## A determinism check compares two things — were they equally warm?
 
 `motion_shots` asserts that two `?life=0` screenshots are the same bytes. It had been red on and
@@ -441,3 +513,44 @@ say how much and where — `tools/lib/pixdiff.mjs` prints the count, the share a
 fired. And before believing a determinism red, ask the counterfactual: stash the change and run it
 again. That took four minutes here and moved the finding from "the slice broke the gate" to "the
 gate was measuring the machine".
+
+## A gate that drives a point must ask what is under it
+
+`page.click(selector)` is protected: Playwright resolves the element, waits for it and complains if
+it is covered. **A wheel, a hover, a pointer-lock drag and a CDP touch have no such protection** —
+they deliver to whatever is topmost at those coordinates at that moment.
+
+This has cost real time twice:
+
+- the street-leaving wheel at the centre of `#city` went to `#bands`, because entering the street
+  on a phone-width viewport brings up the rail and the inspector over the middle of the canvas. The
+  row read `still "street"` as though the game had refused. The ENTRY at the same coordinates had
+  worked: the layout changed between the gate's two wheels;
+- and `boundingBox()` hangs under pointer lock, which is why the rect is read inside the page.
+
+So: resolve the point through `document.elementFromPoint(x, y)` and assert what owns it, re-resolve
+after anything that can change the layout (a mode change, a panel, a dialog), and fail loudly when
+no candidate point belongs to the thing you meant to drive.
+
+## A viewport is a configuration, and a gate that keeps one proves one
+
+Every gate picks a viewport at the start and keeps it — which is why `resize` went undriven from the
+renderer's first day to 2026-11-20, although `game.js` had always answered it. `page.setViewportSize`
+mid-run is the orientation change a phone player makes, and the monitor a window is dragged to; the
+claims are the backing store (CSS size × `devicePixelRatio`), the camera's **aspect** (a stale one
+is a stretched city), that the renderer is still drawing, and that the new shape does not scroll.
+`ui_smoke`'s phone block has them. The same thinking applies to any other configuration a gate
+freezes: a projection, a quality tier, a `devicePixelRatio`, a colour scheme.
+
+## Two preferences that can both be on are a third configuration
+
+"A gate that drives one configuration proves one configuration" is in CLAUDE.md about projections
+and quality tiers. It applies to PREFERENCES too, and there the pair is the configuration nobody
+drives: `a11y_smoke` had asserted high contrast, and asserted each skin, since P30 — and a skin
+cancelled high contrast outright for two waves, because both write the same five custom properties
+and the skins are written later in the stylesheet (CG49).
+
+So when two settings can be on at once — contrast and skin, reduced motion and life, a quality tier
+and a projection, a language and a layout direction — drive the combination and assert which one
+wins. And in CSS, make the winner win by specificity: anything decided by source order is a rule the
+next addition rewrites in silence.

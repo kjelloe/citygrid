@@ -32,7 +32,19 @@ the gate, or split the work until one exists.
 
 ## 2. Tests first
 
-Write the failing tests before the implementation. Pick the layers the slice actually needs:
+Write the failing tests before the implementation — and **see them fail**. A check that passes and a
+check that cannot fail look identical, and everything about writing one (the selector, the event,
+the focus, the key names, what is read back) can be wrong in a way that produces a green tick.
+
+When the fix is already in — a gate row added after the fact, or a guard written around existing
+code — **run it against the defect**: `git show HEAD:<file> > <file>`, run the check, restore. It is
+one run, and in this project it has paid repeatedly: CG18's watcher row passed against the unfixed
+client (the keys were dispatched with a BUTTON focused, so the controller ignored them, and the zone
+keys are digits rather than `z`), and CG16's ladder clamp and the carried-state guard both needed
+the same proof. The fix for a row that cannot fail is cheap; the cost of not knowing is a slice that
+believes it is covered.
+
+Pick the layers the slice actually needs:
 
 | Layer | When |
 |---|---|
@@ -138,7 +150,8 @@ time and writes it to `reports/gates-<date>.json`:
 
 ```sh
 node tools/gates.mjs quick     # after ANY change — does it boot, keep a city, come back? ~2 min (M14)
-node tools/gates.mjs screens   # an INTERFACE slice as well: ui_smoke and play_smoke driven, ~5 min
+node tools/gates.mjs screens   # an INTERFACE slice as well: ui_smoke, every control hit-tested, ~4 min
+node tools/gates.mjs hands     # and the PLAYED half: play_smoke on a mouse viewport and a phone, ~2.5 min
 node tools/gates.mjs access    # and whether it can be reached and read: reach_smoke, a11y_smoke, ~3 min
 node tools/gates.mjs render    # a renderer slice as well: the two walks and passability, ~9 s
 node tools/gates.mjs lanes     # the lane graph's own numbers — its own set since S18, ~4 min
@@ -164,7 +177,8 @@ file and read 224 s, the stash was EMPTY because both blocks were already commit
 the same code as the 251 s one twenty minutes earlier. **A budget inside its own gate's spread
 cannot tell growth from noise**; this one was at 95% before the round. **`quick` is two minutes again since M14** — it had grown to 560 s of a 600 s budget,
 so the four heavy interface gates left it for `screens` (driven) and `access` (audited). A slice
-that touches the HUD, the lobby or the input layer runs `quick` AND `screens`; one that moves a
+that touches the HUD, the lobby or the input layer runs `quick` AND `screens` AND `hands` — the
+played half is a set of its own since CG63b, when the pair went over its shared budget; one that moves a
 control, a label or a colour runs `access` as well. `region` and `release` are the two most often
 forgotten: **a rule that divides a region between seats cannot be measured at one seat** (X4g), and
 the wave's release claim is eight clients rather than two (X7).
@@ -438,3 +452,19 @@ three laws in `test/hud.test.js`, two rows in `ui_smoke` watching the arrow surv
 When a fix lands partly in a module node cannot import, write down what the suite is blind to in the
 dev-log entry — the next person to touch it needs to know which green means what
 ([[suite-green-page-broken]], [[a-baseline-that-advances-too-soon]]).
+
+## A preview is a promise, so check the whole table
+
+Anything that answers "would this work?" before the player commits — a ghost's colour, a quote, a
+greyed button, an `aria-disabled`, an inspector hint — is a PROMISE about a decision made elsewhere.
+Two rules, both learned the same week:
+
+1. **Run the decision's own test.** `priceOnly` returned whether the staging worked and left the
+   purse to the caller, so an unaffordable stroke quoted `ok` and the ghost was green across a city
+   the player could not pay for (CG21). The fix is `commit`'s two lines, in the quote.
+2. **Then read the table, not just the code.** Two tools carried `priceKind: null` — a building and
+   dezone — so their preview could never be anything but green, which no wrong answer anywhere would
+   have revealed. A `null` where every other row names something is a feature with no dry run.
+
+And when the preview turns red, say why: `hoverBuilding` writes the refusal into the readout beside
+the colour, because a red ghost with no words is a refusal the player has to guess at.

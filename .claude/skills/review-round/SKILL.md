@@ -49,6 +49,14 @@ you changed — or state plainly that nothing needed changing, which is a valid 
   measured number replaces a predicted one and names its era and commit.
 - Did a palette or lighting value change without §3 changing with it? The two are compared by test, but the *prose* around them can still go stale.
 
+**And the half of the renderer node cannot load** — every module that imports three is invisible to
+the suite, so the DECISION goes in a module node can load and what imports three is plumbing
+(ruling 004's neighbour, in `sim-gate`). When a bug IS in the plumbing, the claim can still be a
+unit one: CG11's fix (`baker.js` kept `matrix.elements` by reference, so a chunk of street carried
+one pole however long it was) is asserted by baking two boxes with one reused matrix **inside
+`client_smoke`'s page** and reading the merged geometry's extent — 100..101 with 72 vertices against
+the old code, which is the defect as one number. A unit claim, run where the unit lives.
+
 **Rulings**
 - Was a decision taken in conversation without a file in `specs/rulings/`? Write it, with its
   reasoning and where it is enforced.
@@ -61,6 +69,31 @@ you changed — or state plainly that nothing needed changing, which is a valid 
   next checkpoint.
 
 **Tests**
+- **And which LEVER does no gate pull?** The same question, one axis over:
+  `for l in debug perf style lang watch seat build paused worker life lock funds seed size join; do
+  echo $l $(grep -rl "$l=" tools/*.mjs | wc -l); done`. Sixteen of the seventeen were driven by
+  something and **`?debug=1` by nothing** (M18d) — and `main.js` AWAITS `runDebugChecks()` inside
+  `boot()`, so a throw in that module does not spoil a report, it stops the city opening. The switch
+  a developer reaches for first was the one switch no gate had touched.
+- **When a handful of modules answer the same question, compare the EXPRESSIONS.**
+  `grep -n "bounds\." client/life/*.js` takes ten seconds and would have found CG14 any day for a
+  year: three modules culled against `bounds.y0` and three against `bounds.z0`, which is
+  `undefined`. The correct half is what hides the wrong half, because a grep for the right name
+  comes back looking complete.
+- **Which controls does no gate ever PRESS?** `node tools/control_census.mjs` — it opens the real
+  page, opens every panel, lists all 99 buttons, inputs and selects, and crosses them against the
+  source of every gate. `reach_smoke` asks whether a control can be reached; this asks whether
+  anything presses it and looks at what happened, which is the question "a user scenario with no
+  test" actually means. Its first run (M18, 2026-11-19) found **the five funding dials never
+  turned**, **six camera buttons that were the untested mirrors of six tested ones**, the hand latch
+  never pressed, **slot 3 never saved**, and the **Avenue tool never dragged by a hand** — in a
+  project with 2,271 tests and seventeen gate sets. **And `--room` is a second question**: a room
+  adds fourteen controls and the first run never saw one — two of the three standing answers and the
+  ask panel's Cancel had never been pressed either (M18b), and `--lobby` a third (M18c: the "Just
+  watch" button, and six volume levels that reached nothing a gate could read). **Three modes, three
+  censuses, three sets of gaps** — whatever page you point it at is the only screen it has seen. **Read it, do not trust it**: it under-reports a family a gate enumerates from
+  the DOM (the thirteen overlays) and over-reports controls driven by class rather than id, and the
+  rules are written into the tool.
 - Does every new command have a permission-matrix row?
 - Does every new nested state have a `copyState` deep-copy test?
 - Is any gate in `plan-v1.md` not actually runnable yet? A gate that cannot be run is a wish.
@@ -942,3 +975,15 @@ So: a bug can be load-bearing, and the audit item that named the winding said so
 *"check that nothing relied on the inside faces"*. Read that sentence as a work item, not a caveat.
 And when the two numbers are found, put them in one module so they cannot disagree again
 ([[a-defect-hidden-by-a-defect]]).
+
+## When a census proves something, ask which table it read
+
+The reachability censuses are the best instruments in this project, and each one answers for exactly
+one table. `RESULT`'s census found a dead reducer code; `REFUSAL`'s did not exist, so `ROOM_CLOSED`
+sat declared, translated, branched for in the client, and **unsent for the life of the project** —
+a reaped room closed its sockets in silence (CG27).
+
+So when a round adds or leans on a census, name the table in the test and then look for its
+siblings: `RESULT` and `REFUSAL`, commands and events, tools and overlays, the URL levers and the
+skins, the controls and the keys. And verify the new one by breaking it — sending the code as a bare
+string must turn it red, which makes it a guard on the named constant as well.

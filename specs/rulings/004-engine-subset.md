@@ -42,6 +42,14 @@ table iteration order differs.
   planted `Map`.
 - `test/purity.test.js` covers the neighbouring bans across `engine/` and `shared/`:
   `Math.random`, `Date.now`, `new Date`, timers, `null` literals, float literals.
+- **And `engine/` carries nothing between calls** (CG1b, 2026-11-15). A module-level `var` or
+  `let` that is written after its declaration is state the reducer keeps outside `state`: it leaks
+  between the 64 rooms one process hosts, it is not in a replay and no save restores it. CG1 was
+  one of these (the undo record); the sweep after CG63 found two more in `deputy.js` (the tile the
+  last utility went on, and a water-body cache keyed only on the tick and the width, which two
+  rooms of one size share outright). `test/subset.test.js` holds the law with an allowlist of the
+  tables that are allowed to exist — filled once at load, or re-sized **and zeroed** per call —
+  and a new entry has to be argued into it.
 
 ## Enforced by
 
