@@ -20,6 +20,11 @@ export function begin(state, actor) {
     previous: [],
     cost: 0,
     result: RESULT.OK,
+    // Buildings whose tiles this transaction cleared (G6). A building is a
+    // record in `state.buildings`, not a tile write, so the transaction cannot
+    // carry it and neither can an undo record: the caller drops the records
+    // after a successful commit, the way `placeBuilding` pushes its one after.
+    razed: [],
   };
 }
 
@@ -128,5 +133,14 @@ export function priceOnly(tx) {
     seen[index] = true;
     tiles += 1;
   }
-  return { cost: tx.cost, result: tx.result, tiles: tiles };
+  // **A quote the commit would refuse has to say so** (CG21). `tx.result` only
+  // knows whether the staging worked, so a stroke nobody can pay for quoted OK
+  // and the ghost was GREEN all the way across a city — the preview's own purse
+  // test ran only `if (result === undefined)`, which a staged stroke never is.
+  // The two lines below are `commit`'s, in the same order, so the quote cannot
+  // promise what the commit will take back.
+  var result = tx.result;
+  var player = purse(tx.state, tx.actor);
+  if (result === RESULT.OK && player && player.treasury < tx.cost) result = RESULT.NO_FUNDS;
+  return { cost: tx.cost, result: result, tiles: tiles };
 }

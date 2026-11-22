@@ -20,10 +20,11 @@ import { waterBodies, bodyAt } from "./terrain.js";
 import { definition } from "./catalogue.js";
 import { canBuildOn } from "./permissions.js";
 import { isUnlocked } from "./unlock.js";
-import { begin, commit, stage, charge, failed } from "./transaction.js";
+import { begin, commit, stage, charge, failed, priceOnly } from "./transaction.js";
 import { isBuildable, isWater } from "./terrain.js";
 import { difficultyOf, rules } from "./rules.js";
 import { isInt } from "./validate.js";
+import { rememberUndo } from "./undo-record.js";
 import {
   FLAG_POWERED, FLAG_WATERED, OWNER_NATURE, ZONE_NONE,
   ZONE_COMMERCIAL, ZONE_INDUSTRIAL,
@@ -248,30 +249,43 @@ function dropAcross(state, x, y, w, h) {
   return high - low;
 }
 
-register(CMD_PLACE_BUILDING, function placeBuilding(state, command) {
+/** Everything that decides WHETHER a building may stand there, and where it
+ * would stand: the orientation's footprint, the ground, the permissions, the
+ * special requirements of the few definitions that have them.
+ *
+ * Extracted so the command and `priceBuilding` give one answer (the CG21
+ * class). A building was one of the two tools with no quote at all, so its
+ * ghost went green on a neighbour's land, on ground that needs bulldozing, on a
+ * slope too steep and on a locked definition — every refusal below — and the
+ * only hint the preview could manage was the purse, because a building's cost
+ * comes from `buildingCost` rather than from a quote.
+ *
+ * Returns the refusal, or OK with the turned footprint.
+ */
+function buildingPlan(state, command) {
   var def = definition(command.def);
-  if (!def) return fail(RESULT.INVALID);
+  if (!def) return { result: RESULT.INVALID };
   // Rank first: a building that is not earned yet is refused wherever it is
   // aimed, and the reason has to say so rather than "that cannot go there"
   // (T5, A69). The build menu greys it, and this is what makes that a rule.
-  if (!isUnlocked(state, command.def)) return fail(RESULT.LOCKED);
+  if (!isUnlocked(state, command.def)) return { result: RESULT.LOCKED };
   if (def.onePerSeat === true && alreadyHas(state, command.actor, command.def)) {
-    return fail(RESULT.ALREADY_BUILT);
+    return { result: RESULT.ALREADY_BUILT };
   }
-  if (!isInt(command.x) || !isInt(command.y)) return fail(RESULT.INVALID);
+  if (!isInt(command.x) || !isInt(command.y)) return { result: RESULT.INVALID };
   // The axis (T5). Only a definition that says it has one may be turned, and
   // the orientation becomes the footprint the reducer CLAIMS — the building
   // record carries the turned w and h, so nothing downstream has to remember
   // that a 6x4 airport is sometimes 4x6.
   var orientation = command.orientation === undefined ? 0 : command.orientation;
-  if (!isInt(orientation) || orientation < 0 || orientation > 1) return fail(RESULT.INVALID);
-  if (orientation === 1 && def.orientable !== true) return fail(RESULT.INVALID);
+  if (!isInt(orientation) || orientation < 0 || orientation > 1) return { result: RESULT.INVALID };
+  if (orientation === 1 && def.orientable !== true) return { result: RESULT.INVALID };
   var w = orientation === 1 ? def.h : def.w;
   var h = orientation === 1 ? def.w : def.h;
   var x = command.x;
   var y = command.y;
-  if (!inBounds(state.width, state.height, x, y)) return fail(RESULT.INVALID);
-  if (!inBounds(state.width, state.height, x + w - 1, y + h - 1)) return fail(RESULT.INVALID);
+  if (!inBounds(state.width, state.height, x, y)) return { result: RESULT.INVALID };
+  if (!inBounds(state.width, state.height, x + w - 1, y + h - 1)) return { result: RESULT.INVALID };
 
   // Every tile of the footprint must be clear, buildable and permitted.
   var dx;
@@ -279,20 +293,20 @@ register(CMD_PLACE_BUILDING, function placeBuilding(state, command) {
   for (dy = 0; dy < h; dy += 1) {
     for (dx = 0; dx < w; dx += 1) {
       var index = tileAt(state.width, x + dx, y + dy);
-      if (!isBuildable(state.tiles.terrain[index])) return fail(RESULT.INVALID);
-      if (state.tiles.buildingId[index] !== 0) return fail(RESULT.NEEDS_BULLDOZE);
-      if (hasNet(state.tiles.road[index])) return fail(RESULT.NEEDS_BULLDOZE);
+      if (!isBuildable(state.tiles.terrain[index])) return { result: RESULT.INVALID };
+      if (state.tiles.buildingId[index] !== 0) return { result: RESULT.NEEDS_BULLDOZE };
+      if (hasNet(state.tiles.road[index])) return { result: RESULT.NEEDS_BULLDOZE };
       var permitted = canBuildOn(state, command.actor, index);
-      if (permitted !== RESULT.OK) return fail(permitted);
+      if (permitted !== RESULT.OK) return { result: permitted };
     }
   }
   if (def.needsSurfaceWater === true && !surfaceWaterNearby(state, x, y, w, h)) {
-    return fail(RESULT.INVALID);
+    return { result: RESULT.INVALID };
   }
   // Flat ground, for the one building that needs it (T5). Cut and fill is the
   // renderer's business under a road; a runway is not graded, it is level.
   if (def.needsFlat === true && dropAcross(state, x, y, w, h) > rules().airport.maxDrop) {
-    return fail(RESULT.INVALID);
+    return { result: RESULT.INVALID };
   }
   // And no building stands on a plinth taller than `development.maxPlinth`
   // (A120, Q144). A building is seated on the lowest corner of its lot and a
@@ -301,20 +315,45 @@ register(CMD_PLACE_BUILDING, function placeBuilding(state, command) {
   // metre wall of base on its downhill side — which is what S12's shore shot
   // shows at the waterline, and what `walkthrough` counts as "buried".
   if (dropAcross(state, x, y, w, h) > rules().development.maxPlinth) {
-    return fail(RESULT.TOO_STEEP);
+    return { result: RESULT.TOO_STEEP };
   }
   // A gate stands on its line (T2). Power and a road are reasons it is DEAD,
   // not reasons it cannot be built — `gates.js` says which.
   if (def.needsRail === true && !touchesRail(state, x, y, w, h)) {
-    return fail(RESULT.INVALID);
+    return { result: RESULT.INVALID };
   }
   // And a harbour stands on a shore, beside enough water to be one (T4). How
   // BIG is a placement rule; whether that water leads out of the region is
   // not — a terminal on a lake is dead, and the inspector says so.
   if (def.needsBody) {
     var body = bodyAt(state, waterBodies(state), x, y, w, h);
-    if (!body || body.size < rules().harbour[def.needsBody]) return fail(RESULT.INVALID);
+    if (!body || body.size < rules().harbour[def.needsBody]) return { result: RESULT.INVALID };
   }
+  return { result: RESULT.OK, def: def, x: x, y: y, w: w, h: h };
+}
+
+/** Prices a building placement without applying it. The preview asks this
+ * through `price(state, command, "building")`. */
+export function priceBuilding(state, command) {
+  var plan = buildingPlan(state, command);
+  var cost = definition(command.def) ? buildingCost(state, command.def) : 0;
+  if (plan.result !== RESULT.OK) return { result: plan.result, cost: cost, tiles: 0 };
+  var tx = begin(state, command.actor);
+  charge(tx, cost);
+  var quote = priceOnly(tx);
+  return { result: quote.result, cost: quote.cost, tiles: plan.w * plan.h };
+}
+
+register(CMD_PLACE_BUILDING, function placeBuilding(state, command) {
+  var plan = buildingPlan(state, command);
+  if (plan.result !== RESULT.OK) return fail(plan.result);
+  var def = plan.def;
+  var x = plan.x;
+  var y = plan.y;
+  var w = plan.w;
+  var h = plan.h;
+  var dx;
+  var dy;
 
   var tx = begin(state, command.actor);
   charge(tx, buildingCost(state, command.def));
@@ -352,5 +391,11 @@ register(CMD_PLACE_BUILDING, function placeBuilding(state, command) {
       state.tiles.buildingId[tileAt(state.width, x + dx, y + dy)] = id;
     }
   }
+  // **And it is undoable** (CG63b). CG63 made a placement CLEAR the record,
+  // because the rewind writes tile layers and this building is a record in
+  // `state.buildings` pushed outside the transaction. The record carries the id
+  // now, which is one integer and the whole of what undo needs to take it away
+  // again; `undoLast` puts the owner and the zoning back and then removes it.
+  rememberUndo(state, command.actor, outcome.undo, id);
   return ok([{ kind: "placed", def: command.def, id: id, x: x, y: y, actor: command.actor }]);
 });

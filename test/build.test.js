@@ -13,6 +13,7 @@ import { apply } from "../engine/reducer.js";
 import "../engine/build-commands.js";
 import { price, undoLast } from "../engine/build-commands.js";
 import { rules, buildCost } from "../engine/rules.js";
+import { ZONE_RESIDENTIAL } from "../engine/constants.js";
 import { hasNet, maskOf, NET_PRESENT } from "../engine/network.js";
 import {
   CMD_JOIN, CMD_PLACE_ROAD, CMD_PLACE_WIRE, CMD_PLACE_PIPE, CMD_PLACE_RAIL, CMD_PLACE_BUILDING,
@@ -134,6 +135,161 @@ test("an unaffordable edit changes nothing at all", () => {
   for (let x = 1; x < 15; x += 1) cells.push(at(x, 3));
   assert.equal(apply(state, road(1, cells)).result, RESULT.NO_FUNDS);
   assert.equal(hashState(state), before, "a refused edit left traces");
+});
+
+test("the quote says noFunds when the purse cannot cover it (CG21)", () => {
+  // **The ghost was GREEN for a stroke the reducer would refuse.** `commit`
+  // tests `treasury < cost` and answers `noFunds`; `priceOnly` returned
+  // `tx.result`, which is OK for anything that staged — so the preview, whose
+  // only treasury test ran `if (result === undefined)`, never got as far as
+  // asking. A player dragged a long road across a city they could not pay for
+  // and the hint said yes the whole way.
+  //
+  // The quote is the commit's own answer now, so a reader cannot be told
+  // something the commit will contradict. Three strokes, because the three
+  // kinds take three routes through `price`: a network, a bulldoze and a zone
+  // (which goes through `priceZone`).
+  const state = world();
+  const cells = [];
+  for (let x = 1; x < 15; x += 1) cells.push(at(x, 3));
+  const runs = encodeRuns(cells);
+
+  const rich = price(state, { actor: 1, runs }, "road");
+  assert.equal(rich.result, RESULT.OK, "a road nobody can pay for is a different test");
+  assert.ok(rich.cost > 5, `the stroke costs ${rich.cost}`);
+
+  state.players[0].treasury = 5;
+  const poor = price(state, { actor: 1, runs }, "road");
+  assert.equal(poor.result, RESULT.NO_FUNDS, `a road of ${poor.cost} quoted ${poor.result}`);
+  // The cost and the tile count still come back: the HUD names the price it
+  // cannot pay, which is the whole point of showing a quote.
+  assert.equal(poor.cost, rich.cost);
+  assert.equal(poor.tiles, rich.tiles);
+  // And the quote agrees with the commit, which is the property that was broken.
+  assert.equal(apply(state, road(1, cells)).result, RESULT.NO_FUNDS);
+
+  const razing = price(state, { actor: 1, runs }, "bulldoze");
+  assert.ok(razing.cost === 0 || razing.result === RESULT.NO_FUNDS,
+    `a bulldoze of ${razing.cost} quoted ${razing.result}`);
+
+  const zoned = price(state, { actor: 1, runs, zone: ZONE_RESIDENTIAL }, "zone");
+  assert.equal(zoned.result, RESULT.NO_FUNDS, `a zone of ${zoned.cost} quoted ${zoned.result}`);
+});
+
+test("and an affordable stroke is still OK to the last coin (CG21)", () => {
+  // The boundary, both sides: a purse exactly equal to the cost must quote OK,
+  // because `commit` refuses only when `treasury < cost`. A fix that used `>=`
+  // would make the last affordable stroke in a game look refused.
+  const state = world();
+  const cells = [at(1, 5), at(2, 5), at(3, 5)];
+  const quote = price(state, { actor: 1, runs: encodeRuns(cells) }, "road");
+  state.players[0].treasury = quote.cost;
+  assert.equal(price(state, { actor: 1, runs: encodeRuns(cells) }, "road").result, RESULT.OK);
+  assert.equal(apply(state, road(1, cells)).result, RESULT.OK);
+  // A coin short — on FRESH ground, because re-pricing the road just built
+  // quotes a stroke with nothing left to do, which costs nothing and is always
+  // affordable. (It cost a minute: the first cut of this test re-priced the
+  // same cells and read `ok` as a failure of the fix.)
+  const more = [at(1, 6), at(2, 6), at(3, 6)];
+  state.players[0].treasury = price(state, { actor: 1, runs: encodeRuns(more) }, "road").cost - 1;
+  assert.equal(price(state, { actor: 1, runs: encodeRuns(more) }, "road").result, RESULT.NO_FUNDS);
+});
+
+test("dezone is quoted too, which it never was (the CG21 class)", () => {
+  // **The class, not the instance.** CG21 fixed the quote; two tools had no
+  // quote AT ALL (`priceKind: null`), so their ghost could never be anything
+  // but green. Dezone costs 2 a tile and refuses `notOwner` and
+  // `needsBulldoze`, and a player saw none of it — no price in the HUD either,
+  // because the cost comes from the quote.
+  const state = world();
+  const cells = [at(4, 9), at(5, 9), at(6, 9)];
+  const runs = encodeRuns(cells);
+  assert.equal(apply(state, { type: "paintZone", actor: 1, runs, zone: ZONE_RESIDENTIAL }).result,
+    RESULT.OK);
+
+  const quote = price(state, { actor: 1, runs }, "dezone");
+  assert.equal(quote.result, RESULT.OK);
+  assert.equal(quote.tiles, 3);
+  assert.ok(quote.cost > 0, "dezoning was quoted as free");
+  // The quote is what is charged, which is the point of having one.
+  const before = state.players[0].treasury;
+  assert.equal(apply(state, { type: "dezone", actor: 1, runs }).result, RESULT.OK);
+  assert.equal(before - state.players[0].treasury, quote.cost);
+});
+
+test("and a dezone the reducer would refuse is quoted as refused (the CG21 class)", () => {
+  const state = world();
+  const cells = [at(4, 11), at(5, 11)];
+  const runs = encodeRuns(cells);
+  apply(state, { type: "paintZone", actor: 1, runs, zone: ZONE_RESIDENTIAL });
+
+  // Somebody else's ground: the reducer says `notOwner` and so must the quote.
+  const theirs = price(state, { actor: 2, runs }, "dezone");
+  assert.equal(theirs.result, apply(state, { type: "dezone", actor: 2, runs }).result,
+    "the quote and the reducer disagree about a neighbour's zoning");
+  assert.equal(theirs.result, RESULT.NOT_OWNER);
+
+  // And a purse that cannot cover it, which is CG21's own condition.
+  state.players[0].treasury = 1;
+  assert.equal(price(state, { actor: 1, runs }, "dezone").result, RESULT.NO_FUNDS);
+});
+
+test("a building is quoted, and the quote is the reducer's answer (the CG21 class)", () => {
+  // **The other tool with no quote.** A building's ghost went green on a
+  // neighbour's land, on ground that needs bulldozing, on a slope too steep and
+  // on a locked definition — every refusal `placeBuilding` has, and the preview
+  // could see exactly one of them (the purse, because a building's cost comes
+  // from `buildingCost` rather than from a quote).
+  //
+  // The claim is not "the quote says X": it is **the quote says what `apply`
+  // says**, for every placement below, which is the only version of this that
+  // cannot drift.
+  const cases = [
+    { name: "clear own ground", want: RESULT.OK, set: () => {} },
+    {
+      name: "a neighbour's land",
+      want: RESULT.NOT_OWNER,
+      set: (st) => {
+        for (let dy = 0; dy < 3; dy += 1) {
+          for (let dx = 0; dx < 3; dx += 1) st.tiles.owner[at(5 + dx, 5 + dy)] = 2;
+        }
+      },
+    },
+    {
+      name: "a road under the footprint",
+      want: RESULT.NEEDS_BULLDOZE,
+      set: (st) => { apply(st, road(1, [at(6, 6)])); },
+    },
+    {
+      name: "a locked definition",
+      want: RESULT.LOCKED,
+      set: (st) => { st.unlocked = []; },
+      def: "stadium",
+    },
+    {
+      name: "an empty purse",
+      want: RESULT.NO_FUNDS,
+      set: (st) => { st.players[0].treasury = 1; },
+    },
+  ];
+  for (const one of cases) {
+    const quoteState = world({ openBorders: false });
+    quoteState.players[0].treasury = 100000;
+    one.set(quoteState);
+    const command = { type: "placeBuilding", actor: 1, def: one.def ?? "coalPlant", x: 5, y: 5 };
+    const quote = price(quoteState, command, "building");
+    assert.equal(quote.result, one.want, `${one.name}: quoted ${quote.result}`);
+
+    // The same city, the same command, actually applied.
+    const applyState = world({ openBorders: false });
+    applyState.players[0].treasury = 100000;
+    one.set(applyState);
+    assert.equal(apply(applyState, command).result, quote.result,
+      `${one.name}: the quote and the reducer disagree`);
+    // And a quote names the price even when it refuses, so the HUD can say what
+    // the thing would have cost.
+    if (one.want !== RESULT.LOCKED) assert.ok(quote.cost > 0, `${one.name}: quoted no cost`);
+  }
 });
 
 test("an edit that fails at the last tile leaves the first tiles untouched", () => {
@@ -765,4 +921,98 @@ test("what the tool quotes for a bulldoze is what the player is charged", () => 
   assert.equal(apply(state, { type: CMD_BULLDOZE, actor: 1, runs: encodeRuns(cells) }).result, RESULT.OK);
   assert.equal(before - state.players[0].treasury, quote.cost,
     `quoted ${quote.cost} and charged ${before - state.players[0].treasury}`);
+});
+
+// --- the bulldozer removes a STRUCTURE (G6) ---------------------------------
+//
+// `NEEDS_BULLDOZE` has told the player "clear it first" since slice 1.3, and
+// `bulldozeInto` cleared networks, zoning, forest and ruins — never a
+// building. So a misplaced coal plant was permanent, in a game whose design
+// sheet says "Bulldozer: remove structures and infrastructure", and the
+// command answered **ok** with nothing done and a `built` event attached: the
+// player heard the success cue and the plant stayed. The whole demolition
+// REQUEST lifecycle (X3a–X3c) resolved through the same function, so
+// approving a neighbour's request cleared their roads and left their building.
+
+const place = (actor, def, x, y) => ({ type: CMD_PLACE_BUILDING, actor, def, x, y });
+const clear = (actor, cells) => ({ type: CMD_BULLDOZE, actor, runs: encodeRuns(cells) });
+
+test("the bulldozer removes a building, and charges for its whole footprint", () => {
+  const state = world();
+  state.players[0].treasury = 100000;
+  assert.equal(apply(state, place(1, "school", 4, 4)).result, RESULT.OK, "the school was not placed");
+  assert.equal(state.buildings.length, 1);
+
+  const before = state.players[0].treasury;
+  const out = apply(state, clear(1, [at(4, 4)]));
+  assert.equal(out.result, RESULT.OK, `the bulldoze was refused: ${out.result}`);
+  assert.equal(state.buildings.length, 0, "the building record outlived its tiles");
+  for (const cell of [at(4, 4), at(5, 4), at(4, 5), at(5, 5)]) {
+    assert.equal(state.tiles.buildingId[cell], 0, "a tile still points at the building");
+  }
+  // Four tiles of school, from a run of one: a structure comes down whole.
+  assert.equal(before - state.players[0].treasury, buildCost(state, "bulldoze") * 4,
+    "the price did not follow the footprint");
+});
+
+test("a building is not a tile: one tile of the run takes all of it", () => {
+  const state = world();
+  state.players[0].treasury = 100000;
+  apply(state, place(1, "coalPlant", 6, 6));
+  assert.equal(state.buildings.length, 1);
+  // The far corner of a 3x3, which is two tiles from the one the player clicked.
+  assert.equal(apply(state, clear(1, [at(8, 8)])).result, RESULT.OK);
+  assert.equal(state.buildings.length, 0, "the plant survived a bulldoze of its own corner");
+  assert.equal(state.tiles.buildingId[at(6, 6)], 0, "the opposite corner still holds the id");
+});
+
+test("a neighbour's building is refused, and nothing of the run happens", () => {
+  const state = world({ openBorders: false });
+  state.players[0].treasury = 100000;
+  state.players[1].treasury = 100000;
+  apply(state, place(2, "school", 9, 9));
+  // A road of seat 1's own beside it, so the run has work it IS allowed to do:
+  // the refusal has to take the whole command down with it (slice 1.3).
+  assert.equal(apply(state, road(1, [at(8, 9)])).result, RESULT.OK);
+  const before = hashState(state);
+
+  const out = apply(state, clear(1, [at(8, 9), at(9, 9)]));
+  assert.equal(out.result, RESULT.NOT_OWNER, `seat 1 cleared seat 2's school: ${out.result}`);
+  assert.equal(hashState(state), before, "a refused bulldoze changed the city");
+  assert.equal(state.buildings.length, 1);
+});
+
+test("the quote for a bulldoze over a building is the price it charges", () => {
+  // One code path for the ghost and the command (slice 1.3's rule): the
+  // preview said nothing was there to clear, because the building was not.
+  const state = world();
+  state.players[0].treasury = 100000;
+  apply(state, place(1, "school", 2, 10));
+  const quote = price(state, clear(1, [at(2, 10)]), "bulldoze");
+  const before = state.players[0].treasury;
+  assert.equal(apply(state, clear(1, [at(2, 10)])).result, RESULT.OK);
+  assert.equal(quote.cost, before - state.players[0].treasury, "the quote and the bill disagree");
+  assert.ok(quote.cost > 0, "a building quoted as free");
+});
+
+test("a bulldoze that took a building leaves nothing to undo (CG63)", () => {
+  // The record rewinds tile layers; the building record is not one, and
+  // putting back an empty shell with none of its occupancy would be worse than
+  // refusing. Same rule as a placement, the other way round.
+  const state = world();
+  state.players[0].treasury = 100000;
+  apply(state, place(1, "park", 3, 3));
+  assert.equal(apply(state, clear(1, [at(3, 3)])).result, RESULT.OK);
+  assert.equal(state.buildings.length, 0);
+  assert.equal(undoLast(state, 1), RESULT.INVALID, "undo offered to put the building back");
+  assert.equal(state.buildings.length, 0, "undo half-restored a building");
+});
+
+test("a bulldoze with no building in it still records its undo", () => {
+  // The guard above must not cost every other bulldoze its undo.
+  const state = world();
+  assert.equal(apply(state, road(1, [at(12, 2), at(13, 2)])).result, RESULT.OK);
+  assert.equal(apply(state, clear(1, [at(12, 2)])).result, RESULT.OK);
+  assert.equal(undoLast(state, 1), RESULT.OK, "a plain bulldoze lost its undo");
+  assert.ok(hasNet(state.tiles.road[at(12, 2)]), "the road did not come back");
 });

@@ -26,7 +26,7 @@ import { toSave, fromSave } from "../engine/save.js";
 import { RESULT, LIMITS } from "../shared/protocol.js";
 import { tileAt, encodeRuns } from "../shared/grid.js";
 import {
-  CMD_JOIN, CMD_TICK, CMD_PLACE_ROAD, CMD_BULLDOZE,
+  CMD_JOIN, CMD_TICK, CMD_PLACE_ROAD, CMD_BULLDOZE, CMD_PLACE_BUILDING,
   CMD_REQUEST_DEMOLITION, CMD_RESOLVE_REQUEST, CMD_WITHDRAW_REQUEST,
   CMD_REPORT_NUISANCE, CMD_PING, CMD_SET_REQUEST_POLICY, CMD_SET_STATUS,
 } from "../engine/commands.js";
@@ -740,4 +740,31 @@ test("coming back before the end keeps the city", () => {
   }
   assert.equal(playerOf(state, 2).status, PLAYER_ACTIVE, "a returning player lost their city");
   assert.equal(state.tiles.owner[theirs[0]], 2);
+});
+
+test("an approved request takes the BUILDING down, not just the ground under it (G6)", () => {
+  // The lifecycle's whole purpose, and it did not work: `approveRequest` runs
+  // its own `begin`/`bulldozeInto`/`commit`, and `bulldozeInto` cleared
+  // networks, zoning, forest and ruins — never a building. So a neighbour
+  // agreed, the requester paid, the roads went, and the warehouse stayed. The
+  // derelict override looked right only because a ruin is a tile flag whose
+  // building is already gone.
+  const { state } = world();
+  state.players[1].treasury = 100000;
+  const spot = [at(12, 12)];
+  assert.equal(apply(state, { type: CMD_PLACE_BUILDING, actor: 2, def: "school", x: 12, y: 12 }).result,
+    RESULT.OK, "the fixture's own school was refused");
+  assert.equal(state.buildings.length, 1);
+
+  apply(state, asking(1, spot, { offer: 0 }));
+  const id = state.requests[0].id;
+  const paid = state.players[0].treasury;
+
+  const outcome = apply(state, { type: CMD_RESOLVE_REQUEST, actor: 2, id, approve: true });
+  assert.equal(outcome.result, RESULT.OK, `the approval was refused: ${outcome.result}`);
+  assert.equal(state.buildings.length, 0, "the school outlived the approval");
+  for (const cell of [at(12, 12), at(13, 12), at(12, 13), at(13, 13)]) {
+    assert.equal(state.tiles.buildingId[cell], 0, "a tile still points at the demolished school");
+  }
+  assert.ok(state.players[0].treasury < paid, "the requester paid nothing for a demolition");
 });

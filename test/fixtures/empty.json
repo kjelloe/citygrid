@@ -1,6 +1,6 @@
 {
  "name": "empty",
- "why": "CG1: state.undo is a new hashed field — the undo record moved out of a module global into the state, so a room no longer shares it with the other 63 in the process (SAVE_VERSION 9)",
+ "why": "CG63b and CG63c: each undo record carries two new fields — values (what the action wrote) and building (the building it placed) — at SAVE_VERSION 10. Hashes only; no events change.",
  "generate": false,
  "options": {
   "seed": 1,
@@ -63,6 +63,6 @@
    ]
   }
  ],
- "era": 31,
- "repinnedAt": "2026-11-14"
+ "era": 32,
+ "repinnedAt": "2026-11-17"
 }

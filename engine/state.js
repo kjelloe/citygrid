@@ -375,6 +375,8 @@ export function copyUndoRecords(records) {
       indices: records[i].indices.slice(),
       layers: records[i].layers.slice(),
       previous: records[i].previous.slice(),
+      values: records[i].values.slice(),
+      building: records[i].building,
       refund: records[i].refund,
     });
   }
@@ -553,11 +555,15 @@ export function writeState(sink, state) {
     var record = state.undo[u];
     writeI32(sink, record.seat);
     writeI32(sink, record.refund);
+    // Appended for CG63b/CG63c (SAVE_VERSION 10), after the fields that were
+    // already here: a hash is an ordered field list.
+    writeI32(sink, record.building);
     writeI32(sink, record.indices.length);
     for (var w = 0; w < record.indices.length; w += 1) {
       writeI32(sink, record.indices[w]);
       writeI32(sink, record.layers[w]);
       writeI32(sink, record.previous[w]);
+      writeI32(sink, record.values[w]);
     }
   }
 

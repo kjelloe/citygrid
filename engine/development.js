@@ -18,6 +18,7 @@ import { idiv, clamp } from "../shared/idiv.js";
 import { tileAt, xOf, yOf, DIR8, neighbour, inBounds } from "../shared/grid.js";
 import { chance } from "../shared/prng.js";
 import { isIntArray, isIntInRange } from "./validate.js";
+import { rememberUndo } from "./undo-record.js";
 import {
   ZONE_NONE, ZONE_RESIDENTIAL, ZONE_COMMERCIAL, ZONE_INDUSTRIAL,
   OWNER_NATURE, FLAG_ZONE_CENTRE, FLAG_POWERED, FLAG_WATERED, FLAG_RUINED,
@@ -77,8 +78,47 @@ register(CMD_PAINT_ZONE, function paintZone(state, command) {
   if (failed(tx)) return fail(tx.result);
   var outcome = commit(tx);
   if (outcome.result !== RESULT.OK) return fail(outcome.result);
+  // A zoning stroke is the seat's last action, so it is what undo takes back
+  // (CG63). Both commands threw `outcome.undo` away until then, which left
+  // undo pointing at whatever road came before and rewound THAT instead.
+  rememberUndo(state, command.actor, outcome.undo);
   return ok([{ kind: "zoned", actor: command.actor, tiles: outcome.tiles, zone: command.zone }]);
 });
+
+/** Stages a dezoning stroke, and answers why not.
+ *
+ * Shared by the command and by `priceDezone`, for the reason `zoneInto` is
+ * shared: **dezone was one of the two tools with no quote at all** (the other
+ * is a building), so its ghost was green whatever the ground said and the HUD
+ * showed no price for a stroke that costs 2 a tile. The CG21 class, not the
+ * CG21 instance.
+ */
+function dezoneInto(tx, state, actor, indices) {
+  for (var i = 0; i < indices.length; i += 1) {
+    var index = indices[i];
+    if (peek(tx, index, "zone") === ZONE_NONE) continue;
+    var permitted = canDemolish(state, actor, index);
+    if (permitted !== RESULT.OK) return permitted;
+    // A developed lot is a building, and a building is not dezoned away — it
+    // is demolished, which is a different act with different permissions.
+    if (state.tiles.buildingId[index] !== 0) return RESULT.NEEDS_BULLDOZE;
+    charge(tx, buildCost(state, "dezone"));
+    stage(tx, index, "zone", ZONE_NONE);
+  }
+  return RESULT.OK;
+}
+
+/** Prices a dezoning stroke without applying it. The preview asks this through
+ * `price(state, command, "dezone")`. */
+export function priceDezone(state, command) {
+  var indices = cellsFromRuns(state, command.runs, LIMITS.CELLS_PER_COMMAND);
+  if (!indices) return { result: RESULT.INVALID, cost: 0, tiles: 0 };
+  var tx = begin(state, command.actor);
+  var refused = dezoneInto(tx, state, command.actor, indices);
+  var quote = priceOnly(tx);
+  if (refused !== RESULT.OK) return { result: refused, cost: quote.cost, tiles: quote.tiles };
+  return quote;
+}
 
 register(CMD_DEZONE, function dezone(state, command) {
   if (!isIntArray(command.runs, LIMITS.CELLS_PER_COMMAND)) return fail(RESULT.INVALID);
@@ -86,20 +126,12 @@ register(CMD_DEZONE, function dezone(state, command) {
   if (!indices) return fail(RESULT.INVALID);
 
   var tx = begin(state, command.actor);
-  for (var i = 0; i < indices.length; i += 1) {
-    var index = indices[i];
-    if (peek(tx, index, "zone") === ZONE_NONE) continue;
-    var permitted = canDemolish(state, command.actor, index);
-    if (permitted !== RESULT.OK) return fail(permitted);
-    // A developed lot is a building, and a building is not dezoned away — it
-    // is demolished, which is a different act with different permissions.
-    if (state.tiles.buildingId[index] !== 0) return fail(RESULT.NEEDS_BULLDOZE);
-    charge(tx, buildCost(state, "dezone"));
-    stage(tx, index, "zone", ZONE_NONE);
-  }
+  var refused = dezoneInto(tx, state, command.actor, indices);
+  if (refused !== RESULT.OK) return fail(refused);
   if (failed(tx)) return fail(tx.result);
   var outcome = commit(tx);
   if (outcome.result !== RESULT.OK) return fail(outcome.result);
+  rememberUndo(state, command.actor, outcome.undo);
   return ok([{ kind: "dezoned", actor: command.actor, tiles: outcome.tiles }]);
 });
 
@@ -385,8 +417,15 @@ function removeBuilding(state, building) {
       state.tiles.flags[index] &= ~FLAG_ZONE_CENTRE;
     }
   }
+  dropBuildingRecord(state, building.id);
+}
+
+/** Drops the building RECORD and nothing else. Split out of `removeBuilding`
+ * for the bulldozer (G6): it stages its tile writes into a transaction like
+ * every other edit, so all it needs after the commit is the record gone. */
+export function dropBuildingRecord(state, id) {
   for (var i = 0; i < state.buildings.length; i += 1) {
-    if (state.buildings[i].id === building.id) {
+    if (state.buildings[i].id === id) {
       state.buildings.splice(i, 1);
       return;
     }

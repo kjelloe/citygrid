@@ -328,6 +328,28 @@ registerMigration(8, function undoBelongsToTheCity(data) {
   return out;
 });
 
+/**
+ * 9 → 10: CG63b and CG63c put two fields on each undo record — `values`, what
+ * the action wrote, and `building`, the building it placed.
+ *
+ * A version-9 record has neither, and there is no honest way to invent them:
+ * `values` read off the ground TODAY would make a stale record look fresh,
+ * which is the exact defect CG63c exists to refuse. So the records go, the way
+ * version 8's did — a city restored from an older save has nothing to undo,
+ * which is what every restart did before CG1 anyway. The stored checksum goes
+ * with them, because the hash is taken over a longer field list than the one it
+ * was written with.
+ */
+registerMigration(9, function undoRemembersWhatItWrote(data) {
+  var out = {};
+  for (var key in data) {
+    if (Object.hasOwn(data, key) && key !== "hash") out[key] = data[key];
+  }
+  out.undo = [];
+  out.v = 10;
+  return out;
+});
+
 export function migrate(data) {
   var working = data;
   var guard = 0;

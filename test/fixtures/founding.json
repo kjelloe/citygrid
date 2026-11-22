@@ -1,6 +1,6 @@
 {
  "name": "founding",
- "why": "CG1: state.undo is a new hashed field — the undo record moved out of a module global into the state, so a room no longer shares it with the other 63 in the process (SAVE_VERSION 9)",
+ "why": "CG63b and CG63c: each undo record carries two new fields — values (what the action wrote) and building (the building it placed) — at SAVE_VERSION 10. Hashes only; no events change.",
  "options": {
   "seed": 1003,
   "width": 48,
@@ -49,7 +49,7 @@
     ]
    },
    "result": "ok",
-   "hash": "1f87334a56c9ac8e",
+   "hash": "302bd9f124ab24ca",
    "events": [
     "built"
    ]
@@ -64,7 +64,7 @@
     ]
    },
    "result": "ok",
-   "hash": "9e0a52464722885f",
+   "hash": "9f434e51fcca95bb",
    "events": [
     "built"
    ]
@@ -84,7 +84,7 @@
     ]
    },
    "result": "ok",
-   "hash": "d7174c09d62e5b0c",
+   "hash": "7e58c7eeb8a31da9",
    "events": [
     "zoned"
    ]
@@ -104,7 +104,7 @@
     ]
    },
    "result": "ok",
-   "hash": "8d49f3f2f0a88ac1",
+   "hash": "cc80add10fd95a10",
    "events": [
     "zoned"
    ]
@@ -122,7 +122,7 @@
     ]
    },
    "result": "ok",
-   "hash": "7e2ff56219ad6dbf",
+   "hash": "80e5bf6612401193",
    "events": [
     "zoned"
    ]
@@ -136,7 +136,7 @@
     "y": 8
    },
    "result": "ok",
-   "hash": "275a7661ef263de3",
+   "hash": "5f2d732bea68bfa8",
    "events": [
     "placed"
    ]
@@ -150,7 +150,7 @@
     "y": 8
    },
    "result": "ok",
-   "hash": "e10e1aaa0c3e628d",
+   "hash": "28bd741a93f2c8b7",
    "events": [
     "placed"
    ]
@@ -187,7 +187,7 @@
     ]
    },
    "result": "ok",
-   "hash": "62368ec21655344a",
+   "hash": "b193816a506a0317",
    "events": [
     "built"
    ]
@@ -224,7 +224,7 @@
     ]
    },
    "result": "ok",
-   "hash": "e36917c6954e2e43",
+   "hash": "d5975425140af657",
    "events": [
     "built"
    ]
@@ -236,7 +236,7 @@
     "rate": 9
    },
    "result": "ok",
-   "hash": "e1ab3ef99e787b05",
+   "hash": "838bfb6807c0f1f9",
    "events": [
     "taxSet"
    ]
@@ -247,7 +247,7 @@
    },
    "repeat": 12,
    "result": "ok",
-   "hash": "f84e18f758401804",
+   "hash": "13e558b72651b980",
    "events": [
     "budget",
     "highCrime",
@@ -260,7 +260,7 @@
    },
    "repeat": 132,
    "result": "ok",
-   "hash": "583ab953b0fdb664",
+   "hash": "737a5a9158e4ae40",
    "events": [
     "budget",
     "developed",
@@ -275,7 +275,7 @@
    },
    "repeat": 144,
    "result": "ok",
-   "hash": "bd4277b54a4cb9c9",
+   "hash": "ccd1ec1e67b5b835",
    "events": [
     "abandoned",
     "budget",
@@ -289,7 +289,7 @@
    },
    "repeat": 288,
    "result": "ok",
-   "hash": "76404264a3efb717",
+   "hash": "f08511f1ebef424b",
    "events": [
     "abandoned",
     "budget",
@@ -302,6 +302,6 @@
    ]
   }
  ],
- "era": 31,
- "repinnedAt": "2026-11-14"
+ "era": 32,
+ "repinnedAt": "2026-11-17"
 }

@@ -22,7 +22,7 @@ import { budgetFor } from "./economy.js";
 import { RESULT } from "../shared/protocol.js";
 import { canZone } from "./permissions.js";
 import { tileAt, xOf, yOf, encodeRuns, inBounds, DIR4, neighbour } from "../shared/grid.js";
-import { hasNet } from "./network.js";
+import { hasNet, isAvenue } from "./network.js";
 import { isBuildable, isWater, waterBodies, bodyAt } from "./terrain.js";
 import { idiv, clamp } from "../shared/idiv.js";
 import { mix32 } from "../shared/prng.js";
@@ -45,8 +45,6 @@ export function makeDeputy(seat, doctrine) {
     doctrine: doctrine ? doctrine : DOCTRINE_EXPAND,
     cursorX: -1,
     cursorY: -1,
-    hubX: -1,
-    hubY: -1,
     built: 0, avenues: 0, stations: 0, marinas: 0, terminals: 0,
     // Crossings the deputy went looking for (Q143, A121), as against the ones a
     // block happened to meet.
@@ -474,10 +472,10 @@ function keepSupplied(state, deputy) {
   // was short when the other was fine simply never came up.
   var acted = false;
   if (needsPower) {
-    acted = placeUtility(state, deputy, deputy.doctrine === DOCTRINE_GREEN ? "windTurbine" : "coalPlant") || acted;
+    acted = placeUtility(state, deputy, deputy.doctrine === DOCTRINE_GREEN ? "windTurbine" : "coalPlant") >= 0 || acted;
   }
   if (needsWater) {
-    acted = placeUtility(state, deputy, pickPump(state, deputy)) || acted;
+    acted = placeUtility(state, deputy, pickPump(state, deputy)) >= 0 || acted;
   }
   return acted;
 }
@@ -525,10 +523,18 @@ function repairGrid(state, deputy) {
   return reconnectDark(state, deputy, "water", "pipe", CMD_PLACE_PIPE, FLAG_WATERED);
 }
 
+/** Builds one utility and answers the TILE it went on, or -1 if it did not
+ * build. The tile is the answer because one caller has to run a road to what
+ * it just built, and until CG1b that was `var lastSpot` at the bottom of this
+ * module — a module global, written inside the reducer, which one process
+ * shares between all 64 rooms it can host (CG1's shape exactly: a ferry
+ * terminal in room B took its road toward room A's last power station). The
+ * thirteen callers that only want to know whether anything happened ask
+ * `>= 0`, which is the cost of not keeping it. */
 function placeUtility(state, deputy, def) {
-  if (!def) return false;
+  if (!def) return -1;
   var spot = findSpotFor(state, deputy, def);
-  if (spot < 0) return false;
+  if (spot < 0) return -1;
 
   var placed = issue(state, deputy, {
     type: CMD_PLACE_BUILDING, actor: deputy.seat, def: def,
@@ -536,19 +542,14 @@ function placeUtility(state, deputy, def) {
   });
   if (placed.result !== RESULT.OK) {
     deputy.refusals += 1;
-    return false;
+    return -1;
   }
   deputy.utilities += 1;
-  // Where it went, for the caller that has to run something else to it. The
-  // alternative is `placeUtility` returning a tile instead of a boolean, and
-  // every one of its six callers learning about that.
-  lastSpot = spot;
-  // The first plant becomes the grid hub every later block connects to.
-  if (deputy.hubX < 0) {
-    deputy.hubX = xOf(state.width, spot);
-    deputy.hubY = yOf(state.width, spot) - 1;
-    if (deputy.hubY < 0) deputy.hubY = yOf(state.width, spot) + definition(def).h;
-  }
+  // `hubX`/`hubY` lived here — "the first plant becomes the grid hub every later
+  // block connects to" — and **nothing has read them since G2** (A86) taught
+  // `connectToNetwork` to find a LIVE piece of grid instead of a remembered
+  // position. Removed with G7, which is the same question from the other side:
+  // a remembered tile cannot know the plant on it was demolished.
   // A plant nobody is connected to is scenery, so the carrier goes down with
   // it: wire and pipe both, from the new building back to a LIVE piece of the
   // grid. Until G2 only the things whose whole point is to be live asked for
@@ -556,7 +557,7 @@ function placeUtility(state, deputy, def) {
   // nearest carrier of any kind; the argument is gone because the answer is
   // the same for every building.
   connectToHub(state, deputy, spot);
-  return true;
+  return spot;
 }
 
 function pickPump(state, deputy) {
@@ -597,7 +598,7 @@ function keepCovered(state, deputy) {
     else others += 1;
   }
   if (stations * cfg.buildingsPerStation < others) {
-    return placeUtility(state, deputy, "fireStation");
+    return placeUtility(state, deputy, "fireStation") >= 0;
   }
   // And a POLICE station, on the same rule (H3, A99/Q111). B1a taught the
   // deputy fire stations because a fire that spreads has to be answerable;
@@ -610,7 +611,7 @@ function keepCovered(state, deputy) {
   // town of one and bankrupted it. The fire station above keeps its own older
   // form deliberately: a town wants a fire service from the first house.
   if ((police + 1) * cfg.buildingsPerPolice <= others) {
-    return placeUtility(state, deputy, "policeStation");
+    return placeUtility(state, deputy, "policeStation") >= 0;
   }
   return false;
 }
@@ -643,15 +644,15 @@ function keepAmused(state, deputy) {
     else if (b.def === "park") parks += 1;
     else others += 1;
   }
-  if (schools * cfg.buildingsPerSchool < others) return placeUtility(state, deputy, "school");
-  if (plazas * cfg.buildingsPerPlaza < others) return placeUtility(state, deputy, "plaza");
+  if (schools * cfg.buildingsPerSchool < others) return placeUtility(state, deputy, "school") >= 0;
+  if (plazas * cfg.buildingsPerPlaza < others) return placeUtility(state, deputy, "plaza") >= 0;
   // And a PARK, which is the cheapest thing in the catalogue and the smallest
   // thing carrying `landValueBonus` (H3, A99/Q133). T6 chose the plaza over it
   // because a 1x1 scatters — true, and it is why the park is RATIONED at one
   // per `buildingsPerPark` rather than built whenever there is room. G3 made
   // the bonus a rule and then measured that no headless city had a single park
   // in it to carry one.
-  if ((parks + 1) * cfg.buildingsPerPark <= others) return placeUtility(state, deputy, "park");
+  if ((parks + 1) * cfg.buildingsPerPark <= others) return placeUtility(state, deputy, "park") >= 0;
   return false;
 }
 
@@ -690,8 +691,8 @@ function keepTidy(state, deputy) {
   // clinics and no headquarters, measured, because `keepTidy` returns as soon
   // as anything fires and the town never stops growing past the next clinic.
   if (state.population >= cfg.headquartersAtPopulation) {
-    if (policeHQs < 1) return placeUtility(state, deputy, "policeHQ");
-    if (fireHQs < 1) return placeUtility(state, deputy, "fireHQ");
+    if (policeHQs < 1) return placeUtility(state, deputy, "policeHQ") >= 0;
+    if (fireHQs < 1) return placeUtility(state, deputy, "fireHQ") >= 0;
   }
   // `(n + 1) * per <= others`, not `n * per < others`: the second form is true
   // the moment a town has one building of anything, so the first clinic and the
@@ -699,14 +700,14 @@ function keepTidy(state, deputy) {
   // the town peaked at SIXTY people against 1,260 without them, because two
   // upkeep rows in a village is a deputy permanently under its own reserve.
   if ((clinics + 1) * cfg.buildingsPerClinic <= others) {
-    return placeUtility(state, deputy, "clinic");
+    return placeUtility(state, deputy, "clinic") >= 0;
   }
   // And the tip waits for a town as well as for dirt: `pollutionAverage` is
   // over DEVELOPED land (era 1), so two power stations and nine houses is a
   // filthy city by that measure and always has been.
   if (tips < 1 && state.population >= cfg.tipAtPopulation
     && state.civic.pollutionAverage > cfg.tipAtPollution) {
-    return placeUtility(state, deputy, "wasteFacility");
+    return placeUtility(state, deputy, "wasteFacility") >= 0;
   }
   return false;
 }
@@ -767,7 +768,6 @@ function clearRuins(state, deputy, town) {
  * traffic is already on, so this widens the busiest run the seat owns.
  */
 function upgradeTrunk(state, deputy) {
-  if (deputy.avenues >= 1) return false;
   if (state.population < rules().deputy.avenueAtPopulation) return false;
 
   var width = state.width;
@@ -775,13 +775,24 @@ function upgradeTrunk(state, deputy) {
   var best = -1;
   var bestLoad = 0;
   var i;
+  // One avenue, asked of the GROUND (G7, era 32). It was `deputy.avenues >= 1`
+  // — the same tally defect as the station's, one road kind over: an avenue a
+  // disaster or a bulldozer takes away ended trunk upgrades for that seat for
+  // good, and a deputy new to the city widened a second street beside the
+  // avenue already there. The cap is still one; it is the question that changed.
+  // Read in the scan that is already walking every tile rather than in a second
+  // one.
+  var owned = 0;
   for (i = 0; i < total; i += 1) {
     if (!hasNet(state.tiles.road[i])) continue;
     if (state.tiles.owner[i] !== deputy.seat) continue;
+    if (isAvenue(state.tiles.road[i])) return false;
+    owned += 1;
     if (state.tiles.traffic[i] <= bestLoad) continue;
     bestLoad = state.tiles.traffic[i];
     best = i;
   }
+  if (owned === 0) return false;
   if (best < 0 || bestLoad <= 0) return false;
 
   // The longer of the two runs through that tile, so the avenue follows the
@@ -860,8 +871,33 @@ function lineToEdge(state, x, y, def) {
  * station with no power or no road access is built, standing, costing upkeep
  * and DEAD, which is a thing the player can do and the deputy should not.
  */
+/** Does this seat own one of these at all? Asked of the CITY (G7).
+ *
+ * `deputy.stations`, `deputy.marinas` and `deputy.terminals` were one-shot
+ * gates on counters the deputy increments when it builds, and nothing
+ * decrements them: a station or a harbour that burned down, decayed or was
+ * bulldozed was **never rebuilt**. And the counters are born at zero on every
+ * regency and every room restart — the room makes a new deputy each time — so
+ * a deputy handed a city that already had a station built a second one.
+ * `placeBuilding`'s own `onePerSeat` rule has asked the city since T5. The
+ * tallies stay as what they honestly are: how many this deputy has built. */
+/** `deputy.zoned === 0` STAYS a tally, and the distinction is the point: it
+ * asks whether this deputy has ever started a town, which orders its own first
+ * moves, and the answer must not become "no" again because somebody cleared
+ * the lots — a deputy that stopped supplying power to a bulldozed quarter would
+ * be the opposite of the repair G7 is. `deputy.bridges` against `bridgeCap` is
+ * a cap on EFFORT for the same reason. A tally is right when the question is
+ * about the deputy's own history; it is wrong when the question is about what
+ * the city has now. */
+function owns(state, seat, defId) {
+  for (var i = 0; i < state.buildings.length; i += 1) {
+    if (state.buildings[i].owner === seat && state.buildings[i].def === defId) return true;
+  }
+  return false;
+}
+
 function openTheLine(state, deputy) {
-  if (deputy.stations >= 1) return false;
+  if (owns(state, deputy.seat, "railStation")) return false;
   if (state.population < rules().deputy.railAtPopulation) return false;
 
   var def = definition("railStation");
@@ -897,19 +933,6 @@ function openTheLine(state, deputy) {
   return true;
 }
 
-/** The water bodies, once a turn rather than once a candidate tile: the spot
- * search walks every tile of the map and a flood fill per tile is a turn that
- * never ends. */
-/** The tile `placeUtility` last built on. */
-var lastSpot = -1;
-
-var bodyCache = { tick: -1, width: -1, list: [] };
-function bodies(state) {
-  if (bodyCache.tick === state.tick && bodyCache.width === state.width) return bodyCache.list;
-  bodyCache = { tick: state.tick, width: state.width, list: waterBodies(state) };
-  return bodyCache.list;
-}
-
 /**
  * A marina on a big enough body, and a ferry terminal on one that reaches the
  * edge (T4, A67, A68).
@@ -921,16 +944,21 @@ function bodies(state) {
  */
 function openTheHarbour(state, deputy) {
   if (state.population < rules().deputy.harbourAtPopulation) return false;
-  if (deputy.marinas < 1 && placeUtility(state, deputy, "marina")) {
+  if (!owns(state, deputy.seat, "marina") && placeUtility(state, deputy, "marina") >= 0) {
     deputy.marinas += 1;
     return true;
   }
-  if (deputy.terminals < 1 && placeUtility(state, deputy, "ferryTerminal")) {
+  var terminal = owns(state, deputy.seat, "ferryTerminal")
+    ? -1
+    : placeUtility(state, deputy, "ferryTerminal");
+  if (terminal >= 0) {
     deputy.terminals += 1;
     // And a ROAD to it, the way the rail station gets one: a gate nobody can
     // drive to is dead, and three of thirty cities built exactly that before
-    // this line existed.
-    connectToNetwork(state, deputy, lastSpot, "road", CMD_PLACE_ROAD);
+    // this line existed. The tile comes back from the call now (CG1b) — it used
+    // to be read from a module global, so the road was laid to whatever tile
+    // the last utility in THIS PROCESS went on, in whichever room.
+    connectToNetwork(state, deputy, terminal, "road", CMD_PLACE_ROAD);
     return true;
   }
   return false;
@@ -945,6 +973,13 @@ function findSpotFor(state, deputy, defId) {
   // spends a turn. Both of its building paths come through here.
   if (!isUnlocked(state, defId)) return -1;
   var reach = carrierReach(state, deputy);
+  // The water bodies ONCE for the whole search rather than once per candidate
+  // tile: the search walks every tile of the map and a flood fill per tile is
+  // a turn that never ends. It was a module-level cache keyed on the tick and
+  // the width (CG1b), which two rooms of one size at one tick in one process
+  // share outright — room B's harbour was placed against room A's water, and
+  // the only thing that said no was the reducer refusing the command.
+  var waters = def.needsBody ? waterBodies(state) : undefined;
   var bestIndex = -1;
   var bestScore = -1;
   for (var i = 0; i < state.width * state.height; i += 1) {
@@ -958,7 +993,7 @@ function findSpotFor(state, deputy, defId) {
     // beside water that leads out of the region — the deputy will not build a
     // terminal on a lake, which is a thing a player may do and be told about.
     if (def.needsBody) {
-      var body = bodyAt(state, bodies(state), x, y, def.w, def.h);
+      var body = bodyAt(state, waters, x, y, def.w, def.h);
       if (!body || body.size < rules().harbour[def.needsBody]) continue;
       if (def.gate === "sea" && !body.edge) continue;
     }

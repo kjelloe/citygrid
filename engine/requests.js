@@ -37,7 +37,7 @@ import {
   PLAYER_REGENT, PLAYER_GONE, OWNER_COMMONS,
 } from "./constants.js";
 import { canAct, isSeat, playerAt, buildingAt } from "./permissions.js";
-import { bulldozeInto } from "./build-commands.js";
+import { bulldozeInto, dropRazed } from "./build-commands.js";
 import { begin, commit, failed, affordable } from "./transaction.js";
 import { cellsFromRuns, hasNet, NETWORKS } from "./network.js";
 import { isInt, isIntArray, sanitiseText } from "./validate.js";
@@ -359,6 +359,11 @@ function approveRequest(state, request, by) {
   if (committed.result !== RESULT.OK) return { result: committed.result, events: [] };
 
   forgetClearedRuins(state, indices);
+  // The buildings it took down (G6). Until then this path cleared a
+  // neighbour's roads and zoning and left their BUILDING standing, which is
+  // the one thing the request lifecycle exists to do: the derelict override
+  // worked only because a ruin is a tile flag whose building is already gone.
+  dropRazed(state, committed, tx);
   playerAt(state, request.from).treasury -= bill;
   playerAt(state, request.to).treasury += request.offer;
   request.status = APPROVED;

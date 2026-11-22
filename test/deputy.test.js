@@ -16,10 +16,11 @@ import { apply } from "../engine/reducer.js";
 import { makeDeputy, deputyTurn, deputyRoll, tooCloseToParallel } from "../engine/deputy.js";
 import { markDerelict } from "../engine/requests.js";
 import { nextInt } from "../shared/prng.js";
-import { CMD_JOIN, CMD_TICK } from "../engine/commands.js";
+import { CMD_JOIN, CMD_TICK, CMD_BULLDOZE } from "../engine/commands.js";
 import { TICKS_PER_YEAR, TICKS_PER_MONTH, ZONE_NONE, ZONE_RESIDENTIAL, FLAG_RUINED, TERRAIN_WATER, TERRAIN_SHALLOW } from "../engine/constants.js";
 import { rules, setRules } from "../engine/rules.js";
-import { tileAt } from "../shared/grid.js";
+import { tileAt, encodeRuns } from "../shared/grid.js";
+import { RESULT } from "../shared/protocol.js";
 import { gateStatus, gateTerms, railReach } from "../engine/gates.js";
 import { waterBodies, bodyAt } from "../engine/terrain.js";
 import { isAvenue, hasNet, NET_PRESENT } from "../engine/network.js";
@@ -579,4 +580,121 @@ test("a street is refused where one already runs beside it (B14)", () => {
   // refusing those refuses the grid itself.
   const crossing = Array.from({ length: 12 }, (unused, i) => tileAt(W, 8, 4 + i));
   assert.equal(tooCloseToParallel(state, crossing, false), false, "a crossing street was refused as a parallel one");
+});
+
+// --- what the deputy owns is asked of the CITY, not of a tally (G7) ---------
+//
+// `deputy.stations`, `deputy.marinas` and `deputy.terminals` were one-shot
+// gates on counters the deputy increments when it builds. Nothing decrements
+// them, so a station or a harbour that burned down, decayed or (since G6) was
+// bulldozed was **never rebuilt** — and the counters start at zero on every
+// regency and every room restart, so a deputy handed a city that already had a
+// station built a SECOND one. `placeBuilding`'s `onePerSeat` rule has asked the
+// city instead since T5, which is the shape these take now.
+
+/** Plays until the deputy owns all three, or gives up. */
+function withHarbourAndLine(seed = 1003) {
+  const { state, deputy } = play(seed, 48, 2);
+  for (let turn = 0; turn < 1200 && (deputy.stations === 0 || deputy.terminals === 0); turn += 1) {
+    apply(state, { type: CMD_TICK });
+    if (turn % 6 === 0) deputyTurn(state, deputy);
+  }
+  return { state, deputy };
+}
+
+const owned = (state, def) => state.buildings.filter((b) => b.def === def).length;
+
+test("a station or a harbour that is gone is built again (G7)", () => {
+  const { state, deputy } = withHarbourAndLine();
+  for (const def of ["railStation", "marina", "ferryTerminal"]) {
+    assert.equal(owned(state, def), 1, `the city has no ${def} to lose`);
+  }
+
+  // Taken down the way a player takes one down (G6) — or a fire.
+  for (const def of ["railStation", "marina", "ferryTerminal"]) {
+    const b = state.buildings.find((x) => x.def === def);
+    const cells = [];
+    for (let dy = 0; dy < b.h; dy += 1) {
+      for (let dx = 0; dx < b.w; dx += 1) cells.push(tileAt(state.width, b.x + dx, b.y + dy));
+    }
+    assert.equal(apply(state, { type: CMD_BULLDOZE, actor: 1, runs: encodeRuns(cells) }).result,
+      RESULT.OK, `the ${def} could not be cleared`);
+    assert.equal(owned(state, def), 0, `the ${def} outlived its bulldoze`);
+  }
+
+  for (let turn = 0; turn < 1200; turn += 1) {
+    apply(state, { type: CMD_TICK });
+    if (turn % 6 === 0) deputyTurn(state, deputy);
+    if (owned(state, "railStation") > 0 && owned(state, "marina") > 0
+      && owned(state, "ferryTerminal") > 0) break;
+  }
+  for (const def of ["railStation", "marina", "ferryTerminal"]) {
+    assert.ok(owned(state, def) > 0, `the ${def} was never rebuilt in a city of ${state.population}`);
+  }
+});
+
+test("a deputy new to a city does not build a second station or harbour (G7)", () => {
+  // The room makes a new deputy on every regency, and loses it on a restart:
+  // the tallies cannot be what says "there is already one".
+  const { state } = withHarbourAndLine();
+  for (const def of ["railStation", "marina", "ferryTerminal"]) {
+    assert.equal(owned(state, def), 1, `the city has no ${def} for the second deputy to duplicate`);
+  }
+
+  const fresh = makeDeputy(1, "expand");
+  for (let turn = 0; turn < 600; turn += 1) {
+    apply(state, { type: CMD_TICK });
+    if (turn % 6 === 0) deputyTurn(state, fresh);
+  }
+  for (const def of ["railStation", "marina", "ferryTerminal"]) {
+    assert.equal(owned(state, def), 1,
+      `a deputy with an empty tally built ${owned(state, def)} of ${def}`);
+  }
+});
+
+test("an avenue that is gone is widened again, and a second one is not (G7)", () => {
+  // The same tally, one road kind over: `deputy.avenues >= 1` ended trunk
+  // upgrades for a seat for good if its avenue was ever cleared, and let a
+  // deputy new to the city widen a second street beside the avenue that was
+  // already there. The cap is still one avenue.
+  const { state, deputy } = play(1003, 48, 2);
+  for (let turn = 0; turn < 1200 && deputy.avenues === 0; turn += 1) {
+    apply(state, { type: CMD_TICK });
+    if (turn % 6 === 0) deputyTurn(state, deputy);
+  }
+  assert.equal(deputy.avenues, 1, `no avenue in a city of ${state.population}`);
+  const avenueTiles = () => {
+    let n = 0;
+    for (let i = 0; i < state.tiles.road.length; i += 1) {
+      if (isAvenue(state.tiles.road[i]) && state.tiles.owner[i] === 1) n += 1;
+    }
+    return n;
+  };
+  assert.ok(avenueTiles() > 0, "the deputy counted an avenue it did not lay");
+
+  // A fresh deputy must not widen a second street beside the one that is there.
+  const fresh = makeDeputy(1, "expand");
+  const was = avenueTiles();
+  for (let turn = 0; turn < 300; turn += 1) {
+    apply(state, { type: CMD_TICK });
+    if (turn % 6 === 0) deputyTurn(state, fresh);
+  }
+  assert.equal(fresh.avenues, 0, "a deputy with an empty tally laid a second avenue");
+
+  // And when the avenue is gone, the trunk is widened again.
+  const cells = [];
+  for (let i = 0; i < state.tiles.road.length; i += 1) {
+    if (isAvenue(state.tiles.road[i]) && state.tiles.owner[i] === 1) cells.push(i);
+  }
+  assert.equal(apply(state, { type: CMD_BULLDOZE, actor: 1, runs: encodeRuns(cells) }).result,
+    RESULT.OK, "the avenue could not be cleared");
+  assert.equal(avenueTiles(), 0, `${avenueTiles()} avenue tiles outlived their bulldoze`);
+  // Driven by the ORIGINAL deputy, whose tally says it has already laid one:
+  // that is the arm the tally gets wrong, and a fresh deputy would widen a
+  // street here whether or not anything was fixed.
+  for (let turn = 0; turn < 900 && avenueTiles() === 0; turn += 1) {
+    apply(state, { type: CMD_TICK });
+    if (turn % 6 === 0) deputyTurn(state, deputy);
+  }
+  assert.ok(avenueTiles() > 0, `the trunk was never widened again (was ${was} tiles)`);
 });
