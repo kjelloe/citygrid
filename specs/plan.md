@@ -347,6 +347,11 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A look is not a tap, and a visit gives the camera back** (CG50/CG51, 2026-11-24). The free-look
+  branch tells the recogniser the pointer moved (`looked(g, dx, dy)`, slop still applying), so
+  letting go of a look-drag no longer walks the player to the ground under the pointer; and
+  `leaveStreet` restores the orbit's own yaw and pitch, which `poseFromWalker` overwrote because the
+  walker and the orbit share those two fields and mean different things by them.
 - **A camera intent has one door** (CG42, 2026-11-23). `beginCamera(id, axis)` and
   `endCamera(id, axis)` own the tap floor and the snap; the keyboard and the cluster both call them,
   and `holdCamera` is not on the controller's surface. Ruling 042 §1 is true by construction rather

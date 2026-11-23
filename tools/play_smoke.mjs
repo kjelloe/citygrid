@@ -861,6 +861,17 @@ async function run(page, label, { touch, mode }) {
     `${street.paved} tiles paved`);
 
   await page.evaluate(() => document.getElementById("city").focus());
+  // **What the city camera looked like before the visit** (CG51).
+  // `poseFromWalker` writes the walker's yaw and pitch into `view.yaw` and
+  // `view.pitch` — the same two fields the orbit uses — and `leaveStreet` only
+  // moved the target, so the city camera came back at the WALKER's angles: a
+  // pitch near zero, which on the orbit is an elevation of zero (a view from
+  // ground height a span's distance back), and a free yaw instead of the
+  // compass step the player had chosen.
+  const orbitWas = await page.evaluate(() => {
+    const v = globalThis.CITY.renderer.view;
+    return { yaw: v.yaw, pitch: v.pitch ?? 0, mode: v.mode };
+  });
   await page.keyboard.press("f");
   const walked = await page.evaluate(async () => {
     const view = globalThis.CITY.renderer.view;
@@ -919,6 +930,20 @@ async function run(page, label, { touch, mode }) {
       const yawB = await yawNow();
       check(`${label}: and drag-look turns the view without the lock`, turned(yawA, yawB) > 0.05,
         `yaw ${yawA.toFixed(3)} -> ${yawB.toFixed(3)} (${turned(yawA, yawB).toFixed(3)} rad)`);
+
+      // **And letting go does not walk you there** (CG50). This branch handles
+      // the turn in `onPointerMove` and returns before the recogniser sees
+      // anything, so `moved` stayed false and the release was a `tap` — which
+      // the street turns into `walker.seek(groundAtPixel)`. The drag above is
+      // 180 px of looking; the walk it used to start is measured here, after
+      // it, because a seek is walked over the following frames rather than
+      // applied at once.
+      const stood = await page.evaluate(() => ({ ...globalThis.CITY.renderer.walker.pose }));
+      await page.waitForTimeout(700);
+      const stayed = await page.evaluate(() => ({ ...globalThis.CITY.renderer.walker.pose }));
+      const wandered = Math.hypot(stayed.x - stood.x, stayed.z - stood.z);
+      check(`${label}: letting go of a look-drag does not walk you there (CG50)`,
+        wandered < 0.4, `walked ${wandered.toFixed(2)} m after the look`);
     }
 
     // A double-click on the ground WALKS there down here (K4) — the phone's
@@ -945,6 +970,32 @@ async function run(page, label, { touch, mode }) {
     check(`${label}: Home from the street comes back up, in the mode it came from`,
       afterHome === mode, `landed in "${afterHome}", came from "${mode}"`);
     if (afterHome !== "street") await page.keyboard.press("f");
+
+    // **The camera comes back as it left** (CG51). Checked before Escape's own
+    // rows, because this is about the ANGLES rather than the mode, and the
+    // walker has been turned 180 px by the drag-look above and tilted by the
+    // walk — so the two fields are certainly not what the city left behind.
+    const lookedAround = await page.evaluate(() => {
+      const w = globalThis.CITY.renderer.walker.pose;
+      return { yaw: w.yaw, pitch: w.pitch };
+    });
+    await page.evaluate(() => globalThis.CITY.controller.leaveStreet());
+    await settle(page);
+    const orbitNow = await page.evaluate(() => {
+      const v = globalThis.CITY.renderer.view;
+      return { yaw: v.yaw, pitch: v.pitch ?? 0, mode: v.mode };
+    });
+    const sameAngle = (a, b) => Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) < 0.01;
+    check(`${label}: leaving the street keeps the camera the city had (CG51)`,
+      orbitNow.mode !== "street" && sameAngle(orbitWas.yaw, orbitNow.yaw)
+      && Math.abs(orbitWas.pitch - orbitNow.pitch) < 0.01,
+      `city was yaw ${orbitWas.yaw.toFixed(3)} pitch ${orbitWas.pitch.toFixed(3)}; `
+      + `the walker left it at yaw ${lookedAround.yaw.toFixed(3)} pitch ${lookedAround.pitch.toFixed(3)}; `
+      + `back at yaw ${orbitNow.yaw.toFixed(3)} pitch ${orbitNow.pitch.toFixed(3)} in "${orbitNow.mode}"`);
+    // Back down for the rows below, which are about Escape and the modes.
+    await page.evaluate(() => document.getElementById("city").focus());
+    await page.keyboard.press("f");
+    await settle(page);
 
     await page.keyboard.press("Escape");
     const left = await page.evaluate(() => globalThis.CITY.renderer.view.mode);

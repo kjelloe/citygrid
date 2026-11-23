@@ -8,7 +8,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { tileIndex, lineTiles, rectTiles, toRuns, runsLength } from "../client/input/runs.js";
-import { createGestures, down, move, up, cancel, abandon } from "../client/input/gestures.js";
+import { createGestures, down, move, up, cancel, abandon, looked } from "../client/input/gestures.js";
 import { editing, ownsArrows } from "../client/input/focus.js";
 import { TOOLS, toolCommand, isAreaTool, buildCommand } from "../client/input/tools.js";
 import { createState } from "../engine/state.js";
@@ -693,4 +693,49 @@ test("the four arrows carry four different axes, and nothing else does (CG19)", 
   for (const key of ["PageUp", "PageDown", "+", "-", "q", "e"]) {
     assert.equal(heldFor(key).axis, undefined, `${key} carries an axis`);
   }
+});
+
+// --- CG50: a look-drag is not a tap -----------------------------------------
+
+test("a look-drag does not end in a tap (CG50)", () => {
+  // **Every release in street mode was a tap.** `onPointerMove` handles the
+  // turn and returns before the recogniser sees anything, so `moved` stayed
+  // false and `up` emitted a `tap` — which the street turns into
+  // `walker.seek(groundAtPixel)`. Dragging to look and letting go WALKED the
+  // player to whatever was under the pointer; under pointer lock, where
+  // `offsetX` is frozen at the point the lock began, every click of the walk
+  // buttons ended with a seek toward that one spot.
+  const g = createGestures({ building: () => false });
+  down(g, { id: 1, x: 100, y: 100, button: 0, buttons: 1 });
+  // A look of forty pixels, in the form the locked path has: deltas, no
+  // position. The caller has already turned the camera with these.
+  for (let n = 0; n < 4; n += 1) looked(g, 10, -4);
+  const out = up(g, { id: 1, x: 100, y: 100 });
+  assert.equal(out.filter((i) => i.type === "tap").length, 0,
+    `a look-drag emitted ${JSON.stringify(out)}`);
+});
+
+test("but a still press in the street is still a tap, so tap-to-walk works (CG50)", () => {
+  // A34's tap-to-walk is the whole reason the `tap` intent exists down there,
+  // and a hand does not hold perfectly still: below the slop it is a tap.
+  const g = createGestures({ building: () => false });
+  down(g, { id: 1, x: 40, y: 40, button: 0, buttons: 1 });
+  looked(g, 1, -1);
+  looked(g, 1, 0);
+  const out = up(g, { id: 1, x: 40, y: 40 });
+  assert.equal(out.filter((i) => i.type === "tap").length, 1,
+    `a still press emitted ${JSON.stringify(out)}`);
+});
+
+test("and the travel does not carry from one gesture into the next (CG50)", () => {
+  // `lookTravel` is per gesture, like `moved` — otherwise the first look of a
+  // session would make every later tap a drag.
+  const g = createGestures({ building: () => false });
+  down(g, { id: 1, x: 10, y: 10, button: 0, buttons: 1 });
+  for (let n = 0; n < 4; n += 1) looked(g, 10, 0);
+  up(g, { id: 1, x: 10, y: 10 });
+  down(g, { id: 2, x: 10, y: 10, button: 0, buttons: 1 });
+  const out = up(g, { id: 2, x: 10, y: 10 });
+  assert.equal(out.filter((i) => i.type === "tap").length, 1,
+    "the previous gesture's look still counted");
 });

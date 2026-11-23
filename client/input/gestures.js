@@ -47,6 +47,10 @@ export function createGestures(options = {}) {
     painting: false,
     panning: false,
     moved: false,
+    /** Pixels turned through in this gesture while the CALLER handled the moves
+     * (CG50): a free-look drag never reaches `move()`, so the slop has to be
+     * accumulated here instead. */
+    lookTravel: 0,
     /** Where the pan is measured from. Set when the slop is broken and reset
      * whenever the pointer set changes, which is what stops the map jumping
      * when one of two fingers lifts. */
@@ -81,6 +85,7 @@ export function down(g, p) {
 
   if (g.pointers.size === 1) {
     g.moved = false;
+    g.lookTravel = 0;
     g.panning = false;
     g.press = { x: p.x, y: p.y };
     g.anchor = { x: p.x, y: p.y };
@@ -168,6 +173,27 @@ export function move(g, p) {
   g.anchor = { x: p.x, y: p.y };
   if (dx !== 0 || dy !== 0) out.push({ type: "panBy", dx, dy, x: p.x, y: p.y });
   return out;
+}
+
+/** The caller turned on this move itself — a free-look drag — and the
+ * recogniser still has to know the pointer MOVED (CG50).
+ *
+ * In street and photo mode `onPointerMove` handles the turn and returns before
+ * the recogniser sees anything, so `g.moved` stayed false and **every release
+ * was a tap**: letting go of a look-drag walked the player to the ground under
+ * the pointer, and under pointer lock — where `offsetX` is frozen at the point
+ * the lock began — every click of the walk buttons ended with a seek toward
+ * that one spot.
+ *
+ * The movement is passed in because the two paths measure it differently:
+ * unlocked it is the offset delta, locked it is `movementX`/`movementY` and
+ * there is no position at all. Below the slop it is still a tap, which is what
+ * keeps tap-to-walk (A34) working for a hand that does not hold quite still.
+ */
+export function looked(g, dx, dy) {
+  if (g.pointers.size === 0) return;
+  g.lookTravel = (g.lookTravel ?? 0) + Math.abs(dx) + Math.abs(dy);
+  if (g.lookTravel >= g.options.slop) g.moved = true;
 }
 
 export function up(g, p) {

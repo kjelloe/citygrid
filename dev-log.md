@@ -20342,3 +20342,50 @@ the defect: the two rotate rows read **−0.049 quarters** instead of −1 (the 
 button turned a sliver and never snapped) and the tap row does not move the
 camera at all. The run took 12 minutes against a usual 200 s — the box sat at
 load average 110–130 throughout — so nothing here is a timing.
+
+### slice-CG50/CG51: the look that walked you away, and the camera that came back wrong (2026-11-24)
+
+Two from the street, and both are about a field doing two jobs.
+
+**CG50 — every release in the street was a tap.** `onPointerMove`'s free-look
+branch turns the walker and **returns before `move(gestures, ...)`**, so the
+recogniser never saw a move, `g.moved` stayed false, and `up()` emitted a
+`tap` — which the street turns into `walker.seek(groundAtPixel)`. So dragging to
+look and letting go **walked the player to whatever was under the pointer**; and
+under pointer lock, where `offsetX` freezes at the point the lock began, every
+click of the walk buttons ended with a seek toward that one spot.
+
+`looked(g, dx, dy)` tells the recogniser the pointer moved without asking it to
+interpret the move. The deltas are passed in because the two paths measure
+differently — unlocked it is the offset delta, locked it is `movementX`/
+`movementY` and there is no position at all — and the slop still applies, which
+is what keeps **tap-to-walk** (A34) working for a hand that does not hold
+perfectly still. Three pure tests: a look-drag emits no tap, a still press
+still does, and the travel does not carry into the next gesture.
+
+**CG51 — the city camera came back at the walker's angles.** `poseFromWalker`
+writes the walker's yaw and pitch into `view.yaw` and `view.pitch` — the same
+two fields the orbit uses — and `leaveStreet` only moved the target and switched
+the projection. A player who looked level came back up to **a pitch of zero**,
+which on the orbit means an elevation of zero: a view from ground height a
+span's distance back, with a free yaw instead of the compass step they had
+chosen, until they tilted (`pitchBy` is the only clamp). The orbit's angles are
+remembered on the way down and restored on the way up. Photo mode is left alone
+deliberately: `leavePhoto` maps the flown pitch back onto the orbit's range,
+because the angle a player flew to is a choice they made, and standing in a
+street looking at a wall is not.
+
+**The gate already had the gesture CG50 breaks** — the drag-look block has
+dragged 180 px and released since the street landed, and it only ever asked
+whether the yaw turned. The walk it started was invisible to it. Measured now
+after the release, because a seek is walked over the following frames rather
+than applied at once.
+
+**Measured.** Suite **2,304 twice** (+3 pure). `play_smoke` green in all four
+arms. Against the defects: **1.13 m walked** after a look-drag, and the camera
+back at the walker's `yaw -1.571 pitch 0.000` instead of the city's
+`yaw 4.712 pitch 0.803`. One note on the CG50 row: it fails in the `desktop`
+arm and passes in `desktop perspective` even with the defect planted, because
+the seek's target under a perspective camera landed where the walker already
+stood — a reminder that one arm of four can be the only one that can see a
+thing.

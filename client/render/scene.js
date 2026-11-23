@@ -669,7 +669,10 @@ export function createRenderer(canvas, state, options = {}) {
       Math.atan2(-tangent.x, -tangent.z), 0,
     );
     // Remember where to come back to, before the mode changes under us.
-    if (view.mode !== "street") cameFrom = view.mode;
+    if (view.mode !== "street") {
+      cameFrom = view.mode;
+      orbitPose = { yaw: view.yaw, pitch: view.pitch, yawStep: view.yawStep };
+    }
     poseFromWalker();
     setProjection("street");
     return true;
@@ -799,11 +802,36 @@ export function createRenderer(canvas, state, options = {}) {
    * defaults to orthographic, so leaving always to `city` handed it a
    * projection it had never asked for (R2). */
   let cameFrom = "city";
+  /** The ORBIT's own angles, kept while the player is down in the street
+   * (CG51, fastengine's review).
+   *
+   * `poseFromWalker` writes the walker's yaw and pitch into `view.yaw` and
+   * `view.pitch` — they are the same two fields — and `leaveStreet` only moved
+   * the target and switched the projection. So the city camera came back at the
+   * WALKER's angles: a pitch near zero if they had been looking level, which on
+   * the orbit means an elevation of zero — a view from ground height, a span's
+   * distance back — and a free yaw instead of the compass step the player had
+   * chosen. Going down to the street rearranged the city view, and only tilting
+   * put it right, because `pitchBy` is the only thing that clamps.
+   *
+   * Photo mode does not need this: `leavePhoto` maps the flown pitch back onto
+   * the orbit's range deliberately, because the angle the player flew to is a
+   * choice they made. Standing in a street and looking at a wall is not. */
+  let orbitPose;
 
   /** Back to the city, over the place the walker was standing. */
   function leaveStreet(mode) {
     view.targetX = walker.pose.x / model.tileM;
     view.targetZ = walker.pose.z / model.tileM;
+    // The player comes back to the camera they left, over the ground they
+    // walked to (CG51). Before `setProjection`, which builds the matrices from
+    // these angles.
+    if (orbitPose) {
+      view.yaw = orbitPose.yaw;
+      view.pitch = orbitPose.pitch;
+      if (orbitPose.yawStep !== undefined) view.yawStep = orbitPose.yawStep;
+      orbitPose = undefined;
+    }
     const wanted = mode && mode !== "street" ? mode : cameFrom;
     return setProjection(wanted);
   }

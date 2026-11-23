@@ -25,7 +25,7 @@ import {
 } from "./held.js";
 import { editing, ownsArrows } from "./focus.js";
 import { fitBounds, sameView } from "../world/fit.js";
-import { createGestures, down, move, up, cancel, abandon } from "./gestures.js";
+import { createGestures, down, move, up, cancel, abandon, looked } from "./gestures.js";
 import { lineTiles, rectTiles, toRuns, tileIndex, runsLength } from "./runs.js";
 import { TOOLS, DRAG, buildCommand, toolForKey } from "./tools.js";
 
@@ -549,6 +549,15 @@ export function createController(canvas, session, renderer, options = {}) {
       // ask — the same gesture, a different thing being turned (F1).
       if (photo()) renderer.lookPhoto?.(-dx * YAW_PER_PIXEL, -dy * PITCH_PER_PIXEL);
       else renderer.walker?.look(-dx * YAW_PER_PIXEL, -dy * PITCH_PER_PIXEL);
+      // **The recogniser has to know this happened** (CG50). This branch
+      // returns before `move(gestures, ...)`, so `moved` stayed false and every
+      // release down here was a `tap` — which the street turns into
+      // `walker.seek(groundAtPixel)`. Letting go of a look-drag walked the
+      // player to whatever was under the pointer, and under pointer lock, where
+      // `offsetX` is frozen where the lock began, every click of the walk
+      // buttons ended with a seek toward that one spot. The deltas are passed
+      // because locked there is no position to measure from.
+      looked(gestures, dx, dy);
       onChange();
       return;
     }
