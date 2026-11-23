@@ -20187,3 +20187,54 @@ chunk condition put back), the city says `2101992030` and the wash draws
 `2101994988`.
 
 **Measured.** Suite 2,301 twice. `ui_smoke` **271 checks**, green.
+
+### slice-CG36: the thumb the panel dragged back (2026-11-23)
+
+The tax range posted `setTax` on every `input` — **every pointer move of a
+drag** — and then called `refresh()`, which writes the state's rate back into
+the control. The command is async, so the state still held the old rate: the
+thumb fell back under the hand at every move, each further move posted another
+`setTax`, and a fast drag could pass a room's twenty commands a second.
+
+The two events now have their two jobs: `input` is the hand moving and only says
+the number, `change` is the hand deciding and posts it **once** — and the posted
+value stays on the control until the city answers, through
+`Promise.resolve(onTax(rate)).then(...)`, which is the shape the ping already
+used. Bounded by the promise, so a refused rate cannot strand the thumb.
+`renderBudget` leaves the range alone while a value is held: **a panel must not
+write into the control a player is holding.**
+
+**CG35 was already fixed** — CG99 gave the drawer `white-space: normal` on the
+books line on 2026-11-14, with the specificity fight documented in the rule
+itself — and `reach_smoke` has measured it since, against the PANEL's width
+rather than the element's own.
+
+**The gate row cost five runs, and four of them were my own instruments.**
+
+1. A pointer drag across the range moved its value **not at all** (`7 → 7 → 7
+   → 7`), so the row proved nothing either way.
+2. Driving the keyboard instead, `range.focus()` did not take: the detail said
+   `focus: rail-budget`, `drawerHidden: true`, a `0×0` box. **`#rail-budget` is
+   a TOGGLE** — `openDrawer(openKey === key ? undefined : key)` — and an
+   earlier block had already opened the budget drawer, so this block's own
+   click closed it. The funding rows above found their selects anyway, because
+   they dispatch `change` on the elements directly rather than clicking them: a
+   row can drive a hidden panel and never notice.
+3. With the drawer actually open the keys worked (`8 → 9 → 10 → 11 → 12`) — and
+   **passed against the defect too**. Each press is one event and the worker
+   answers between presses, so the write-back was corrected before the next
+   read. Reading immediately after the press did not help either: the answer
+   lands in the few milliseconds a CDP round trip takes.
+4. So the drag is dispatched as an `input` burst in one task, which is what a
+   drag delivers and the only form that is **faster than the answer**. A
+   deliberate exception to this project's "drive the real page" rule, written
+   down where the row is.
+5. And the first version of the middle row read the city's rate to prove it was
+   not being spammed — which is the old number in both arms, because nothing
+   has answered yet. It reads `CITY.pending`, the seam's own count of posts
+   awaiting an answer: **6 in flight against 0.**
+
+Against the defect: the control shows **12** after being dragged to 18, and six
+commands are in flight. With the fix: 18, and none until the hand lets go.
+
+**Measured.** Suite 2,301 twice. `ui_smoke` **277 checks**, green.

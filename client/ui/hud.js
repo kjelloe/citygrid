@@ -390,11 +390,39 @@ export function createHud(root, {
   const taxValue = el("output", "budget-rate");
   taxValue.htmlFor = "tax";
   const books = el("span", "budget-books");
+  /** The rate the hand is showing, while the hand is on the slider (CG36).
+   *
+   * This posted `setTax` on every `input` — every pointer move of a drag — and
+   * then called `refresh()`, which writes the STATE's rate back into the range.
+   * The command is async, so the state still held the old rate: **the thumb
+   * jumped back at every move**, each further move posted another `setTax`, and
+   * a fast drag could pass the room's twenty commands a second.
+   *
+   * So the two events are given their two jobs: `input` is the hand moving and
+   * only says the number, `change` is the hand deciding and posts it once —
+   * and the posted value stays on the control until the city answers.
+   * `renderBudget` leaves the range alone while `taxShown` is set, which is the
+   * whole of the fix — a panel must not write into the control a player is
+   * holding.
+   */
+  let taxShown;
   taxInput.addEventListener("input", () => {
-    // Say the new rate immediately; the reducer decides whether it sticks, and
-    // `refresh()` reports back what it actually said.
-    onTax?.(Number(taxInput.value));
-    refresh();
+    taxShown = Number(taxInput.value);
+    taxValue.textContent = t("budget.rate", { rate: taxShown });
+  });
+  taxInput.addEventListener("change", () => {
+    const rate = Number(taxInput.value);
+    // **Held until the ANSWER**, not until the release. The command is async;
+    // a `refresh()` landing in between would write the city's old rate back
+    // into the control and the thumb would fall back anyway — slower than
+    // before, and in a room `refresh()` runs twice a second. The same shape as
+    // the ping's `Promise.resolve(onPing(...)).then(() => refresh())`, and
+    // bounded by the promise, so a REFUSED rate does not strand the thumb.
+    taxShown = rate;
+    Promise.resolve(onTax?.(rate)).then(() => {
+      taxShown = undefined;
+      refresh();
+    });
   });
   budgetBar.append(taxLabel, taxInput, taxValue, books);
 
@@ -1240,9 +1268,13 @@ export function createHud(root, {
   function renderBudget() {
     const budget = budgetPanel(state, seat);
     // Read the rate back from state rather than from the slider: if the reducer
-    // refused the command the slider is showing a rate the city is not charging.
-    taxInput.value = String(budget.rate);
-    taxValue.textContent = t("budget.rate", { rate: budget.rate });
+    // refused the command the slider is showing a rate the city is not
+    // charging. **Unless the player is holding it** (CG36): writing into a
+    // range mid-drag drags the thumb out from under the hand.
+    if (taxShown === undefined) {
+      taxInput.value = String(budget.rate);
+      taxValue.textContent = t("budget.rate", { rate: budget.rate });
+    }
     books.textContent = t("budget.books", {
       income: formatMoney(budget.income),
       expenses: formatMoney(budget.expenses),

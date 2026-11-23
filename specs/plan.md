@@ -347,6 +347,10 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A panel never writes into the control a player is holding** (CG36, 2026-11-23). A range says its
+  own number on `input` and posts on `change`, once, and the posted value stays on the control until
+  the city answers (`Promise.resolve(onTax(rate)).then(...)`, the ping's shape). Writing state back
+  mid-drag dragged the thumb out from under the hand and posted one command per pointer move.
 - **A showing overlay follows the city, not the geometry** (CG33, 2026-11-23). The byte plane is
   refilled when the seam says the tiles moved (`overlayChanged()`, every change and not only this
   seat's builds), coalesced to one upload a frame; `worldChanged()` sets the same flag. The wash and

@@ -842,7 +842,21 @@ try {
   // `select.value = x` alone fires nothing — which is the trap a hand-written
   // version of this would fall into first.
   {
-    await page.click("#rail-budget");
+    // **Opened, not toggled.** `#rail-budget` is
+    // `openDrawer(openKey === key ? undefined : key)`, so a click when the
+    // drawer is already open CLOSES it — and the rows below this one found
+    // their selects anyway, because they dispatch `change` on the elements
+    // directly rather than clicking them. The CG36 rows at the end of this
+    // block do need the panel on screen, and spent two runs reading
+    // `drawerHidden: true` and a 0×0 slider to learn it.
+    const openBudget = async () => {
+      await page.evaluate(() => {
+        const button = document.getElementById("rail-budget");
+        if (button?.getAttribute("aria-expanded") !== "true") button?.click();
+      });
+      await page.waitForTimeout(80);
+    };
+    await openBudget();
     const funded = await page.evaluate(async () => {
       const seat = 1;
       const city = () => globalThis.CITY.state.funding;
@@ -872,6 +886,120 @@ try {
     check("and the drawer shows what the city now says",
       readBack.every((pair) => pair.split(":")[1].split("/")[0] === pair.split("/")[1]),
       readBack.join(" "));
+
+    // --- CG36: the thumb the panel dragged back ------------------------------
+    //
+    // The range posted `setTax` on every `input` — every pointer move of a drag
+    // — and then called `refresh()`, which writes the STATE's rate back into
+    // the control. The command is async, so the state still held the old rate:
+    // **the thumb fell back at every move**, each further move posted another
+    // `setTax`, and a fast drag could pass a room's twenty commands a second.
+    //
+    // **Driven with the keyboard**, which is a player's other hand on this
+    // control and reproduces the defect exactly: one `input` and one `change`
+    // per press, so the old code posted and then wrote the city's old rate
+    // back between presses. (A pointer drag across the track moved the value
+    // not at all in this drawer — `7 → 7 → 7 → 7` — and a row that cannot move
+    // its own subject proves nothing either way, so this drives the half that
+    // does.)
+    await openBudget();
+    const taxStart = await page.evaluate(() => {
+      const range = document.getElementById("tax");
+      if (!range) return undefined;
+      range.focus();
+      globalThis.TAX_KEYS = [];
+      range.addEventListener("keydown", (e) => globalThis.TAX_KEYS.push(
+        `${e.key}${e.defaultPrevented ? " (prevented)" : ""}`), true);
+      const box = range.getBoundingClientRect();
+      return {
+        value: Number(range.value), max: Number(range.max), city: globalThis.CITY.state.tax,
+        focused: document.activeElement?.id ?? document.activeElement?.tagName,
+        hiddenParent: range.offsetParent === null,
+        disabled: range.disabled, tabIndex: range.tabIndex,
+        box: `${Math.round(box.width)}×${Math.round(box.height)} at ${Math.round(box.x)},${Math.round(box.y)}`,
+        inDrawer: range.closest(".hud-drawer") !== null,
+        drawerHidden: document.querySelector(".hud-drawer")?.hidden,
+      };
+    });
+    check("the budget drawer has a tax slider the keyboard can reach",
+      taxStart !== undefined && taxStart.value === taxStart.city,
+      JSON.stringify(taxStart));
+    const seen = [];
+    for (let i = 0; i < 5; i += 1) {
+      await page.keyboard.press("ArrowRight");
+      // **Read at once.** The old code posted inside `input` and called
+      // `refresh()` synchronously, which wrote the city's not-yet-updated rate
+      // back into the control — so the thumb was already one behind before this
+      // line could run. Waiting first hid the whole defect: the answer landed,
+      // a later refresh wrote the new rate, and both arms read the same number.
+      seen.push(await page.evaluate(() => Number(document.getElementById("tax").value)));
+      await page.waitForTimeout(120);
+    }
+    await settle(page);
+    await page.waitForTimeout(150);
+    const landed = await page.evaluate(() => ({
+      thumb: Number(document.getElementById("tax").value),
+      city: globalThis.CITY.state.tax,
+      said: document.querySelector(".budget-rate")?.textContent?.trim() ?? "",
+    }));
+    // What a player feels: the number goes up and never falls back.
+    const keys = await page.evaluate(() => globalThis.TAX_KEYS ?? []);
+    check("the keyboard moves the tax rate at all",
+      seen.every((v, i) => v === taxStart.value + i + 1),
+      `from ${taxStart.value}: ${seen.join(" → ")}; focus ${taxStart.focused}; keys ${keys.join(", ")}; ${JSON.stringify(taxStart)}`);
+    check("and the city charges what the control ended on",
+      landed.city === landed.thumb && landed.city === taxStart.value + 5
+      && landed.said.includes(String(landed.city)),
+      `thumb ${landed.thumb}, city ${landed.city}, readout "${landed.said}"`);
+
+    // **And now the drag, which is where the defect lived** (CG36). A drag is
+    // `input` at 60 Hz — far faster than the seam's round trip — and the old
+    // handler posted on every one of them and then called `refresh()`, which
+    // wrote the city's not-yet-updated rate straight back into the control.
+    //
+    // Dispatched rather than dragged, and that is a deliberate exception to
+    // this project's "drive the real page" rule, said out loud: a real pointer
+    // drag across this range moved its value not at all (`7 → 7 → 7 → 7`), and
+    // the real KEYBOARD cannot show it either — each press is one event and the
+    // worker answers between presses, so both arms read the same number. An
+    // `input` burst in one task is exactly what a drag delivers to this
+    // handler, and it is the only form that is faster than the answer.
+    const burst = await page.evaluate(() => {
+      const range = document.getElementById("tax");
+      const was = globalThis.CITY.state.tax;
+      const from = Number(range.value);
+      for (let step = 1; step <= 6; step += 1) {
+        range.value = String(from + step);
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      // `pending` is the seam's own count of posts awaiting an answer: six
+      // during this burst under the old handler, none under the new one. The
+      // city's own rate cannot carry this claim — it is still the old number in
+      // both arms, because nothing has answered yet, which is exactly why the
+      // first cut of this row passed against the defect.
+      return {
+        was, from, held: Number(range.value), city: globalThis.CITY.state.tax,
+        posted: globalThis.CITY.pending,
+      };
+    });
+    check("a drag leaves the thumb where the hand put it (CG36)",
+      burst.held === burst.from + 6,
+      `dragged ${burst.from} → ${burst.from + 6}, the control shows ${burst.held}`);
+    // And the city was not asked once per move: the rate is still what it was
+    // until the hand lets go.
+    check("and the city is not asked once per move (CG36)",
+      burst.posted === 0,
+      `${burst.posted} command(s) in flight after six moves of one drag`);
+    const released = await page.evaluate(async () => {
+      const range = document.getElementById("tax");
+      range.dispatchEvent(new Event("change", { bubbles: true }));
+      while (globalThis.CITY.pending > 0) await new Promise((r) => setTimeout(r, 4));
+      await new Promise((r) => setTimeout(r, 60));
+      return { thumb: Number(range.value), city: globalThis.CITY.state.tax };
+    });
+    check("and letting go posts it once (CG36)",
+      released.city === burst.held && released.thumb === burst.held,
+      `thumb ${released.thumb}, city ${released.city}, expected ${burst.held}`);
   }
 
   await page.click("#settings");

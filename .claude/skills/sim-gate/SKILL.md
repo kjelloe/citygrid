@@ -554,3 +554,22 @@ So when two settings can be on at once — contrast and skin, reduced motion and
 and a projection, a language and a layout direction — drive the combination and assert which one
 wins. And in CSS, make the winner win by specificity: anything decided by source order is a rule the
 next addition rewrites in silence.
+
+## Open a panel idempotently, and beware a defect faster than the answer
+
+Two traps that cost five runs on one row (CG36):
+
+- **A toggle is not an open.** The rail buttons are
+  `openDrawer(openKey === key ? undefined : key)`, so `page.click("#rail-budget")` CLOSES the drawer
+  an earlier block left open. Write an `openX()` that checks `aria-expanded` first. And note what
+  hid it: the rows above drove their `<select>`s by dispatching `change` on the elements, which works
+  on an invisible control — those rows prove the wiring, not the reach, which is why the
+  reachability sweep is a separate gate.
+- **A race with a round trip cannot be driven one step at a time.** The defect was a handler that
+  posted on every `input` of a drag and wrote the city's stale rate back. Real key presses passed
+  against the defect, because the worker answers between presses, and so did an immediate read. Only
+  an `input` burst in one task — what a 60 Hz drag delivers — is faster than the answer. Say in the
+  row why the real path could not carry the claim.
+
+And when a row means "nothing was posted", count the posts (`CITY.pending`), never read the state:
+the state is the old value in both arms, because nothing has answered yet.
