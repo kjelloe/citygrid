@@ -347,6 +347,11 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A panel that posts stays until the answer** (CG39, 2026-11-23). The ask panel disables its
+  buttons while a request is in flight, closes on `OK`, and on a refusal stays open with the reason
+  in the panel — a refusal is what it exists to report. The inbox's three-per-pair cap has its own
+  code, `INBOX_FULL`: `RATE_LIMITED`'s "slow down" is the room's throttle's advice and waiting does
+  nothing here.
 - **A panel never writes into the control a player is holding** (CG36, 2026-11-23). A range says its
   own number on `input` and posts on `change`, once, and the posted value stays on the control until
   the city answers (`Promise.resolve(onTax(rate)).then(...)`, the ping's shape). Writing state back

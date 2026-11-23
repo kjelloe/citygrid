@@ -75,8 +75,16 @@ test("every result code the reducer declares is one something can give", () => {
   // words in both catalogues that no `return` or `fail` in the game can produce
   // is a sentence nobody will ever read — a dead field and a dead command, in
   // one declaration.
+  // **And `client/transport/`**, which is the one place outside the reducer that
+  // PRODUCES a result: the room refuses a throttled command as a soft
+  // `REFUSAL.RATE_LIMIT` and the socket resolves the waiting post with
+  // `RESULT.RATE_LIMITED`. Adding `INBOX_FULL` for the request cap (2026-11-23)
+  // took the engine's last `RATE_LIMITED` away and this census declared it
+  // dead — correctly, for the three directories it was reading, and wrongly
+  // about the game. A census is only as wide as its source list
+  // (`a-census-reads-one-table`, again).
   const sources = [...jsFilesIn("engine"), ...jsFilesIn("server"),
-    ...jsFilesIn("shared"), ...jsFilesIn("worker")];
+    ...jsFilesIn("shared"), ...jsFilesIn("worker"), ...jsFilesIn("client/transport")];
   const dead = [];
   for (const [name, code] of Object.entries(RESULT)) {
     if (code === RESULT.OK) continue;

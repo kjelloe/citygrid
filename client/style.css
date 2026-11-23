@@ -1868,6 +1868,19 @@ button, [role="button"] {
 }
 .hud-ask .ask-actions { display: flex; gap: 8px; }
 .hud-ask .ask-actions button { min-height: var(--touch); flex: 1; }
+/* **Why the room would not take it** (CG39). The panel used to close before the
+   answer arrived, so a refusal had nowhere to appear; this is where it appears,
+   in the panel the player is looking at rather than on the status line at the
+   other end of the screen. Coloured like a refused readout, which the player
+   has already learnt from the build hint. */
+.hud-ask .ask-problem {
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: calc(var(--radius) / 2);
+  background: color-mix(in srgb, var(--bad, #c0392b) 18%, transparent);
+  color: var(--fg);
+  font-size: 0.85em;
+}
 
 /* The hint under a lobby block's title (X8): what the block is for, when that
    is not obvious from its name. */

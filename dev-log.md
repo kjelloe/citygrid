@@ -20238,3 +20238,49 @@ Against the defect: the control shows **12** after being dragged to 18, and six
 commands are in flight. With the fix: 18, and none until the hand lets go.
 
 **Measured.** Suite 2,301 twice. `ui_smoke` **277 checks**, green.
+
+### slice-CG39: the request that vanished, and the refusal that gave the wrong advice (2026-11-23)
+
+`fileAsk` closed the ask panel **one line before the answer arrived** and threw
+the answer away: `closeAsk(); Promise.resolve(sent).then(() => refresh());`. So
+a request the room refused — the inbox cap, or an `invalid` — disappeared
+without a word and the player believed it had been sent. A refusal is the one
+outcome this panel exists to report.
+
+The panel stays until the room answers now: the two buttons are disabled while
+the post is in flight, an `OK` closes it as before, and a refusal keeps it open
+with the reason in a `role="alert"` line inside the panel — where the player is
+looking, rather than on the status line at the other end of the screen. Cancel
+still closes it and clears the line. The tile indices travel in `asking`
+alongside the runs, because a refusal that names an owner reads them and runs
+are run-length pairs, not tiles.
+
+**And then the gate's own output showed the next defect.** The refusal read
+*"Too many commands at once — slow down"* — because the inbox cap answered
+`RESULT.RATE_LIMITED`, which is the room's twenty-a-second throttle. Slowing
+down does nothing here: three requests are already pending between those two
+seats, and the remedy is for the other seat to answer one or for this one to
+withdraw it. **A code with the wrong advice is worse than a code with no
+words**, and CG39 is what put it in front of the player's eyes, so it is part
+of the same slice: `RESULT.INBOX_FULL`, returned by `requestDemolition`, with a
+sentence in both languages that says what to do.
+
+**That took the engine's last `RATE_LIMITED` away and my own census called it
+dead** — correctly for the three directories it was reading, and wrongly about
+the game: the room refuses a throttled command as a soft `REFUSAL.RATE_LIMIT`
+and **`client/transport/socket.js` is what resolves the post with
+`RESULT.RATE_LIMITED`**. The census reads `client/transport/` as well now. A
+census is only as wide as its source list, which is the second time in three
+days (`a-census-reads-one-table`).
+
+**A pre-existing race, found because the box was loaded.** The row *"and the
+city the page is playing did not change"* compares two hashes across a live
+room's clock — and the tick counter is hashed, so a tick landing between the
+reads fails the row for the one reason it is not about. It went red once and
+green on the next run, which is how a racy row looks until somebody believes
+it. The window is retried until no tick lands inside it, and the message says
+so if none ever does.
+
+**Measured.** Suite 2,301 twice. `room_smoke` green, with the CG39 rows red
+first against the real defect: *"open false, code "", said """* — the panel
+closed and said nothing.

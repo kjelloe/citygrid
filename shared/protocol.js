@@ -124,6 +124,14 @@ export const RESULT = Object.freeze({
   OUT_OF_SECTOR: "outOfSector",
   MODE_FORBIDDEN: "modeForbidden",
   RATE_LIMITED: "rateLimited",
+  // **The inbox's own cap, which is not a throttle** (2026-11-23). Three
+  // pending requests between one pair is the channel's limit (§25.3), and it
+  // answered `RATE_LIMITED` — "too many commands at once — slow down" — which
+  // is true of the room's twenty-a-second throttle and wrong advice here:
+  // waiting changes nothing, and the remedy is for the other seat to answer one
+  // or for this one to withdraw it. CG39 put this refusal in front of the
+  // player, in the ask panel, which is what made the wrong sentence visible.
+  INBOX_FULL: "inboxFull",
   // T5: the two refusals the catalogue can give. Both were `INVALID` in the
   // first cut, which is the "0 tiles" problem again — a player told "that
   // cannot go there" about a building that is merely not earned yet learns

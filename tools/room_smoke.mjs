@@ -731,6 +731,69 @@ try {
     filed.ok === true && filed.offer === 40 && filed.title === "Your road blocks my pipe",
     filed.why ?? JSON.stringify(filed));
 
+  // --- CG39: a request the room refuses used to vanish ----------------------
+  //
+  // `fileAsk` closed the panel one line before the answer arrived and threw
+  // the answer away, so a refusal — `rateLimited` at three pending between one
+  // pair, or `invalid` — disappeared **without a word** and the player believed
+  // it had been sent. A refusal is the one outcome this panel exists to report.
+  //
+  // The quota is filled through the seam (three pending between this pair is
+  // the cap, `LIMITS.PENDING_REQUESTS_PER_PAIR`), because what is being tested
+  // is the PANEL's behaviour on a refusal rather than the engine's counting,
+  // which `test/requests.test.js` already pins.
+  const quota = await b.page.evaluate(async () => {
+    const city = globalThis.CITY;
+    const tile = city.state.requests.find((r) => r.status === "pending");
+    const out = [];
+    for (let n = 0; n < 3; n += 1) {
+      const outcome = await city.apply({
+        type: "requestDemolition", actor: city.seat, runs: tile?.runs ?? [],
+        title: `Filler ${n}`, reason: "to fill the quota", offer: 0,
+      });
+      out.push(outcome.result);
+    }
+    return {
+      results: out,
+      pending: city.state.requests.filter((r) => r.status === "pending").length,
+    };
+  });
+  // Then the panel, by hand, exactly as the two filings above: a refused
+  // bulldoze offers to ask, and the ask is sent.
+  await b.page.mouse.move(spot.x, spot.y);
+  await b.page.mouse.down();
+  await b.page.mouse.up();
+  await until(b.page, "the third refusal did not offer to ask", () => {
+    const panel = document.querySelector("#ask");
+    return { ok: panel !== null && !panel.hidden };
+  }, undefined, 15_000);
+  await b.page.fill("#ask-title", "One too many");
+  await b.page.fill("#ask-reason", "The quota is full");
+  await b.page.click("#ask-send");
+  const quotaRefusal = await until(b.page, "the panel neither closed nor said anything", () => {
+    const panel = document.querySelector("#ask");
+    const problem = document.querySelector("#ask-problem");
+    return {
+      ok: panel !== null && (!panel.hidden ? problem !== null && !problem.hidden : true),
+      open: panel !== null && !panel.hidden,
+      said: problem?.textContent?.trim() ?? "",
+      code: problem?.dataset?.result ?? "",
+    };
+  }, undefined, 20_000).catch((error) => ({ ok: false, why: String(error.message ?? error) }));
+  check("a refused request keeps the panel open and says why (CG39)",
+    quotaRefusal.open === true && quotaRefusal.code === "inboxFull"
+    && quotaRefusal.said.length > 10 && /[{}]/.test(quotaRefusal.said) === false,
+    quotaRefusal.why ?? `${quota.pending} pending (${quota.results.join(", ")}); `
+      + `open ${quotaRefusal.open}, code "${quotaRefusal.code}", said "${quotaRefusal.said}"`);
+  // And the player can still get out of it.
+  await b.page.click("#ask-cancel");
+  const closed = await b.page.evaluate(() => ({
+    open: !document.querySelector("#ask")?.hidden,
+    said: document.querySelector("#ask-problem")?.textContent ?? "",
+  }));
+  check("and Cancel still closes it, with the refusal cleared (CG39)",
+    closed.open === false && closed.said === "", JSON.stringify(closed));
+
   // Seat ONE answers it, in the panel, as a player would.
   const waiting = await until(a.page, "the request never reached the owner's inbox", () => {
     const city = globalThis.CITY;
@@ -1776,13 +1839,34 @@ try {
   const noLoad = await a.page.evaluate(async () => {
     const city = globalThis.CITY;
     const line = () => document.querySelector(".hud-status")?.textContent ?? "";
-    const before = { hash: await city.hash(), tick: city.state.tick };
-    // Save first: a load of an empty slot never reaches the seam at all, so
-    // the refusal this measures would be the empty slot's.
-    const saved = await city.save("slot1");
-    const afterSave = line();
-    const loaded = await city.load("slot1");
-    return { saved, loaded, before, afterSave, status: line(), hash: await city.hash() };
+    // **A window with no tick in it** (2026-11-23). This compared two hashes
+    // across a live room's clock, which is a race: the room keeps ticking and
+    // the tick counter is hashed, so a tick landing between the two reads
+    // failed the row for the one reason it is not about. It went red once on a
+    // loaded box and green on the next run — which is how a racy row looks
+    // until somebody believes it. So the window is retried until no tick lands
+    // inside it, and `ticked` says so if none ever does.
+    let before;
+    let after;
+    let saved;
+    let loaded;
+    let afterSave;
+    let status;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      before = { hash: await city.hash(), tick: city.state.tick };
+      // Save first: a load of an empty slot never reaches the seam at all, so
+      // the refusal this measures would be the empty slot's.
+      saved = await city.save("slot1");
+      afterSave = line();
+      loaded = await city.load("slot1");
+      status = line();
+      after = { hash: await city.hash(), tick: city.state.tick };
+      if (after.tick === before.tick) break;
+    }
+    return {
+      saved, loaded, before, afterSave, status, hash: after.hash,
+      ticked: after.tick !== before.tick,
+    };
   });
   check("a save is still this page's to take in a room", noLoad.saved === true,
     `${noLoad.saved}: ${noLoad.afterSave}`);
@@ -1794,7 +1878,10 @@ try {
       && noLoad.status !== noLoad.afterSave && /[{}]/.test(noLoad.status) === false,
     `${noLoad.loaded}: "${noLoad.afterSave}" → "${noLoad.status}"`);
   check("and the city the page is playing did not change",
-    noLoad.hash === noLoad.before.hash, `${noLoad.before.hash} → ${noLoad.hash}`);
+    noLoad.ticked === false && noLoad.hash === noLoad.before.hash,
+    noLoad.ticked
+      ? "every window had a tick in it — the room's clock is faster than six attempts"
+      : `${noLoad.before.hash} → ${noLoad.hash}`);
 
   // **The door.** The CG66 symptom: a command posted after the load never
   // reached the room. One road, through the seam, answered by the room.

@@ -119,8 +119,15 @@ test("the inbox cannot be used as a weapon: three pending per pair", () => {
   for (let n = 0; n < LIMITS.PENDING_REQUESTS_PER_PAIR; n += 1) {
     assert.equal(apply(state, asking(1, theirs)).result, RESULT.OK, `request ${n + 1} was refused`);
   }
+  // **Its own refusal, not the wire's** (2026-11-23). This answered
+  // `RATE_LIMITED`, whose sentence is "Too many commands at once — slow down":
+  // true of the room's twenty-a-second throttle and wrong advice here, where
+  // slowing down changes nothing and the remedy is for the other seat to answer
+  // one, or for this one to withdraw it. CG39 put the refusal in front of the
+  // player's eyes, in the ask panel, which is what made the wrong sentence
+  // worth a code of its own.
   const over = apply(state, asking(1, theirs));
-  assert.equal(over.result, RESULT.RATE_LIMITED);
+  assert.equal(over.result, RESULT.INBOX_FULL);
   assert.equal(state.requests.length, LIMITS.PENDING_REQUESTS_PER_PAIR);
 
   // And the cap is per PAIR, not per player: a third seat may still ask.

@@ -1094,13 +1094,25 @@ export function createHud(root, {
   askCancel.type = "button";
   askCancel.id = "ask-cancel";
   const askDifference = el("p", "ask-difference", t("ask.difference"));
-  askPanel.append(askWhat, askFields, el("div", "ask-actions"), askDifference);
+  /** Why the room would not take it (CG39). `role="alert"`, because it appears
+   * in answer to a press the player has just made and they are looking at the
+   * panel, not at the status line. */
+  const askProblem = el("p", "ask-problem");
+  askProblem.id = "ask-problem";
+  askProblem.setAttribute("role", "alert");
+  askProblem.hidden = true;
+  askPanel.append(askWhat, askFields, el("div", "ask-actions"), askProblem, askDifference);
   askPanel.querySelector(".ask-actions").append(askSend, askReport, askCancel);
   let asking;
 
   function closeAsk() {
     asking = undefined;
     askPanel.hidden = true;
+    askProblem.hidden = true;
+    askProblem.textContent = "";
+    delete askProblem.dataset.result;
+    askSend.disabled = false;
+    askReport.disabled = false;
   }
   askCancel.addEventListener("click", () => closeAsk());
 
@@ -1120,8 +1132,28 @@ export function createHud(root, {
       // they can never take.
       offer: kind === "nuisance" ? 0 : Math.max(0, Math.floor(Number(askOffer.value) || 0)),
     });
-    closeAsk();
-    Promise.resolve(sent).then(() => refresh());
+    // **The panel stays until the room answers** (CG39). It used to close here,
+    // one line before the answer arrived, and the answer was thrown away — so a
+    // request the room REFUSED (`rateLimited` at three pending between one
+    // pair, or `invalid`) disappeared without a word and the player believed it
+    // had been sent. A refusal is the one outcome this panel exists to report.
+    askProblem.hidden = true;
+    askSend.disabled = true;
+    askReport.disabled = true;
+    Promise.resolve(sent).then((outcome) => {
+      askSend.disabled = false;
+      askReport.disabled = false;
+      const result = outcome?.result;
+      if (result === undefined || result === RESULT.OK) {
+        closeAsk();
+        refresh();
+        return;
+      }
+      askProblem.textContent = t(`result.${result}`, valuesFor(result, asking?.tiles));
+      askProblem.dataset.result = result;
+      askProblem.hidden = false;
+      refresh();
+    });
   }
   askSend.addEventListener("click", () => fileAsk("demolition"));
   askReport.addEventListener("click", () => fileAsk("nuisance"));
@@ -1133,7 +1165,9 @@ export function createHud(root, {
     if (!onFileRequest) return false;
     const target = askTargetFor(state, tiles, seat);
     if (!target.ok) return false;
-    asking = { runs, to: target.to };
+    // The tile INDICES travel with the runs, because a refusal that names an
+    // owner reads them (`valuesFor`) and runs are run-length pairs, not tiles.
+    asking = { runs, tiles, to: target.to };
     askWhat.textContent = t(target.whatKey, { name: target.toName, tiles: target.tiles });
     askTitle.value = "";
     askReason.value = "";

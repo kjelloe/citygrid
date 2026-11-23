@@ -89,6 +89,7 @@
  "result.notOwner": "That belongs to {player}",
  "result.outOfSector": "That is outside your district",
  "result.modeForbidden": "Not allowed in this game mode",
+ "result.inboxFull": "They have as many of your requests as they can hold — wait for an answer, or withdraw one",
  "result.rateLimited": "Too many commands at once — slow down",
  "result.locked": "You have not earned that yet",
  "result.alreadyBuilt": "You already have one of those",

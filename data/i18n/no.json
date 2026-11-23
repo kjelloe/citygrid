@@ -89,6 +89,7 @@
  "result.notOwner": "Det tilhører {player}",
  "result.outOfSector": "Det er utenfor bydelen din",
  "result.modeForbidden": "Ikke tillatt i denne spillmodusen",
+ "result.inboxFull": "De har så mange forespørsler fra deg som de kan ha — vent på svar, eller trekk én tilbake",
  "result.rateLimited": "For mange kommandoer på én gang — ro ned",
  "result.locked": "Det har du ikke fortjent ennå",
  "result.alreadyBuilt": "Du har allerede en slik",

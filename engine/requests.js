@@ -208,7 +208,7 @@ function file(state, command, kind) {
   // kinds count against it: a player buried under nuisance reports cannot read
   // the demolition request that mattered.
   if (pendingBetween(state, command.actor, to) >= LIMITS.PENDING_REQUESTS_PER_PAIR) {
-    return fail(RESULT.RATE_LIMITED);
+    return fail(RESULT.INBOX_FULL);
   }
 
   // A nuisance report cannot force a change, so it cannot carry an inducement
