@@ -655,6 +655,65 @@ try {
   check("no two overlays render the same picture", byDigest.size === shots.size,
     `${shots.size} overlays, ${byDigest.size} distinct images`);
 
+  // --- CG33: the wash follows the city, not the last build -------------------
+  //
+  // The overlay is a byte plane uploaded when it changes (ruling 041), and it
+  // was refilled **only when a terrain chunk had been rebuilt** — which only
+  // this seat's own build, undo or load does. So a month's patch (pollution
+  // spreading, crime following desirability, traffic filling and emptying, a
+  // plant burning down) or another seat's road left the wash saying what it
+  // said at the last build, while the MARKS beside it are `bandAt` every
+  // frame. A screenshot cannot tell the two apart — the buildings move under
+  // the wash as well — so the plane's own bytes are what is read, through
+  // `overlaySignature()`.
+  // Chosen through its own button, like a player: the overlay is the HUD's and
+  // `CITY.overlay` is a getter, not a setter.
+  // **Traffic, not pollution.** The first cut showed the pollution overlay and
+  // failed with the plane unchanged — and the instrument said why: in this
+  // city's 24 ticks the pollution layer does not move at all (1150 → 1150)
+  // while traffic does (645 → 599). The subject has to be something the month
+  // actually changes, or the row measures the wrong stillness.
+  await page.click('.hud-overlays button[data-overlay="traffic"]');
+  const washed = await page.evaluate(async () => {
+    const { fillOverlayPlane } = await import("/client/render/overlay-texture.js");
+    const city = globalThis.CITY;
+    // **What the city says now**, computed the same way the renderer computes
+    // it, so the claim is "the wash is current" rather than "the wash moved".
+    // The sums alone cannot carry the claim: traffic fell 645 → 599 across the
+    // whole map and left every tile in the SAME BAND, so a signature that did
+    // not move was honest. A band is coarse on purpose.
+    const expectation = () => {
+      const plane = new Uint8Array(city.state.width * city.state.height);
+      fillOverlayPlane(plane, city.state, city.overlay);
+      let sum = 0;
+      for (let n = 0; n < plane.length; n += 1) sum = (sum + plane[n] * (n + 1)) % 2147483647;
+      return sum;
+    };
+    await new Promise((r) => requestAnimationFrame(r));
+    const before = {
+      drawn: city.renderer.overlaySignature(), says: expectation(),
+      tick: city.state.tick, showing: city.overlay,
+    };
+    // Ticks only: no build, no undo, no load — nothing that rebuilds a chunk,
+    // which is the only thing that used to refill the plane.
+    for (let n = 0; n < 60; n += 1) await city.tick(1);
+    await new Promise((r) => requestAnimationFrame(r));
+    await new Promise((r) => requestAnimationFrame(r));
+    return {
+      before,
+      after: {
+        drawn: city.renderer.overlaySignature(), says: expectation(), tick: city.state.tick,
+      },
+    };
+  });
+  check("the overlay's wash says what the city says now (CG33)",
+    washed.before.showing === "traffic"
+    && washed.after.says !== washed.before.says
+    && washed.after.drawn === washed.after.says,
+    `tick ${washed.before.tick} → ${washed.after.tick}; the city says `
+    + `${washed.before.says} → ${washed.after.says}, the wash draws `
+    + `${washed.before.drawn} → ${washed.after.drawn}`);
+
   // --- the inspector --------------------------------------------------------
   await page.evaluate(() => globalThis.CITY.controller.setTool(undefined));
   const centre = await page.evaluate(() => {

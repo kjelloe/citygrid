@@ -550,8 +550,17 @@ export function createRenderer(canvas, state, options = {}) {
     return { x: pose.x, z: pose.z };
   }
 
+  /** The city's tiles moved, so a showing overlay is stale (CG33). Cheap on
+   * purpose: the fill and the upload happen once in the next frame, not once
+   * per command. */
+  let overlayStale = true;
+  function overlayChanged() {
+    overlayStale = true;
+  }
+
   function worldChanged() {
     worldEpoch += 1;
+    overlayStale = true;
     // **What the city was doing, before the graph it was doing it on is thrown
     // away** (B11, on W6a's stable keys). Every life system can hand out its
     // entities keyed by geometry rather than by array index, and take them back
@@ -921,7 +930,18 @@ export function createRenderer(canvas, state, options = {}) {
     // upload when it changes, nothing rebuilt.
     terrain.setOverlay(drawOptions.overlay);
     stats.chunksRebuilt = updateTerrain(state, terrain, model);
-    if (stats.chunksRebuilt > 0) terrain.refreshOverlay();
+    // **The wash followed the GEOMETRY, not the city** (CG33). It was refilled
+    // only when a terrain chunk had been rebuilt, which only the player's own
+    // build, undo or load does — so a month's patch (pollution spreading,
+    // crime following desirability, traffic filling, a plant burning down) or
+    // another seat's build left the wash saying what it said at the last
+    // build, while the MARKS beside it (`bandAt`, every frame) were current.
+    // `overlayChanged()` is what the seam calls; the flag coalesces a
+    // drag-paint's sixty changes into one upload a frame.
+    if (stats.chunksRebuilt > 0 || overlayStale) {
+      terrain.refreshOverlay();
+      overlayStale = false;
+    }
     const bounds = visibleBounds(view, canvas.width / canvas.height);
     // Kept for the NEXT frame's pedestrian step, which runs before the frame's
     // own bounds are known. One frame stale is a person on the edge of the
@@ -1299,5 +1319,5 @@ export function createRenderer(canvas, state, options = {}) {
     get keyLight() { return keyLight; },
     get night() { return timeOfDay.current.night; },
     enterStreet, leaveStreet, enterPhoto, leavePhoto, flyPhoto, lookPhoto, capture,
-    get walker() { return walker; }, get collision() { return collision; }, get traffic() { return traffic; }, get services() { return services; }, get trains() { return trains; }, get boats() { return boats; }, get planes() { return planes; }, get pedestrians() { return pedestrians; }, get crowd() { return crowd; }, get nav() { return nav; }, get tier() { return tierName; }, governor, get model() { return model; }, draw, setBudget, resize, worldChanged, showGhost, showGhostTiles, hideGhost, stats, dispose };
+    get walker() { return walker; }, get collision() { return collision; }, get traffic() { return traffic; }, get services() { return services; }, get trains() { return trains; }, get boats() { return boats; }, get planes() { return planes; }, get pedestrians() { return pedestrians; }, get crowd() { return crowd; }, get nav() { return nav; }, get tier() { return tierName; }, governor, get model() { return model; }, draw, setBudget, resize, worldChanged, overlayChanged, overlaySignature: () => terrain.overlaySignature(), showGhost, showGhostTiles, hideGhost, stats, dispose };
 }

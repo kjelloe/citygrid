@@ -556,6 +556,13 @@ export async function startGame(root, given = {}) {
     // followers are above the gate below: they cost one comparison each.
     followRoomSpeed();
     followRoomHost();
+    // **A showing overlay is stale whenever the tiles moved** (CG33), which is
+    // every change and not only this seat's builds: the wash was refilled only
+    // when a terrain chunk had been rebuilt, so a month's pollution, crime and
+    // traffic — and another seat's road — left it saying what it said at the
+    // last build while the marks beside it were current. Above the tick gate
+    // for CG29's reason: a frame that answers our own post is still news.
+    renderer.overlayChanged?.();
     // **Every frame's events, not only a tick's** (CG29, fastengine's audit).
     // A frame that answered one of this seat's posts fell through the gate
     // below — it is neither a `tick` nor `pushed` — so every event it carried

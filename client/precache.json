@@ -1,7 +1,7 @@
 {
- "version": "b2c3e00ebfde",
+ "version": "28e1a284c5bb",
  "build": "61299323577d",
- "generated": "2026-11-22",
+ "generated": "2026-11-23",
  "files": [
   "./client/audio/audio-model.js",
   "./client/audio/mixer.js",

@@ -80,11 +80,23 @@ export function createTerrain(state, styleName = "plain") {
       uniforms.uOverlayOn.value = wanted ? WASH : 0;
     },
     /** The tiles moved under a showing overlay — a build action changes what
-     * the bands say. */
+     * the bands say, and so does a MONTH (CG33): pollution spreads, crime
+     * follows desirability, traffic fills and empties, a plant burns down. The
+     * caller decides when; `scene.js` coalesces every change since the last
+     * frame into this one upload. */
     refreshOverlay() {
       if (!showing) return;
       fillOverlayPlane(plane, state, showing);
       texture.needsUpdate = true;
+    },
+    /** What the wash currently says, for a gate: the plane's own bytes summed
+     * with their positions, which changes if any tile's band changes. The
+     * plane is not reachable from outside otherwise, and a screenshot cannot
+     * tell the wash apart from the buildings that moved under it. */
+    overlaySignature() {
+      let sum = 0;
+      for (let i = 0; i < plane.length; i += 1) sum = (sum + plane[i] * (i + 1)) % 2147483647;
+      return sum;
     },
     get overlay() { return showing; },
     disposeOverlay() { texture.dispose(); },

@@ -20149,3 +20149,41 @@ Planted (the `refresh()` line removed), the heading does not move.
 
 **Measured.** Suite **2,301 twice** (+2). `ui_smoke` **270 checks**, `screens`
 green.
+
+### slice-CG33: the wash that followed the geometry instead of the city (2026-11-23)
+
+The overlay is a byte plane uploaded when it changes (ruling 041), and it was
+refilled **only when a terrain chunk had been rebuilt** — which only this seat's
+own build, undo or load does. So a month's patch (traffic filling and emptying,
+pollution spreading, crime following desirability, a plant burning down) or
+another seat's road left the wash saying what it said at the last build, while
+the MARKS beside it are `bandAt` every frame. Two instruments on one screen
+disagreeing, with the authoritative-looking one wrong.
+
+`overlayChanged()` is what the seam calls — in `game.js`'s change listener,
+above the tick gate for CG29's reason, because a frame that answers this seat's
+own post is still news — and a flag coalesces a drag-paint's sixty changes into
+one fill and one upload in the next frame. `worldChanged()` sets it too, so a
+build still refreshes immediately.
+
+**The gate row took three aims to become honest, and the instrument earned its
+keep twice.**
+
+- A screenshot cannot carry this claim: the buildings move under the wash as
+  well. So the renderer exposes `overlaySignature()` — the plane's own bytes,
+  summed with their positions.
+- The first row showed the **pollution** overlay and failed with the plane
+  unchanged. The instrument said why: in this city's 24 ticks the pollution
+  layer does not move at all (1150 → 1150) while traffic does (645 → 599). A
+  row has to be aimed at something the month actually changes.
+- Aimed at traffic it still failed, and the sums said why again: traffic fell
+  **645 → 599 across the whole map and left every tile in the same BAND**, so a
+  wash that did not move was telling the truth. A band is coarse on purpose.
+
+So the row no longer asks "did the wash move" but **"does the wash say what the
+city says now"**: it fills a second plane in the page with the renderer's own
+`fillOverlayPlane` and compares. Planted (`overlayChanged` removed and the
+chunk condition put back), the city says `2101992030` and the wash draws
+`2101994988`.
+
+**Measured.** Suite 2,301 twice. `ui_smoke` **271 checks**, green.

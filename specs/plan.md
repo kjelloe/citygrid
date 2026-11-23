@@ -347,6 +347,10 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A showing overlay follows the city, not the geometry** (CG33, 2026-11-23). The byte plane is
+  refilled when the seam says the tiles moved (`overlayChanged()`, every change and not only this
+  seat's builds), coalesced to one upload a frame; `worldChanged()` sets the same flag. The wash and
+  the marks are two readings of one thing and must never disagree.
 - **A panel's redraw guard is derived, never hand-listed** (CG34/CG37/CG41, 2026-11-22).
   `panelSignature(rows)` in `hud-model.js` is every field the model returned, because that is every
   field the view can draw; a guard with a hand-written field list leaves something out, and the
