@@ -1427,20 +1427,36 @@ try {
   // pair that can ship with the other side's sign inverted — which is the
   // shape of CG42, in this very cluster — so the mirrors are here with the
   // direction asserted, not just the movement.
-  for (const [selector, what, moved] of [
+  // Signed quarter turns between two yaws, wrapped: the compass is modular, so
+  // "turned left by one step" is `-1` and not `-1` or `+3` depending on where
+  // it started.
+  const quarters = (delta) => {
+    const full = Math.PI * 2;
+    const wrapped = ((delta % full) + full + Math.PI) % full - Math.PI;
+    return wrapped / (Math.PI / 2);
+  };
+  for (const [selector, what, moved, hold = 350] of [
     [".camera-pad-left", "the pad pans", (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.5],
     [".camera-pad-down", "the pad pans the other way", (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.5],
     [".camera-pad-up", "the pad pans up the screen", (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.5],
     [".camera-pad-right", "the pad pans right", (a, b) => Math.hypot(b.x - a.x, b.z - a.z) > 0.5],
-    ["#camera-rotate-left", "rotate turns the city", (a, b) => Math.abs(b.yaw - a.yaw) > 0.05],
+    // **A quarter turn, from a SHORT press** (CG42). These held for the
+    // standard 350 ms, which is now the one duration with no definite outcome:
+    // past `FREE_TURN_SECONDS` the hold turns freely and lands on the NEAREST
+    // comfortable angle, so a 350 ms press turns about 20° and snaps back to
+    // where it started — correct by ruling 006 and unmeasurable. Before CG42
+    // the buttons never snapped at all, which is why the row used to pass. A
+    // tap is the unambiguous half, and it is also the half a player makes.
+    ["#camera-rotate-left", "rotate turns the city a quarter",
+      (a, b) => Math.abs(quarters(b.yaw - a.yaw) + 1) < 0.01, 60],
     ["#camera-rotate-right", "and rotate right turns it the OTHER way",
-      (a, b) => Math.abs(b.yaw - a.yaw) > 0.05],
+      (a, b) => Math.abs(quarters(b.yaw - a.yaw) - 1) < 0.01, 60],
     ["#camera-tilt-up", "tilt moves the pitch", (a, b) => Math.abs(b.pitch - a.pitch) > 0.02],
     ["#camera-tilt-down", "and tilt down moves it DOWN", (a, b) => b.pitch < a.pitch - 0.02],
     ["#camera-zoom-out", "zoom changes the span", (a, b) => Math.abs(b.span - a.span) > 0.5],
     ["#camera-zoom-in", "and zoom in makes it SMALLER", (a, b) => b.span < a.span - 0.5],
   ]) {
-    const r = await press(selector);
+    const r = await press(selector, hold);
     check(`the cluster: ${what}`, !r.missing && moved(r.before, r.after),
       `${JSON.stringify(r.before)} -> ${JSON.stringify(r.after)}`);
   }
@@ -1565,6 +1581,54 @@ try {
     `panning ${(heldAway.x - atBlur.x).toFixed(2)}, then ${Math.hypot(afterBlur.x - atBlur.x, afterBlur.z - atBlur.z).toFixed(3)} after blur`);
   await clusterPage.keyboard.up("ArrowLeft");
 
+  // --- CG42: a button and its key must not disagree -------------------------
+  //
+  // Ruling 042 §1 says a button that does something a key cannot is a defect,
+  // and they had drifted in three ways. A key press was worth `TAP_SECONDS` of
+  // holding up front and a BUTTON press was worth nothing — a press and release
+  // between two frames moved the camera by nothing at all. `Q`/`E` snapped a
+  // quarter turn on a tap; Turn left and Turn right only added `yawBy` while
+  // held, so a short press left the compass between two points. (The third was
+  // the pad's shared hold entry, fixed by CG19 above.)
+  //
+  // Driven through `press` with real mouse events: a dispatched `PointerEvent`
+  // carries a pointer id the browser has no record of, and `holdable` calls
+  // `setPointerCapture` before it starts the intent — the same trap documented
+  // in `play_smoke`'s border pull, and it cost a run here.
+  await clusterPage.evaluate(() => {
+    const v = globalThis.CITY.renderer.view;
+    v.targetX = 32; v.targetZ = 32; v.yaw = 0;
+  });
+  // **Down and up in ONE task**, which is the only way to be shorter than a
+  // frame: `press(selector, 0)` sends two CDP messages and a frame fits between
+  // them, so the hold moved the camera and the row passed against the defect.
+  // The pointer id is **1** and a real `mouse.move` comes first, because
+  // `holdable` calls `setPointerCapture(event.pointerId)` and that throws on an
+  // id the browser has no record of — taking the handler with it, which is how
+  // an earlier version of this row measured nothing at all.
+  const padBox = await clusterPage.locator(".camera-pad-left").boundingBox();
+  await clusterPage.mouse.move(padBox.x + padBox.width / 2, padBox.y + padBox.height / 2);
+  const tapBefore = await readView();
+  await clusterPage.evaluate(() => {
+    const pad = document.querySelector(".camera-pad-left");
+    const box = pad.getBoundingClientRect();
+    const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, pointerId: 1 };
+    pad.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, ...at }));
+    pad.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, ...at }));
+  });
+  await clusterPage.waitForTimeout(120);
+  const tapAfter = await readView();
+  check("a press and release inside one frame still pans (CG42)",
+    Math.hypot(tapAfter.x - tapBefore.x, tapAfter.z - tapBefore.z) > 0.05,
+    `${JSON.stringify(tapBefore)} -> ${JSON.stringify(tapAfter)}`);
+
+  // And the turn buttons snap a quarter, exactly as `Q` and `E` do.
+  const snap = await press("#camera-rotate-left", 0);
+  check("and a tap on Turn left lands a quarter turn, like the key (CG42)",
+    !snap.missing && Math.abs(quarters(snap.after.yaw - snap.before.yaw) + 1) < 0.01,
+    `yaw ${snap.before.yaw.toFixed(4)} → ${snap.after.yaw.toFixed(4)}`
+    + ` (${quarters(snap.after.yaw - snap.before.yaw).toFixed(3)} quarters)`);
+
   // Home is a press, not a hold, and its promise is the whole city.
   await clusterPage.evaluate(() => {
     const v = globalThis.CITY.renderer.view;
@@ -1659,12 +1723,20 @@ try {
   check("phone: the pad pans under a finger",
     Math.hypot(afterPad.x - beforePad.x, afterPad.z - beforePad.z) > 0.5,
     `${JSON.stringify(beforePad)} -> ${JSON.stringify(afterPad)}`);
+  // **A TAP under the finger** (CG42). 350 ms is past `FREE_TURN_SECONDS`, so a
+  // held turn goes free and lands back on the nearest comfortable angle —
+  // about 20° and then a snap to where it started, which is correct by ruling
+  // 006 and unmeasurable. Since CG42 these buttons obey that ruling as the keys
+  // do, so the measurable half is the tap, which is also what a thumb does.
   const beforeTurn = await phoneView();
-  await holdTouch("#camera-rotate-left");
+  await holdTouch("#camera-rotate-left", 40);
   const afterTurn = await phoneView();
-  check("phone: rotate turns the city under a finger",
-    Math.abs(Math.atan2(Math.sin(afterTurn.yaw - beforeTurn.yaw), Math.cos(afterTurn.yaw - beforeTurn.yaw))) > 0.05,
-    `yaw ${beforeTurn.yaw.toFixed(3)} -> ${afterTurn.yaw.toFixed(3)}`);
+  const turnedBy = Math.atan2(
+    Math.sin(afterTurn.yaw - beforeTurn.yaw), Math.cos(afterTurn.yaw - beforeTurn.yaw),
+  ) / (Math.PI / 2);
+  check("phone: a tap on rotate turns the city a quarter under a finger",
+    Math.abs(turnedBy + 1) < 0.01,
+    `yaw ${beforeTurn.yaw.toFixed(3)} -> ${afterTurn.yaw.toFixed(3)} (${turnedBy.toFixed(3)} quarters)`);
 
   // Open, it may not take more of the screen than the ceiling allows.
   const openShare = await phoneClusterPage.evaluate(() => {

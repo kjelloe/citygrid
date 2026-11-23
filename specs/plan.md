@@ -347,6 +347,10 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A camera intent has one door** (CG42, 2026-11-23). `beginCamera(id, axis)` and
+  `endCamera(id, axis)` own the tap floor and the snap; the keyboard and the cluster both call them,
+  and `holdCamera` is not on the controller's surface. Ruling 042 §1 is true by construction rather
+  than by inspection, which is what it took: kept by hand, the two paths had drifted three ways.
 - **A panel that posts stays until the answer** (CG39, 2026-11-23). The ask panel disables its
   buttons while a request is in flight, closes on `OK`, and on a refusal stays open with the reason
   in the panel — a refusal is what it exists to report. The inbox's three-per-pair cap has its own

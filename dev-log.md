@@ -20284,3 +20284,61 @@ so if none ever does.
 **Measured.** Suite 2,301 twice. `room_smoke` green, with the CG39 rows red
 first against the real defect: *"open false, code "", said """* — the panel
 closed and said nothing.
+
+### slice-CG42: one door for a key and a button (2026-11-23)
+
+Ruling 042 §1 — *"a button that does something a key cannot, or the reverse, is
+a defect"* — was a rule two code paths kept by hand, and they had drifted in
+three ways.
+
+1. A key press was worth `TAP_SECONDS` of holding up front; **a button press
+   was worth nothing**, so a press and release between two frames moved the
+   camera by nothing at all.
+2. `Q` and `E` snap a quarter turn on a tap and land on the nearest comfortable
+   angle after a free turn (ruling 006 as amended). The Turn left and Turn
+   right buttons only added `yawBy` while held and never snapped — **a short
+   press left the compass between two points.**
+3. The pad's four directions shared one hold entry. That one was CG19's, three
+   days ago.
+
+So the two paths are one: `beginCamera(id, axis)` and `endCamera(id, axis)` hold
+the tap floor and the rotate branch, the keyboard calls them, and
+`camera-cluster.js` calls them instead of reaching for `holdCamera` — which is
+no longer on the controller's surface at all, so there is no second door to
+drift through. The rule is true by construction now rather than by inspection.
+
+**And the fix broke two existing rows, correctly.** `the cluster: rotate turns
+the city` held the button for the standard 350 ms, which is past
+`FREE_TURN_SECONDS` — so the hold turns freely for about 20° and then snaps
+back to where it started. That is ruling 006 working, and it is unmeasurable:
+the row had been passing because the buttons *never* snapped. Both rows now tap
+(60 ms) and assert a **signed quarter turn**, wrapped, so "left by one step" is
+−1 whatever the compass started at and the direction is part of the claim. The
+phone's twin row did the same thing with a 350 ms touch and got the same
+treatment.
+
+**A dispatched `PointerEvent` cost a run, and then saved the row.** My first
+version built its own `pointerdown`/`pointerup` pair with `pointerId: 2`, and
+`holdable` calls `setPointerCapture(event.pointerId)` *before* it starts the
+intent — on an id the browser has no record of, which throws and takes the
+handler with it. That is written down in `play_smoke`'s border pull and I walked
+into it anyway.
+
+But `press(selector, 0)` could not carry the tap-floor claim either: it sends
+two CDP messages and **a frame fits between them**, so the hold moved the camera
+and the row passed against the defect. Only down and up in ONE task is shorter
+than a frame. So that row is a dispatched pair after all — with `pointerId: 1`
+and a real `mouse.move` first, so the id is one the browser knows — and it goes
+red on the old code (the camera does not move at all) and green on the new.
+The snap rows stay on `press()`, where a 60 ms hold is honest.
+
+**CG43 was already fixed.** CG97 gave `.hud-side` a bottom of
+`panel-height + --minimap-space`, published from `game.js` because CSS cannot
+measure a sibling, and `reach_smoke`'s panel scan has compared `.hud-rail`
+against `.hud-minimap` ever since — two boxes either overlap or they do not.
+
+**Measured.** Suite **2,301 twice**. `ui_smoke` **279 checks**, green. Against
+the defect: the two rotate rows read **−0.049 quarters** instead of −1 (the old
+button turned a sliver and never snapped) and the tap row does not move the
+camera at all. The run took 12 minutes against a usual 200 s — the box sat at
+load average 110–130 throughout — so nothing here is a timing.

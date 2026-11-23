@@ -947,6 +947,41 @@ export function createController(canvas, session, renderer, options = {}) {
    * the arrows are the walk keys in the two free-look modes.
    *
    * Returns true when the key was taken, so `onKey` can stop. */
+  /** A camera intent BEGINS — from a key or from a button, through one door
+   * (CG42, fastengine's review; ruling 042 §1).
+   *
+   * The two paths had drifted in three ways. A key press was worth
+   * `TAP_SECONDS` of holding up front and a BUTTON press was worth nothing, so
+   * a press and release between two frames moved the camera by nothing at all.
+   * `Q`/`E` snapped a quarter turn on a tap and landed on the nearest angle
+   * after a free turn, while Turn left and Turn right only added `yawBy` while
+   * held and never snapped — so a short press left the compass between two
+   * points. (The third was the pad's four directions sharing one hold entry,
+   * which CG19 fixed.)
+   *
+   * "A button that does something a key cannot, or the reverse, is a defect" is
+   * only true by construction if there is one path, so this is it: the keyboard
+   * calls it, and so does `camera-cluster.js`.
+   */
+  function beginCamera(id, axis) {
+    const button = CAMERA_BUTTONS.find((b) => b.id === id);
+    if (!button?.modes.includes(renderer.view.mode)) return false;
+    if (button.intent === "rotate") { startTurn(button.direction); return true; }
+    holdCamera(id, true, axis);
+    // A press is worth a moment of holding, or a tap moves by nothing at all
+    // and reads as a dead control: the gap between down and up is shorter than
+    // a frame.
+    applyCamera(button, axis, TAP_SECONDS);
+    return true;
+  }
+
+  /** And it ENDS the same way: a rotate tap snaps, everything else stops. */
+  function endCamera(id, axis) {
+    const button = CAMERA_BUTTONS.find((b) => b.id === id);
+    if (button?.intent === "rotate") { endTurn(); return; }
+    holdCamera(id, false, axis);
+  }
+
   function startHeldCamera(event) {
     const spec = heldFor(event.key);
     if (!spec) return false;
@@ -961,15 +996,7 @@ export function createController(canvas, session, renderer, options = {}) {
     // The operating system's key repeat is not a second press: the rate is
     // ours, and honouring the repeat would add a second one on top of it.
     if (event.repeat) return true;
-    if (button.intent === "rotate") startTurn(button.direction);
-    else {
-      holdCamera(spec.id, true, spec.axis);
-      // A press is worth a moment of holding, or a tap moves by nothing at all
-      // and reads as a dead key: the gap between `keydown` and `keyup` is
-      // shorter than a frame.
-      applyCamera(button, spec.axis, TAP_SECONDS);
-    }
-    return true;
+    return beginCamera(spec.id, spec.axis);
   }
 
   const onKey = (event) => {
@@ -1101,8 +1128,9 @@ export function createController(canvas, session, renderer, options = {}) {
     // here whether they were a tap or a turn.
     const spec = heldFor(event.key);
     if (!spec) return;
-    if (spec.id === "rotate-left" || spec.id === "rotate-right") endTurn();
-    else holdCamera(spec.id, false, spec.axis);   // the axis names the hold (CG19)
+    // The axis names the hold (CG19); the rotate branch lives in `endCamera`
+    // now, so the key and the button end the same way too (CG42).
+    endCamera(spec.id, spec.axis);
   };
   // A key held while the window loses focus is a key that never comes up, and
   // the walker walks into a wall for as long as the tab is in the background.
@@ -1193,7 +1221,9 @@ export function createController(canvas, session, renderer, options = {}) {
     enterPhoto,
     leavePhoto,
     fitCity,
-    holdCamera,
+    // The cluster's buttons come through the same door as the keys (CG42).
+    beginCamera,
+    endCamera,
     stepCamera,
     stepEdge,
     setHand,

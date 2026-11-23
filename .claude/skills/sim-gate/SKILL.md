@@ -573,3 +573,16 @@ Two traps that cost five runs on one row (CG36):
 
 And when a row means "nothing was posted", count the posts (`CITY.pending`), never read the state:
 the state is the old value in both arms, because nothing has answered yet.
+
+## A claim about a duration shorter than a frame needs one task
+
+`press(selector, 0)` — mouse down, mouse up, no wait — is not a press shorter than a frame: those
+are two CDP messages and a frame fits between them, so a held intent moves the camera and the row
+passes against the defect (CG42). Only `pointerdown` and `pointerup` dispatched in ONE page task are
+shorter than a frame. Use `pointerId: 1` and a real `mouse.move` first, because a handler that calls
+`setPointerCapture(event.pointerId)` throws on an id the browser has no record of — and that throw
+takes the handler with it, so the row measures nothing and looks like a defect.
+
+The mirror of this: when a fix makes a control start obeying a ruling it had been ignoring, re-read
+every existing row that drives it. Two rotate rows here had been passing on the buttons' wrong
+behaviour, and a 350 ms press became the one duration with no definite outcome.

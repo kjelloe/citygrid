@@ -163,12 +163,15 @@ export function createCameraCluster(root, { controller, onOpen, onMode } = {}) {
   function holdable(node, id, axis) {
     // The axis on release too: a hold is named by its direction since CG19, so
     // that two pad buttons under two fingers are two holds and lifting one does
-    // not stop the other.
-    const stop = () => controller?.holdCamera?.(id, false, axis);
+    // not stop the other. **And through `beginCamera`/`endCamera` since CG42**,
+    // which is the keyboard's own path: the tap floor that makes a press
+    // shorter than a frame move something, and the snap that lands a short
+    // press on Turn left on a comfortable angle, were the keys' alone.
+    const stop = () => controller?.endCamera?.(id, axis);
     node.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       node.setPointerCapture?.(event.pointerId);
-      controller?.holdCamera?.(id, true, axis);
+      controller?.beginCamera?.(id, axis);
     });
     for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
       node.addEventListener(type, stop);
@@ -184,7 +187,7 @@ export function createCameraCluster(root, { controller, onOpen, onMode } = {}) {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();                 // Space would scroll the page
       if (event.repeat) return;               // the OS repeat is not a new press
-      controller?.holdCamera?.(id, true, axis);
+      controller?.beginCamera?.(id, axis);
     });
     node.addEventListener("keyup", (event) => {
       if (event.key !== "Enter" && event.key !== " ") return;
