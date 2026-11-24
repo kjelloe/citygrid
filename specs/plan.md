@@ -347,6 +347,12 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A verdict says what it measured** (CG45/CG46, 2026-11-24). The reading carries the months it
+  actually compared, not the constant `WINDOW`, and the view renders through
+  `plural(key, months)` — so a three-month-old city reads "over the last 2 months". A series whose
+  window STARTS at zero gets `stat.verdict.started` and the value it reached, because the percentage
+  is the one thing that cannot be computed; whether appearing is good news is the series' own
+  question.
 - **A look is not a tap, and a visit gives the camera back** (CG50/CG51, 2026-11-24). The free-look
   branch tells the recogniser the pointer moved (`looked(g, dx, dy)`, slop still applying), so
   letting go of a look-drag no longer walks the player to the ground under the pointer; and

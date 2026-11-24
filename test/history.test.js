@@ -165,6 +165,50 @@ test("small movement reads as steady rather than as news", () => {
     "stat.verdict.steady");
 });
 
+test("a reading says how many months it actually compared (CG45)", () => {
+  // **Every sentence said "over the last 12 months"**, whatever the history
+  // held: the view interpolated the constant `WINDOW` while `changeOver` starts
+  // at `samples[max(0, length - 13)]`. So a city with three samples was
+  // compared over two months and a city with fifty over twelve, under the same
+  // words — and a player reading "over the last 12 months" in a two-year-old
+  // city is being told something untrue about their own game.
+  const rise = (n) => Array.from({ length: n }, (unused, i) => ({ population: 100 + i * 20 }));
+  const series = SERIES.find((s) => s.field === "population");
+  assert.equal(reading(rise(3), series).months, 2, "three samples span two months");
+  assert.equal(reading(rise(13), series).months, 12, "thirteen samples span the whole window");
+  assert.equal(reading(rise(50), series).months, 12, "the window does not grow with the history");
+  // And the number is the one the change was measured over, not a guess: a
+  // 3-sample city's change is from the first to the last of those three.
+  const three = reading(rise(3), series);
+  assert.equal(three.change, 40, `100 → 140 over two months is 40%, got ${three.change}`);
+});
+
+test("a series that started from nothing says so (CG46)", () => {
+  // `changeOver` returns 0 when the window STARTS at zero — integer division
+  // cannot say "infinity" and the engine's comment says the client should say
+  // "started" in words. The client had no such sentence, and `reading` turns a
+  // change under 5 into "Steady": **a city that grew from 0 to 1,400 residents
+  // read "Steady over the last 12 months."**
+  const fromNothing = [
+    { population: 0 }, { population: 0 }, { population: 120 }, { population: 600 },
+    { population: 1400 },
+  ];
+  const got = reading(fromNothing, SERIES.find((s) => s.field === "population"));
+  assert.equal(got.verdictKey, "stat.verdict.started");
+  assert.equal(got.direction, 1, "growing from nothing is still up");
+  assert.equal(got.sign, "good", "a city appearing is good news");
+  // The sentence names where it got to, because the percentage is the thing
+  // that cannot be computed.
+  assert.equal(got.to, 1400);
+  // A series that is good when it FALLS and started at zero is not good news —
+  // crime appearing in a city that had none is the same arithmetic.
+  const crime = reading(
+    [{ crime: 0 }, { crime: 0 }, { crime: 30 }], SERIES.find((s) => s.field === "crime"),
+  );
+  assert.equal(crime.verdictKey, "stat.verdict.started");
+  assert.equal(crime.sign, "bad", "crime appearing is not good news");
+});
+
 test("a young city says so instead of drawing a flat line", () => {
   assert.equal(reading([], SERIES[0]).verdictKey, "stat.verdict.tooSoon");
   assert.equal(reading([{ population: 5 }], SERIES[0]).verdictKey, "stat.verdict.tooSoon");

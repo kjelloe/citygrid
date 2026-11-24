@@ -77,7 +77,7 @@ measured when somebody last looked, which is a different claim and the only one 
 - **412 commits**, one per slice, no squash and no merge commits. Twenty-two of them were
   reconstructed in one sitting from two days of uncommitted work, which is a thing this page records
   rather than hides: see `dev-log.md`, "The two days, committed".
-- **2,304 tests**, green twice in a row on every slice (`./test.sh`), and **seventeen gate sets** —
+- **2,306 tests**, green twice in a row on every slice (`./test.sh`), and **seventeen gate sets** —
   `quick`, `screens`, `hands`, `access`, `render`, `lanes`, `budget`, `shots`, `transport`, `kits`,
   `sim`, `sweep`, `region`, `release`, `film`, `room` and `wire` — every one of their budgets
   re-measured on a quiet machine at

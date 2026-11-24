@@ -441,11 +441,19 @@ const FILLED_BY_ITS_RENDERER = {
   "loan.half": ["amount"],
   "loan.all": ["amount"],
   // `client/ui/statistics-model.js` → `verdictKey`, filled in `statistics.js`.
+  // Each with its singular, since CG45 made the window a real count: a
+  // two-month-old city reads "over the last month".
   "stat.verdict.steady": ["months"],
   "stat.verdict.rising": ["change", "months"],
   "stat.verdict.falling": ["change", "months"],
   "stat.verdict.better": ["change", "months"],
   "stat.verdict.worse": ["change", "months"],
+  "stat.verdict.started": ["to", "months"],
+  "stat.verdict.rising.one": ["change"],
+  "stat.verdict.falling.one": ["change"],
+  "stat.verdict.better.one": ["change"],
+  "stat.verdict.worse.one": ["change"],
+  "stat.verdict.started.one": ["to"],
   // `client/ui/chronicle-model.js` → a `textKey` per row (X4h), filled by the
   // history panel. The seat names are resolved in the model and the sentence is
   // a key, which is the alert list's division and the same one.
@@ -558,15 +566,13 @@ const NO_SINGULAR = {
   // resident has not been saved. Listed rather than fixed so the next reader
   // sees it was considered.
   "hud.slot.summary": "a save-slot summary; a city with one resident is not a city anybody saved",
-  // **A constant, not a count.** `statistics.js` fills these with `WINDOW`,
-  // which is 12 and has been since the reading was written: "every reading is
-  // over the last year, because a month is noise and the player has no way to
-  // act on it". A `.one` here would be a string no screen can ever show.
-  "stat.verdict.better": "the window is the constant WINDOW = 12, not a count",
-  "stat.verdict.worse": "the window is the constant WINDOW = 12, not a count",
-  "stat.verdict.rising": "the window is the constant WINDOW = 12, not a count",
-  "stat.verdict.falling": "the window is the constant WINDOW = 12, not a count",
-  "stat.verdict.steady": "the window is the constant WINDOW = 12, not a count",
+  // **The verdicts' window used to be a constant, and these five were excused
+  // here for it**: "`statistics.js` fills these with `WINDOW`, which is 12 and
+  // has been since the reading was written… a `.one` here would be a string no
+  // screen can ever show." CG45 made it a real count — the months the reading
+  // actually compared — so a two-month-old city can read "over the last month",
+  // and all five (and `started`) have a singular now. The excuse is gone
+  // rather than updated, which is what makes this list worth having.
 };
 
 /**

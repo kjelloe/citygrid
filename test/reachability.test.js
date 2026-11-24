@@ -130,6 +130,15 @@ function reachable() {
   // `building.res — 32, 28`. Derived from that line rather than listed here,
   // so a fourth zone cannot slip past either direction's census.
   for (const def of lotDefs()) keys.add(`building.${def}`);                  // hud.js showInspection
+  // **Every verdict, and its singular** (CG45/CG46). `statistics.js` renders
+  // `t(plural(reading.verdictKey, reading.months), …)`, so the key on screen is
+  // assembled from a model's field and a count — invisible to a source scan,
+  // like `building.${def}` above it. `started` is the sentence a series that
+  // grew out of nothing gets, which the catalogue had no words for at all.
+  for (const name of ["tooSoon", "steady", "rising", "falling", "better", "worse", "started"]) {
+    keys.add(`stat.verdict.${name}`);                                       // statistics.js
+    if (known.has(`stat.verdict.${name}.one`)) keys.add(`stat.verdict.${name}.one`);
+  }
   for (const category of CATEGORY_ORDER) keys.add(`category.${category}`);   // build-model.js
   for (const group of buildMenu()) for (const item of group.items) keys.add(item.labelKey);
   for (const name of DISASTER_NAMES) keys.add(`disaster.${name}`);           // alerts-model.js

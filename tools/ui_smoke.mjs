@@ -329,7 +329,134 @@ try {
     stats.labelled === stats.rows, `${stats.labelled} of ${stats.rows}`);
   check("no statistic is showing a raw i18n key", stats.keys === 0);
   check("the statistics screen opens at the top", stats.atTop === 0, `scrollTop ${stats.atTop}`);
+
+  // --- CG45 and CG46: the sentence has to be true of THIS city ---------------
+  //
+  // Every verdict ended "over the last 12 months", because the view
+  // interpolated the constant `WINDOW` while `changeOver` starts at
+  // `samples[max(0, length - 13)]` — so a three-month-old city was compared
+  // over two months and told "12". And a window that STARTS at zero reports a
+  // change of 0 (integer division cannot say infinity), which the noise floor
+  // turns into "Steady": a city that grew from nothing to 1,400 residents read
+  // **"Steady over the last 12 months."**
+  //
+  // Read off the screen, in the language the player is reading, and compared
+  // with the number of samples the city actually has.
+  const said = await page.evaluate(async () => {
+    const { statistics } = await import("/client/ui/statistics-model.js");
+    const city = globalThis.CITY;
+    const rows = statistics(city.state);
+    const months = Math.min(12, (city.state.history?.samples?.length ?? 0) - 1);
+    return {
+      months,
+      samples: city.state.history?.samples?.length ?? 0,
+      sentences: [...document.querySelectorAll(".stat-verdict")].map((p) => p.textContent?.trim() ?? ""),
+      readings: rows.map((r) => ({ key: r.reading.verdictKey, months: r.reading.months })),
+    };
+  });
+  // Nothing may claim more months than the city has lived.
+  const overclaimed = said.sentences.filter((line) => {
+    const found = line.match(/(\d+)\s+month/);
+    return found !== null && Number(found[1]) > said.months;
+  });
+  check("no verdict claims more months than the city has (CG45)",
+    said.months > 0 && overclaimed.length === 0,
+    `${said.samples} samples → ${said.months} months; ${overclaimed.length} overclaimed`
+    + (overclaimed.length > 0 ? `: "${overclaimed[0]}"` : "")
+    + `; readings ${JSON.stringify(said.readings.slice(0, 3))}`);
+  // And every reading agrees with the model about the window it used, so the
+  // sentence and the arrow cannot drift apart.
+  check("and every reading reports the window it measured (CG45)",
+    said.readings.every((r) => r.months === said.months || r.key === "stat.verdict.tooSoon"),
+    JSON.stringify(said.readings));
   await page.keyboard.press("Escape");
+
+  // **And a YOUNG city, which is the one the defect was about.** This page has
+  // 34 months of history, so twelve is twelve and the row above cannot tell the
+  // constant from the count. A city three months old can: it is compared over
+  // two months and used to say "12".
+  const young = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+  const youngPage = await young.newPage();
+  youngPage.on("pageerror", (error) => problems.push(`young page error — ${error.message}`));
+  await youngPage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=32&life=0&paused=1&funds=200000`);
+  await started(youngPage);
+  // Three months: `TICKS_PER_MONTH` is 12 and the history samples the month as
+  // it ENDS, so this is three samples and a two-month window.
+  await youngPage.evaluate(async () => {
+    for (let n = 0; n < 36; n += 1) await globalThis.CITY.tick(1);
+  });
+  await settle(youngPage);
+  await youngPage.click("#statistics");
+  await youngPage.waitForSelector("dialog.stats[open]", { timeout: 10000 });
+  const infant = await youngPage.evaluate(async () => {
+    const { statistics } = await import("/client/ui/statistics-model.js");
+    const city = globalThis.CITY;
+    return {
+      samples: city.state.history?.samples?.length ?? 0,
+      sentences: [...document.querySelectorAll(".stat-verdict")].map((p) => p.textContent?.trim() ?? ""),
+      readings: statistics(city.state).map((r) => r.reading.months),
+    };
+  });
+  const claimed = infant.sentences
+    .map((line) => Number((line.match(/(\d+)\s+month/) ?? [])[1]))
+    .filter((n) => Number.isFinite(n));
+  check("a three-month-old city is not told about twelve months (CG45)",
+    infant.samples >= 2 && infant.samples <= 5
+    && claimed.every((n) => n <= infant.samples - 1)
+    && infant.readings.every((m) => m === infant.samples - 1),
+    `${infant.samples} samples; months claimed ${[...new Set(claimed)].join(",") || "none"}; `
+    + `readings ${[...new Set(infant.readings)].join(",")}; "${infant.sentences[0] ?? ""}"`);
+  await youngPage.keyboard.press("Escape");
+
+  // **CG46 needs a city that grew out of nothing**, which the three-month city
+  // above is not: every one of its samples is zero, and `to === 0` is not a
+  // start. So: build a city and run it a few months, while the window still
+  // reaches back to the empty months. That is a player's first year, and the
+  // sentence it used to get was "Steady over the last 12 months" for a city
+  // that had gone from nobody to hundreds.
+  await buildCity(youngPage);
+  // **Ticked to the moment, not for a guessed number of months.** The first
+  // attempt ran 96 ticks after the build and arrived at 44 samples with 568
+  // residents — by then the twelve-month window no longer reached back to the
+  // empty months, so nothing had "started" and the row failed for the one
+  // reason it is not about. This advances a month at a time until the model
+  // says some series grew out of nothing, and says so if none ever does.
+  const found = await youngPage.evaluate(async () => {
+    const { statistics } = await import("/client/ui/statistics-model.js");
+    const city = globalThis.CITY;
+    for (let month = 0; month < 14; month += 1) {
+      for (let n = 0; n < 12; n += 1) await city.tick(1);
+      const started = statistics(city.state)
+        .filter((r) => r.reading.verdictKey === "stat.verdict.started");
+      if (started.length > 0) {
+        return { month, started: started.map((r) => `${r.field}→${r.reading.to}`) };
+      }
+    }
+    return { month: -1, started: [] };
+  });
+  await settle(youngPage);
+  await youngPage.click("#statistics");
+  await youngPage.waitForSelector("dialog.stats[open]", { timeout: 10000 });
+  const grown = await youngPage.evaluate(async () => {
+    const { statistics } = await import("/client/ui/statistics-model.js");
+    const city = globalThis.CITY;
+    const samples = city.state.history?.samples ?? [];
+    const rows = statistics(city.state);
+    return {
+      samples: samples.length,
+      residents: samples.length > 0 ? samples[samples.length - 1].population : 0,
+      sentences: [...document.querySelectorAll(".stat-verdict")].map((p) => p.textContent?.trim() ?? ""),
+      started: rows.filter((r) => r.reading.verdictKey === "stat.verdict.started")
+        .map((r) => `${r.field}→${r.reading.to}`),
+    };
+  });
+  check("a series that grew from nothing says so rather than Steady (CG46)",
+    found.month >= 0 && grown.started.length > 0
+    && grown.sentences.some((line) => /nothing/i.test(line)),
+    `${grown.samples} samples, ${grown.residents} residents; the model said started at month `
+    + `${found.month} (${found.started.join(", ") || "never"}); on screen: `
+    + `${grown.started.join(", ") || "none"}; "${grown.sentences.find((l) => /nothing/i.test(l)) ?? grown.sentences[0] ?? ""}"`);
+  await young.close();
 
   // --- 1. every toolbar button does what it claims --------------------------
   // Keyed on `data-id`, which is unique: every building shares the `building`

@@ -20389,3 +20389,50 @@ arm and passes in `desktop perspective` even with the defect planted, because
 the seek's target under a perspective camera landed where the walker already
 stood — a reminder that one arm of four can be the only one that can see a
 thing.
+
+### slice-CG45/CG46: a sentence that was true of no city in particular (2026-11-24)
+
+Both from `statistics-model.js`, and both are the same mistake in two forms: a
+sentence that describes the window the code *meant* rather than the one it
+measured.
+
+**CG45 — every verdict said "over the last 12 months."** The view interpolated
+the constant `WINDOW`, while `changeOver` starts at `samples[max(0, length -
+13)]` — so a three-month-old city was compared over **two** months and told
+twelve, and a fifty-month city was compared over twelve and told the same. The
+reading carries the months it actually used now, and the view interpolates that.
+
+**CG46 — a city that grew from nothing read "Steady."** `changeOver` answers 0
+when the window STARTS at zero, because integer division cannot say infinity —
+and the engine's own comment says the client should say "started" in words. The
+client had no such sentence, and the noise floor turns a change of 0 into
+*"Steady over the last 12 months"*: a city that had gone from nobody to 1,400
+residents was told nothing had happened. There is a `stat.verdict.started` now,
+in both languages, naming where the series got to — because the percentage is
+precisely the thing that cannot be computed — and whether appearing is good news
+is the series' own question: residents appearing is good, **crime appearing is
+not**.
+
+**And CG45's fix falsified a standing excuse in the suite.** Five verdict keys
+were listed in `NO_SINGULAR` with the reason *"the window is the constant
+WINDOW = 12, not a count"* — true when it was written, and the moment `months`
+became a real count a two-month-old city could read "over the last 1 months".
+So all five, and `started`, have singulars, the view renders through
+`plural(key, months)`, and the excuse is **deleted rather than reworded**: that
+list is worth having only if an entry that stops being true fails loudly. Both
+i18n censuses learnt the new keys, one of them having to be told how a key
+assembled from a model field and a count is reached.
+
+**Three aims for the browser rows, and the instrument named each miss.** The
+statistics screen in `ui_smoke`'s main page has 34 samples, so twelve is twelve
+and the row cannot tell a constant from a count: it needed a young city, which
+reads **"Steady over the last 2 months."** Then CG46's row wanted a city that
+grew out of nothing, which a three-month-old city is not — every sample is zero
+and `to === 0` is not a start — so it builds a city and **ticks a month at a
+time until the model says some series started**, rather than guessing a number
+of months. The first guess, 96 ticks, landed at 44 samples and 568 residents,
+by which time the window no longer reached back to the empty months.
+
+**Measured.** Suite **2,306 twice** (+5). `ui_smoke` **283 checks**, green.
+Against the defects: *"Steady over the last 12 months"* in a three-month-old
+city, and `started: never` in a city that had grown from nothing to 552.

@@ -987,3 +987,17 @@ So when a round adds or leans on a census, name the table in the test and then l
 siblings: `RESULT` and `REFUSAL`, commands and events, tools and overlays, the URL levers and the
 skins, the controls and the keys. And verify the new one by breaking it — sending the code as a bare
 string must turn it red, which makes it a guard on the named constant as well.
+
+## When a constant becomes a value, re-read the excuses
+
+Every allowlist in `test/` carries reasons: `NO_SINGULAR`, `UNREACHABLE_RESULTS`,
+`UNREACHABLE_REFUSALS`, `NOT_YET`, `FILLED_BY_ITS_RENDERER`. Each entry is an assertion about the
+code, written at a moment and never re-read — and the test it silences is the one that would have
+caught the change that invalidated it.
+
+CG45 is the worked example: five verdict keys were excused from needing a singular because "the
+window is the constant WINDOW = 12, not a count". The fix made it a real count, and the excuse
+became a wrong sentence waiting for a two-month-old city ("over the last 1 months"). So when a round
+turns a constant into a value, grep the allowlists for that constant's name and re-read every entry
+whose reason mentions it — and delete the entry rather than reword it, so the next reader sees a
+list that is still true rather than one that has been patched.

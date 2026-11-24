@@ -9,9 +9,9 @@
 // chart is `role="img"` with the reading as its label, and the reading is
 // printed underneath in words as well.
 
-import { t } from "../i18n.js";
+import { t, plural } from "../i18n.js";
 import { formatMoney } from "./hud-model.js";
-import { statistics, points, WINDOW } from "./statistics-model.js";
+import { statistics, points } from "./statistics-model.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const CHART = { width: 220, height: 44 };
@@ -93,9 +93,12 @@ export async function openStatistics(state) {
 
     // The sentence, built once and used twice: under the chart, and as the
     // chart's own label.
-    const verdict = t(stat.reading.verdictKey, {
+    // The months the reading actually compared, not the constant (CG45), and
+    // `to` for the series that started from nothing (CG46).
+    const verdict = t(plural(stat.reading.verdictKey, stat.reading.months), {
       change: Math.abs(stat.reading.change),
-      months: WINDOW,
+      months: stat.reading.months,
+      to: stat.reading.to ?? 0,
     });
     row.append(sparkline(samples, stat, `${t(stat.labelKey)}: ${verdict}`));
     row.append(el("p", "stat-verdict", verdict));

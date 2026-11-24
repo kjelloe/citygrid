@@ -46,20 +46,51 @@ const NOISE = 5;
  * it went up. */
 export function reading(samples, series) {
   if (samples.length < 2) {
-    return { change: 0, direction: 0, sign: "none", verdictKey: "stat.verdict.tooSoon" };
+    return {
+      change: 0, months: 0, direction: 0, sign: "none", verdictKey: "stat.verdict.tooSoon",
+    };
   }
+  // **How many months this actually compared** (CG45). Every sentence said
+  // "over the last 12 months", because the view interpolated the constant while
+  // `changeOver` starts at `samples[max(0, length - 13)]` — so a city with
+  // three samples was compared over two months and a city with fifty over
+  // twelve, under the same words. The window is what it can be.
+  const months = Math.min(WINDOW, samples.length - 1);
   const change = changeOver(samples, series.field, WINDOW);
   const direction = change > 0 ? 1 : change < 0 ? -1 : 0;
   const magnitude = change < 0 ? -change : change;
 
+  // **Something out of nothing** (CG46). `changeOver` answers 0 when the window
+  // STARTS at zero — integer division cannot say "infinity", and the engine's
+  // own comment says the client should say "started" in words. There was no
+  // such sentence, and the noise floor below turns a change of 0 into
+  // "Steady": a city that grew from 0 to 1,400 residents read
+  // "Steady over the last 12 months."
+  const from = samples[Math.max(0, samples.length - 1 - WINDOW)][series.field];
+  const to = samples[samples.length - 1][series.field];
+  if (from === 0 && to !== 0) {
+    const up = to > 0;
+    return {
+      change: 0,
+      months,
+      to,
+      direction: up ? 1 : -1,
+      // Whether something appearing is good news is the series' own question:
+      // residents appearing is good, crime appearing is not.
+      sign: series.good === "flat" ? "none" : (series.good === "up") === up ? "good" : "bad",
+      verdictKey: "stat.verdict.started",
+    };
+  }
+
   if (magnitude < NOISE) {
-    return { change, direction: 0, sign: "none", verdictKey: "stat.verdict.steady" };
+    return { change, months, direction: 0, sign: "none", verdictKey: "stat.verdict.steady" };
   }
   // A series with no good direction — the demand bars — reports movement
   // without calling it good or bad, because neither is.
   if (series.good === "flat") {
     return {
       change,
+      months,
       direction,
       sign: "none",
       verdictKey: direction > 0 ? "stat.verdict.rising" : "stat.verdict.falling",
@@ -68,6 +99,7 @@ export function reading(samples, series) {
   const improving = (series.good === "up") === (direction > 0);
   return {
     change,
+    months,
     direction,
     sign: improving ? "good" : "bad",
     verdictKey: improving ? "stat.verdict.better" : "stat.verdict.worse",
