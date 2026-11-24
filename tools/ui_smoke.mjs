@@ -2082,7 +2082,108 @@ try {
       JSON.stringify(told));
   }
 
+  // --- CG73: C from the flat view opened 1,200 tiles out ---------------------
+  //
+  // `eyeOf` answers an ORTHOGRAPHIC camera with an eye at `ORTHO_DISTANCE`,
+  // which exists only to keep the map inside the near and far planes. So C from
+  // the flat view opened the photo camera at 32, 694.6, 1011.8 over a 64-tile
+  // map — the city a speck in the middle of the frame, and `span / 6` tiles a
+  // second to fly back. The hint says the mode opens "on the shot they had".
+  await photoPage.keyboard.press("Escape");
+  await settle(photoPage);
+  await photoPage.evaluate(async () => {
+    const { setMode } = await import("/client/render/camera.js");
+    setMode(globalThis.CITY.renderer.view, "ortho");
+  });
+  await settle(photoPage);
+  await photoPage.click("#camera-photo");
+  await settle(photoPage);
+  const fromFlat = await photoPage.evaluate(async () => {
+    const { eyeDistance } = await import("/client/world/orbit.js");
+    const v = globalThis.CITY.renderer.view;
+    return {
+      mode: v.mode,
+      height: v.eye?.y ?? 0,
+      away: Math.hypot((v.eye?.x ?? 0) - v.targetX, (v.eye?.z ?? 0) - v.targetZ),
+      // What a perspective camera's eye would be at this span: the shot they
+      // had, which is what the mode promises to open on.
+      perspective: eyeDistance({ ...v, mode: "city" }),
+      map: globalThis.CITY.state.width,
+    };
+  });
+  check("C from the flat view opens on the shot they had (CG73)",
+    fromFlat.mode === "photo" && fromFlat.height < fromFlat.map * 2
+    && fromFlat.away < fromFlat.perspective * 1.5,
+    `eye ${fromFlat.height.toFixed(1)} up and ${fromFlat.away.toFixed(1)} away on a `
+    + `${fromFlat.map}-tile map; a perspective eye would be ${fromFlat.perspective.toFixed(1)} out`);
+  await photoPage.keyboard.press("Escape");
+  await settle(photoPage);
+  await photoPage.evaluate(async () => {
+    const { setMode } = await import("/client/render/camera.js");
+    setMode(globalThis.CITY.renderer.view, "city");
+  });
+  await settle(photoPage);
+
+  // --- CG69: C then Escape gives back the view you came from -----------------
+  //
+  // `photo.leave.hint` says "Back to the view you came from (Escape)" and it
+  // did not: `enterPhoto` sets `targetX/Z` to the EYE, which on the orbit is
+  // above and behind the target, and `leavePhoto` came back over the eye's
+  // ground position — from the opening camera that is a jump of 24.5 tiles. It
+  // also took `abs(pitch)`, so a camera that looked UP came back looking down
+  // by the same angle.
+  //
+  // Driven twice, because the two cases are different promises: pressing C and
+  // Escape without touching anything must give the view back exactly, and
+  // FLYING somewhere must come back over what was found.
+  await photoPage.keyboard.press("Escape");
+  await settle(photoPage);
+  const beforeTrip = await photoPage.evaluate(() => {
+    const v = globalThis.CITY.renderer.view;
+    return { x: v.targetX, z: v.targetZ, yaw: v.yaw, pitch: v.pitch ?? 0, mode: v.mode, span: v.span };
+  });
+  await photoPage.click("#camera-photo");
+  await settle(photoPage);
+  await photoPage.keyboard.press("Escape");
+  await settle(photoPage);
+  const afterTrip = await photoPage.evaluate(() => {
+    const v = globalThis.CITY.renderer.view;
+    return { x: v.targetX, z: v.targetZ, yaw: v.yaw, pitch: v.pitch ?? 0, mode: v.mode, span: v.span };
+  });
+  check("C then Escape gives back the view you came from (CG69)",
+    afterTrip.mode === beforeTrip.mode
+    && Math.hypot(afterTrip.x - beforeTrip.x, afterTrip.z - beforeTrip.z) < 0.5
+    && Math.abs(afterTrip.pitch - beforeTrip.pitch) < 0.01
+    && Math.abs(afterTrip.yaw - beforeTrip.yaw) < 0.01,
+    `${JSON.stringify(beforeTrip)} -> ${JSON.stringify(afterTrip)}`);
+
+  // And a flight comes back over what it found, with the camera's own angle.
+  await photoPage.click("#camera-photo");
+  await settle(photoPage);
+  await photoPage.evaluate(() => document.getElementById("city").focus());
+  for (let n = 0; n < 24; n += 1) await photoPage.keyboard.press("w");
+  await settle(photoPage);
+  const flewTo = await photoPage.evaluate(() => {
+    const v = globalThis.CITY.renderer.view;
+    return { x: v.eye?.x ?? v.targetX, z: v.eye?.z ?? v.targetZ };
+  });
+  await photoPage.keyboard.press("Escape");
+  await settle(photoPage);
+  const landed = await photoPage.evaluate(() => {
+    const v = globalThis.CITY.renderer.view;
+    return { x: v.targetX, z: v.targetZ, pitch: v.pitch ?? 0, mode: v.mode };
+  });
+  const travelled = Math.hypot(flewTo.x - beforeTrip.x, flewTo.z - beforeTrip.z);
+  check("and a flight comes back over what it found (CG69)",
+    travelled > 1
+    && Math.hypot(landed.x - flewTo.x, landed.z - flewTo.z) < 2
+    && Math.abs(landed.pitch - beforeTrip.pitch) < 0.01,
+    `flew ${travelled.toFixed(1)} tiles to ${flewTo.x.toFixed(1)},${flewTo.z.toFixed(1)}; `
+    + `landed ${JSON.stringify(landed)} against the camera's own pitch ${beforeTrip.pitch.toFixed(3)}`);
+
   // Escape leaves, and the mode it returns to is the one it came from.
+  await photoPage.click("#camera-photo");
+  await settle(photoPage);
   await photoPage.keyboard.press("Escape");
   const left = await photoPage.evaluate(() => globalThis.CITY.renderer.view.mode);
   check("Escape leaves photo mode", left !== "photo", left);

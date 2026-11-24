@@ -347,6 +347,13 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A visit remembers one camera** (CG51/CG69, 2026-11-24). `rememberOrbit()` records the orbit
+  camera when a free-look mode is entered from an orbit mode and `restoreOrbit({keepPlace})` gives
+  it back when one is returned to — so street → photo → city hands back the city camera the player
+  actually left. The street keeps the place and takes the angles; the photo camera takes both unless
+  the eye was flown. Photo mode opens at the PERSPECTIVE eye whichever projection it came from, because
+  `ORTHO_DISTANCE` is 1,200 tiles for the near plane's sake and is not a place to stand (CG73). And
+  the pad walks and flies where its label says it does (CG70).
 - **A message goes where the mode can show it** (CG71, 2026-11-24). `setStatus` routes to the status
   line or the photo bar's own, because photo mode hides `.hud-bottom` — the one mode that says
   "Picture saved." was the one that could not show it. And a file a player keeps is named after the

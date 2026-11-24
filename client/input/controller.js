@@ -724,6 +724,27 @@ export function createController(canvas, session, renderer, options = {}) {
     if (button) cameraHold.set(handle, { button, axis });
   }
 
+  /** What the camera pad is asking for, as a walk (CG70).
+   *
+   * The pad's held entries carry a screen-space axis — `y` is down the screen —
+   * and in a free-look mode "up the screen" is forward and "right" is a strafe,
+   * which is what the arrows draw. Summed over everything held, so two buttons
+   * under two fingers work the way two arrow keys do (CG19).
+   */
+  function padAxis() {
+    let forward = 0;
+    let strafe = 0;
+    for (const { button, axis } of cameraHold.values()) {
+      if (button.intent !== "pan" || !axis) continue;
+      forward -= axis.y ?? 0;
+      strafe += axis.x ?? 0;
+    }
+    return {
+      forward: Math.max(-1, Math.min(1, forward)),
+      strafe: Math.max(-1, Math.min(1, strafe)),
+    };
+  }
+
   /** One frame of whatever is held.
    *
    * `fast` is `Shift`, which is a hurry-up rather than a second speed (K2). It
@@ -1259,9 +1280,20 @@ export function createController(canvas, session, renderer, options = {}) {
       // The keys and the mouse buttons add: a player holding W and the left
       // button is asking for one thing, not two, and a mouse-only player moves
       // on the buttons alone (K3, ruling 042 §2).
+      // **And the PAD**, which is labelled Walk down here and Fly in photo mode
+      // and did nothing at all (CG70): a held pad button puts `pan` in
+      // `cameraHold`, `applyCamera` returns straight away for a free-look mode,
+      // and this getter was built from the keys and the mouse only. The cluster
+      // relabels those four buttons for the mode, so the label was a promise
+      // the camera never kept — measured at 1.5 s held in photo mode and 1.2 s
+      // in the street for no movement at all, against 3 tiles for a second of
+      // W. The axis is the screen's: up the screen is forward, which is what
+      // the arrow draws.
+      const pad = padAxis();
       const keyForward = (held.has("forward") ? 1 : 0) - (held.has("back") ? 1 : 0);
-      const forward = Math.max(-1, Math.min(1, keyForward + pointerWalk.forward));
-      const strafe = (held.has("right") ? 1 : 0) - (held.has("left") ? 1 : 0);
+      const forward = Math.max(-1, Math.min(1, keyForward + pointerWalk.forward + pad.forward));
+      const strafe = Math.max(-1, Math.min(1,
+        (held.has("right") ? 1 : 0) - (held.has("left") ? 1 : 0) + pad.strafe));
       // `run` for the walker and `fast` for the photo camera: the same key, and
       // the two modules name it for what it means to each of them.
       const running = held.has("run") || pointerWalk.run;

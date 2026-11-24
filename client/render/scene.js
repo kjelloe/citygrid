@@ -669,10 +669,7 @@ export function createRenderer(canvas, state, options = {}) {
       Math.atan2(-tangent.x, -tangent.z), 0,
     );
     // Remember where to come back to, before the mode changes under us.
-    if (view.mode !== "street") {
-      cameFrom = view.mode;
-      orbitPose = { yaw: view.yaw, pitch: view.pitch, yawStep: view.yawStep };
-    }
+    rememberOrbit();
     poseFromWalker();
     setProjection("street");
     return true;
@@ -689,8 +686,21 @@ export function createRenderer(canvas, state, options = {}) {
    */
   function enterPhoto() {
     if (view.mode === "photo") return true;
-    const eye = eyeOf(view);
+    // **The eye a player can see from** (CG73). `eyeOf` answers an
+    // ORTHOGRAPHIC camera with an eye `ORTHO_DISTANCE` out — 1,200 tiles, which
+    // is only there to keep the map inside the near and far planes — so C from
+    // the flat view opened the photo camera at 32, 694.6, 1011.8 above a 64-tile
+    // map: the city a speck in the middle of the frame, and a flight speed of
+    // `span / 6` to get back. The hint says the mode opens "on the shot they
+    // had", so the eye is taken at the PERSPECTIVE distance whichever
+    // projection they came from; the direction is the same either way.
+    const eye = eyeOf(view.mode === "ortho" ? { ...view, mode: "city" } : view);
+    // From an orbit mode this remembers the whole camera (CG69); from the
+    // street it is a no-op, which leaves the city camera the player left
+    // before they walked — street → photo → city gives that one back.
+    rememberOrbit();
     cameFrom = view.mode;
+    photoEyeAt = { x: eye.x, y: eye.y, z: eye.z };
     if (view.mode !== "street") {
       // Coming off the orbit: the eye is above and behind the target, and the
       // look is the orbit's own, so `pitch` has to change sign — on the orbit a
@@ -708,13 +718,23 @@ export function createRenderer(canvas, state, options = {}) {
   /** Back where the player came from, over the ground under the camera. */
   function leavePhoto(mode) {
     if (view.mode !== "photo") return view.mode;
+    // **Did they fly, or did they just look?** (CG69.) A player who pressed C
+    // and Escape is promised the view they came from — `photo.leave.hint` says
+    // so — and a player who flew the camera across the map means to come back
+    // over what they found. More than a tile of travel is a flight.
+    const flown = photoEyeAt === undefined || view.eye === undefined
+      || Math.hypot(view.eye.x - photoEyeAt.x, view.eye.z - photoEyeAt.z) > 1;
+    photoEyeAt = undefined;
     view.targetX = view.eye?.x ?? view.targetX;
     view.targetZ = view.eye?.z ?? view.targetZ;
-    // Back onto the orbit, where a positive pitch means an elevation. The
-    // camera's own clamp takes it into the orbit's range.
-    view.pitch = Math.abs(view.pitch ?? PITCH);
-    pitchBy(view, 0);
     view.eye = undefined;
+    if (!restoreOrbit({ keepPlace: flown })) {
+      // Nothing remembered (photo entered from a mode this never saw): the old
+      // mapping, where a positive pitch means an elevation and the camera's own
+      // clamp takes it into the orbit's range.
+      view.pitch = Math.abs(view.pitch ?? PITCH);
+      pitchBy(view, 0);
+    }
     const wanted = mode && mode !== "photo" ? mode : cameFrom;
     return setProjection(wanted === "street" ? "city" : wanted);
   }
@@ -802,8 +822,8 @@ export function createRenderer(canvas, state, options = {}) {
    * defaults to orthographic, so leaving always to `city` handed it a
    * projection it had never asked for (R2). */
   let cameFrom = "city";
-  /** The ORBIT's own angles, kept while the player is down in the street
-   * (CG51, fastengine's review).
+  /** The ORBIT's own camera, kept while the player is away in a free-look mode
+   * (CG51 for the street, CG69 for the photo camera).
    *
    * `poseFromWalker` writes the walker's yaw and pitch into `view.yaw` and
    * `view.pitch` — they are the same two fields — and `leaveStreet` only moved
@@ -814,10 +834,48 @@ export function createRenderer(canvas, state, options = {}) {
    * chosen. Going down to the street rearranged the city view, and only tilting
    * put it right, because `pitchBy` is the only thing that clamps.
    *
-   * Photo mode does not need this: `leavePhoto` maps the flown pitch back onto
-   * the orbit's range deliberately, because the angle the player flew to is a
-   * choice they made. Standing in a street and looking at a wall is not. */
+   * **The photo camera needed it too** (CG69). `enterPhoto` sets `targetX/Z` to
+   * the EYE — which on the orbit is above and behind the target — and
+   * `leavePhoto` came back over the eye's ground position: from the opening
+   * camera (target 32,32, span 28, pitch 35°) Escape landed on 32,56.5, a jump
+   * of 24.5 tiles, under a hint that says "Back to the view you came from". It
+   * also took `abs(pitch)`, so a camera that looked UP twenty degrees came back
+   * as a city camera looking DOWN twenty.
+   *
+   * One record for both visits, because street → photo → city is one visit as
+   * far as the player is concerned: it is set when a free-look mode is entered
+   * from an orbit mode and consumed when an orbit mode is returned to, so that
+   * path gives back the city camera the player actually left. */
   let orbitPose;
+  /** Where the photo camera's eye started, so leaving can tell a player who
+   * FLEW somewhere from one who pressed C and Escape (CG69). */
+  let photoEyeAt;
+
+  /** The orbit camera the player is leaving, if they are leaving one. */
+  function rememberOrbit() {
+    if (view.mode === "street" || view.mode === "photo") return;
+    cameFrom = view.mode;
+    orbitPose = {
+      targetX: view.targetX, targetZ: view.targetZ,
+      yaw: view.yaw, pitch: view.pitch, yawStep: view.yawStep,
+    };
+  }
+
+  /** Back to it. `keepPlace` is for a visit that MOVED the player — a walk down
+   * the street, a flight across the map — where the place is theirs and only
+   * the angles are the camera's. */
+  function restoreOrbit({ keepPlace }) {
+    if (!orbitPose) return false;
+    if (!keepPlace) {
+      view.targetX = orbitPose.targetX;
+      view.targetZ = orbitPose.targetZ;
+    }
+    view.yaw = orbitPose.yaw;
+    view.pitch = orbitPose.pitch;
+    if (orbitPose.yawStep !== undefined) view.yawStep = orbitPose.yawStep;
+    orbitPose = undefined;
+    return true;
+  }
 
   /** Back to the city, over the place the walker was standing. */
   function leaveStreet(mode) {
@@ -826,12 +884,8 @@ export function createRenderer(canvas, state, options = {}) {
     // The player comes back to the camera they left, over the ground they
     // walked to (CG51). Before `setProjection`, which builds the matrices from
     // these angles.
-    if (orbitPose) {
-      view.yaw = orbitPose.yaw;
-      view.pitch = orbitPose.pitch;
-      if (orbitPose.yawStep !== undefined) view.yawStep = orbitPose.yawStep;
-      orbitPose = undefined;
-    }
+    // The place is where they walked to; the camera is the one they left.
+    restoreOrbit({ keepPlace: true });
     const wanted = mode && mode !== "street" ? mode : cameFrom;
     return setProjection(wanted);
   }

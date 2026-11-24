@@ -20525,3 +20525,45 @@ before the shutter now, which also makes the picture the same picture twice.
 
 **Measured.** Suite **2,309 twice** (+3 pure). `ui_smoke` **289 checks**.
 Against the defects: an empty, zero-sized note while the bottom panel is hidden.
+
+### slice-CG69/CG70/CG73: the photo camera's three promises (2026-11-24)
+
+Three from photo mode, and each is a promise the mode made and did not keep.
+
+**CG69 — "Back to the view you came from (Escape)" was not true.**
+`enterPhoto` sets `targetX/Z` to the EYE, which on the orbit is above and behind
+the target, and `leavePhoto` came back over the eye's ground position: from the
+opening camera (target 32,32, span 28, pitch 35°) Escape landed on **32, 56.5**,
+a jump of 24.5 tiles. It also took `abs(pitch)`, so a camera that looked UP
+twenty degrees came back as a city camera looking DOWN twenty.
+
+The street's remembered camera from CG51 became **one record for both visits**,
+because street → photo → city is one trip as far as the player is concerned: it
+is set when a free-look mode is entered from an orbit mode, and consumed when an
+orbit mode is returned to. Leaving the street keeps the place (the player walked
+there) and takes the angles back; leaving the photo camera takes **both** back
+if the eye never moved, and keeps the place if it was flown — more than a tile
+of travel is a flight, and a player who flew across the map means to come back
+over what they found.
+
+**CG70 — the pad was labelled Walk and Fly and did nothing.** The cluster
+relabels its four pad buttons for the mode, and a held one put `pan` in
+`cameraHold`, where `applyCamera` returns straight away for a free-look mode,
+while `get move` was built from the keys and the mouse only. A label is a
+promise: measured by the audit at 1.5 s held in photo mode and 1.2 s in the
+street for no movement at all, against three tiles for a second of W. `padAxis()`
+sums the held pad into the walk — up the screen is forward, which is what the
+arrow draws, and two buttons under two fingers work the way two arrow keys do.
+
+**CG73 — C from the flat view opened 1,200 tiles out.** `eyeOf` answers an
+orthographic camera with an eye at `ORTHO_DISTANCE`, a number that exists only
+to keep the map inside the near and far planes and means nothing as a place to
+stand. So C from the flat view opened the photo camera at **32, 694.6, 1011.8**
+over a 64-tile map — the city a speck in the middle of the frame, with `span / 6`
+tiles a second to fly back. The eye is taken at the PERSPECTIVE distance
+whichever projection the player came from; the direction was already the same.
+
+**Measured.** Suite 2,309 twice. `ui_smoke` **292 checks**, `play_smoke` green in
+all four arms. Against the defects: Escape landing on `32, 56.5` and then
+`32, 70`; `0.00 m` walked in 0.9 s of holding the pad; and an eye **694.6 up and
+941.8 away** where a perspective eye would be 30.0 out.

@@ -931,6 +931,29 @@ async function run(page, label, { touch, mode }) {
       check(`${label}: and drag-look turns the view without the lock`, turned(yawA, yawB) > 0.05,
         `yaw ${yawA.toFixed(3)} -> ${yawB.toFixed(3)} (${turned(yawA, yawB).toFixed(3)} rad)`);
 
+      // --- CG70: the pad is labelled Walk down here, and did nothing ---------
+      //
+      // The cluster relabels its four pad buttons for the mode — Walk in the
+      // street, Fly in photo mode — and a held one put `pan` in `cameraHold`,
+      // where `applyCamera` returns straight away for a free-look mode, while
+      // `get move` was built from the keys and the mouse only. The label was a
+      // promise the camera never kept: measured at 1.2 s held in the street for
+      // no movement at all, against 3 tiles for a second of W.
+      const padBefore = await page.evaluate(() => ({ ...globalThis.CITY.renderer.walker.pose }));
+      const padBox = await page.locator(".camera-pad-up").boundingBox();
+      if (padBox) {
+        await page.mouse.move(padBox.x + padBox.width / 2, padBox.y + padBox.height / 2);
+        await page.mouse.down();
+        await page.waitForTimeout(900);
+        await page.mouse.up();
+      }
+      await page.waitForTimeout(80);
+      const padAfter = await page.evaluate(() => ({ ...globalThis.CITY.renderer.walker.pose }));
+      const padWalked = Math.hypot(padAfter.x - padBefore.x, padAfter.z - padBefore.z);
+      check(`${label}: the pad walks in the street, as its label says (CG70)`,
+        padBox !== null && padWalked > 0.5,
+        padBox === null ? "no pad on screen" : `moved ${padWalked.toFixed(2)} m in 0.9 s`);
+
       // **And letting go does not walk you there** (CG50). This branch handles
       // the turn in `onPointerMove` and returns before the recogniser sees
       // anything, so `moved` stayed false and the release was a `tap` — which
