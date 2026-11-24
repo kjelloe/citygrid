@@ -7,7 +7,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nearestLamps, lampsOf } from "../client/render/night-lights.js";
+import {
+  nearestLamps, lampsOf, lampIntensity, LAMP_NIGHT_FROM, LAMP_PEAK,
+} from "../client/render/night-lights.js";
 
 const line = (n, spacing = 10) => Array.from({ length: n }, (_, i) => ({ id: i, x: i * spacing, y: 0, z: 0 }));
 
@@ -58,4 +60,41 @@ test("lamps are gathered from the chunks that hold them", () => {
   const entries = [{ lamps: [{ id: 1 }, { id: 2 }] }, {}, { lamps: [{ id: 3 }] }];
   assert.deepEqual(lampsOf(entries).map((l) => l.id), [1, 2, 3]);
   assert.deepEqual(lampsOf([]), []);
+});
+
+// --- CG75: the lamps fade in -------------------------------------------------
+
+test("the lamps come on from nothing, not from a third of full (CG75)", () => {
+  // The pool was empty while `night <= 0.35` and the intensity was
+  // `0.7 * night`, so the first frame past the threshold lit every lamp at
+  // 0.245 — a third of full strength out of nothing. The hour fades over a
+  // second, so day → sunset and day → night both crossed it: the measured
+  // frames were 0 at `night 0.337` and **0.333** at 0.476.
+  assert.equal(lampIntensity(0), 0);
+  assert.equal(lampIntensity(LAMP_NIGHT_FROM), 0, "the threshold itself is still dark");
+  assert.ok(lampIntensity(LAMP_NIGHT_FROM + 0.001) < 0.01,
+    `the first frame past the threshold was ${lampIntensity(LAMP_NIGHT_FROM + 0.001)}`);
+  assert.ok(Math.abs(lampIntensity(1) - LAMP_PEAK) < 1e-9, "full night is full strength");
+});
+
+test("and the ramp never goes backwards (CG75)", () => {
+  // A ramp that dips is a flicker, and the hour walks `night` up and down a
+  // hundred times a session.
+  let last = -1;
+  for (let n = 0; n <= 100; n += 1) {
+    const got = lampIntensity(n / 100);
+    assert.ok(got >= last - 1e-12, `${n / 100} gave ${got} after ${last}`);
+    assert.ok(got >= 0 && got <= LAMP_PEAK, `${got} is outside 0..${LAMP_PEAK}`);
+    last = got;
+  }
+});
+
+test("and the old formula is what it is being measured against (CG75)", () => {
+  // The defect in one line, so the next reader can see the size of it: at the
+  // measured frame `night 0.476` the old intensity was a third of full and the
+  // new one is a tenth of it.
+  const old = LAMP_PEAK * 0.476;
+  assert.ok(Math.abs(old - 0.333) < 0.001, `the old formula gave ${old}`);
+  assert.ok(lampIntensity(0.476) < old / 3,
+    `${lampIntensity(0.476)} against the old ${old}`);
 });

@@ -40,16 +40,28 @@ export const TOON_ANCHOR = "vec3 irradiance = getGradientIrradiance( geometryNor
  * `lights_toon_pars_fragment`, with the shadow taking the tint.
  *
  * The toon ramp bands the direct light; where the band is dark the surface is
- * in shadow, and `irradiance.r` is how lit it is. Mixing toward the tint by
- * that amount is the temperature split: cool where the key does not reach,
- * the key's own colour where it does.
+ * in shadow, and how lit it is is the mix weight: cool where the key does not
+ * reach, the key's own colour where it does.
+ *
+ * **The weight has to be a FRACTION** (CG78, fastengine's review). It was
+ * `irradiance.r` itself — the band times the light's red channel times its
+ * intensity — which for the key (`0xffd9a0` at 1.5) is **1.5** at the top band,
+ * and `mix(a, b, 1.5)` extrapolates: `tint * 0.25 + irradiance * 1.5` took the
+ * lit side to (2.49, 1.78, 1.38) where the light says (1.50, 1.04, 0.53). The
+ * cool fill (`0x8fb6e8` at 0.62, red 0.17) is the same mistake at the other
+ * end.
+ *
+ * So the weight is clamped once, into a named float, and both halves of the mix
+ * use it — `1.0 - irradiance.r` went NEGATIVE for a light brighter than one,
+ * which made the tint subtract instead of cooling.
  */
 export function tintedToonChunk(chunk) {
   if (typeof chunk !== "string" || !chunk.includes(TOON_ANCHOR)) return undefined;
   return chunk.replace(
     TOON_ANCHOR,
     `${TOON_ANCHOR}
-\tirradiance = mix( uShadowTint * ( 1.0 - irradiance.r ), irradiance, irradiance.r );`,
+\tfloat cgLit = clamp( irradiance.r, 0.0, 1.0 );
+\tirradiance = mix( uShadowTint * ( 1.0 - cgLit ), irradiance, cgLit );`,
   );
 }
 

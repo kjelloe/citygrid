@@ -347,6 +347,12 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **The night fades in, and both post passes compare like with like** (CG75–CG78, 2026-11-24).
+  `lampIntensity(night)` in `night-lights.js` is the lamps' ramp — the threshold and the curve as one
+  decision node can read — and a street-name board is marked for the night exactly as a shop's fascia
+  is. In the pixel pass both sides of the edge test are encoded; in the painted pass the toon tint's
+  mix weight is clamped and named, because `irradiance.r` carries the light's intensity and `mix`
+  does not clamp.
 - **A visit remembers one camera** (CG51/CG69, 2026-11-24). `rememberOrbit()` records the orbit
   camera when a free-look mode is entered from an orbit mode and `restoreOrbit({keepPlace})` gives
   it back when one is returned to — so street → photo → city hands back the city camera the player

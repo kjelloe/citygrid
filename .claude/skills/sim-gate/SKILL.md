@@ -586,3 +586,21 @@ takes the handler with it, so the row measures nothing and looks like a defect.
 The mirror of this: when a fix makes a control start obeying a ruling it had been ignoring, re-read
 every existing row that drives it. Two rotate rows here had been passing on the buttons' wrong
 behaviour, and a 350 ms press became the one duration with no definite outcome.
+
+## A shader cannot run in node, so measure it by removing it
+
+Two claims about GLSL landed on 2026-11-24 and they needed two different instruments:
+
+- **CG77** (the outline compared encoded luma with linear luma, darkening flat mid-tones): measured
+  by setting `uOutline` to zero and diffing the same frame — the share of pixels the effect changes
+  IS the claim. It touched **86.8%** of the frame with the defect and **9.23%** with it fixed. The
+  renderer grew a read-only `post` getter so a gate can reach the uniform; without such a lever the
+  claim cannot be made at all (`fallback-needs-a-lever`).
+- **CG78** (a `mix` weight that was the light's intensity, so it extrapolated): a SOURCE assertion
+  about the shape — the weight must be clamped, named, and used by both halves — with the measured
+  numbers in the test's comment. A source assertion is usually a smell
+  (`a-test-that-transcribes-a-line`); it is right here because the shape is exactly what was wrong
+  and no frame diff can isolate one light's band.
+
+And the GLSL lives inside a JS template literal: **a backtick in a comment closes the string**, which
+`node --check` reports as a syntax error inside the shader.

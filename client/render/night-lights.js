@@ -37,3 +37,30 @@ export function lampsOf(entries) {
   }
   return out;
 }
+
+/** The lamps' point-light strength at a given `night`, 0..1 → 0..`LAMP_PEAK`.
+ *
+ * **They used to switch on in one frame** (CG75, fastengine's review). The pool
+ * was empty while `night <= 0.35` and the intensity was `LAMP_PEAK * night`, so
+ * the first frame past the threshold lit every lamp at 0.245 of 0.7 — a third of
+ * full strength out of nothing — and they never faded in at all. The hour fades
+ * over a second, so day → sunset and day → night both crossed it: the frames
+ * measured 0 at `night 0.337` and 0.333 at 0.476.
+ *
+ * So the ramp starts where the lamps start. At the threshold it is zero, at
+ * `night === 1` it is `LAMP_PEAK`, and in between it is smooth — `smoothstep`
+ * rather than linear, because the eye reads the start of a linear ramp as a
+ * step anyway.
+ *
+ * Pure, and here rather than in `scene.js`, because this is the decision and
+ * `scene.js` only has to apply it (the renderer's own rule: decisions live where
+ * node can read them).
+ */
+export const LAMP_NIGHT_FROM = 0.35;
+export const LAMP_PEAK = 0.7;
+
+export function lampIntensity(night) {
+  if (!(night > LAMP_NIGHT_FROM)) return 0;
+  const t = Math.min(1, (night - LAMP_NIGHT_FROM) / (1 - LAMP_NIGHT_FROM));
+  return LAMP_PEAK * t * t * (3 - 2 * t);
+}

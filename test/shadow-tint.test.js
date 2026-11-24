@@ -41,7 +41,6 @@ test("every anchor is a line three actually has", () => {
 test("the toon chunk comes back with the tint mixed into its shadow", () => {
   const patched = tintedToonChunk(THREE.ShaderChunk.lights_toon_pars_fragment);
   assert.ok(patched, "the toon patch refused three's own chunk");
-  assert.match(patched, /uShadowTint \* \( 1\.0 - irradiance\.r \)/);
   assert.ok(patched.includes(TOON_ANCHOR), "the patch dropped the line it was anchored on");
 });
 
@@ -104,4 +103,31 @@ test("every chunk the renderer patches by name is a chunk three has", () => {
     assert.ok(THREE.ShaderChunk[chunk] !== undefined,
       `${file} patches '#include <${chunk}>', which three has no chunk for`);
   }
+});
+
+// --- CG78: a mix weight has to be a fraction ---------------------------------
+
+test("the toon tint mixes by a FRACTION, not by the light's intensity (CG78)", () => {
+  // `irradiance` is `getGradientIrradiance(n, l) * directLight.color`, so
+  // `irradiance.r` is the band times the light's red channel times its
+  // intensity — **not a 0..1 weight**. The key (`0xffd9a0` at 1.5) gives 1.5 at
+  // the top band, and `mix(a, b, 1.5)` EXTRAPOLATES: `tint * 0.25 + irradiance
+  // * 1.5`, so the lit side took (2.49, 1.78, 1.38) where the light says
+  // (1.50, 1.04, 0.53). The cool fill, red 0.17 of 0.62, is the same mistake at
+  // the other end.
+  //
+  // A source assertion, because a shader cannot be run in node — and the shape
+  // is exactly what is wrong: the weight must be clamped before it is used, and
+  // used for BOTH halves of the mix.
+  const patched = tintedToonChunk(THREE.ShaderChunk.lights_toon_pars_fragment);
+  const added = patched.slice(patched.indexOf(TOON_ANCHOR) + TOON_ANCHOR.length);
+  assert.match(added, /clamp\(\s*irradiance\.r\s*,\s*0\.0\s*,\s*1\.0\s*\)/,
+    `the weight is not clamped: ${added.trim()}`);
+  // And the raw `irradiance.r` must not be the mix weight any more.
+  assert.doesNotMatch(added, /mix\([^)]*,\s*irradiance\.r\s*\)/,
+    `the mix still weights by the unclamped value: ${added.trim()}`);
+  // The tint's own half uses the same weight, or a light brighter than 1 makes
+  // `1.0 - irradiance.r` negative and the tint subtracts.
+  assert.doesNotMatch(added, /1\.0 - irradiance\.r/,
+    `the tint half still uses the unclamped value: ${added.trim()}`);
 });

@@ -10,6 +10,7 @@
 // Usage: node tools/client_smoke.mjs
 
 import { shoot } from "./screenshot.mjs";
+import { pixdiff, describeDiff } from "./lib/pixdiff.mjs";
 import { CIVIC_DEFS } from "../client/world/civic-spec.js";
 
 /** Draw calls that are not one of the civic pools: the terrain, the water, the
@@ -50,6 +51,29 @@ const CHECKS = [
   { style: "pixel", span: 9, post: true },
   { style: "painted", span: 9, post: false },
 ];
+
+/** **What the outline actually changes** (CG77, fastengine's review).
+ *
+ * The edge test compared the centre's sRGB-ENCODED luma with the raw LINEAR
+ * luma of its right and upper neighbours, so on a flat region the "edge" was
+ * `abs(luma(encode(x)) - luma(x))` — 0.13 at a linear 0.02, 0.25 at 0.1, 0.285
+ * at 0.2 and 0.3 — and `smoothstep(0.14, 0.30, edge) * 0.3` mixed **every flat
+ * mid-tone** 9 to 29% toward `c * 0.45`. The whole picture came out 5 to 16%
+ * darker, with no edge anywhere near most of it.
+ *
+ * Measured by removing the thing: the same frame with `uOutline` set to zero,
+ * and the share of pixels that differ. An outline draws silhouettes, so it
+ * should touch a minority of the frame; before the fix it touched nearly all of
+ * it. The uniform is reached through the renderer's own `post` getter, which
+ * exists for exactly this.
+ */
+const INK_OFF = `(state, view) => {
+  const u = view.post?.material?.uniforms?.uOutline;
+  const was = u ? u.value : -1;
+  if (u) u.value = 0;
+  view.draw({ dt: 0 });
+  return { was, now: u ? u.value : -1 };
+}`;
 
 let failures = 0;
 
@@ -224,6 +248,30 @@ for (const check of CHECKS) {
     const { pixdiff, describeDiff } = await import("./lib/pixdiff.mjs");
     const diff = await pixdiff("reports/.smoke-frozen-1.png", "reports/.smoke-frozen-2.png");
     console.log(`FAIL  two frozen shots differ: ${hashes.join(" and ")} — ${describeDiff(diff)}`);
+  }
+}
+
+
+// --- CG77: the outline must not darken the whole picture ---------------------
+{
+  const inkOn = "reports/smoke-CG77-ink.png";
+  const inkOff = "reports/smoke-CG77-noink.png";
+  const base = { seed: 1003, years: 12, style: "pixel", span: 9, width: 800, height: 450 };
+  const a = await shoot({ ...base, out: inkOn });
+  const b = await shoot({ ...base, out: inkOff, extra: { __ask: INK_OFF } });
+  const diff = await pixdiff(inkOn, inkOff, { tolerance: 3 });
+  console.log(`\nCG77: the outline changes ${describeDiff(diff)} (uOutline was ${b.answer?.was})`);
+  if (!(a.ok && b.ok)) failures += 1;
+  if (!(b.answer?.was > 0)) {
+    console.log("FAIL  the pixel style has no outline to measure");
+    failures += 1;
+  } else if (!(diff.share < 0.25)) {
+    console.log(`FAIL  the outline touches ${(diff.share * 100).toFixed(1)}% of the frame — `
+      + "it is darkening flat regions, not drawing silhouettes (CG77)");
+    failures += 1;
+  } else if (diff.changed === 0) {
+    console.log("FAIL  the outline changes nothing at all — the comparison proves nothing");
+    failures += 1;
   }
 }
 

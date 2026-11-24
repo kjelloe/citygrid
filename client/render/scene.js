@@ -30,7 +30,7 @@ import { fogFor, skyRadiusFor } from "./atmosphere.js";
 import { createStreetChunks } from "./street-chunks.js";
 import { createCollision } from "../world/collision.js";
 import { createTimeOfDay } from "./time-of-day.js";
-import { nearestLamps, lampsOf } from "./night-lights.js";
+import { nearestLamps, lampsOf, lampIntensity } from "./night-lights.js";
 import { lensColour } from "../world/signals.js";
 import { CHUNK } from "../world/chunks.js";
 import { getConfig } from "../world/config.js";
@@ -307,7 +307,12 @@ export function createRenderer(canvas, state, options = {}) {
   const lampPool = [];
   let litLamps = [];
   function applyNightLights(night) {
-    const cap = night > 0.35 ? (options.lamps ?? tier.lamps ?? 0) : 0;
+    // The threshold and the ramp are one decision, in `night-lights.js` where
+    // node can read them (CG75): the pool was empty below 0.35 and the
+    // intensity was `0.7 * night`, so the lamps switched on at a third of full
+    // strength in the frame the hour crossed it.
+    const strength = lampIntensity(night);
+    const cap = strength > 0 ? (options.lamps ?? tier.lamps ?? 0) : 0;
     while (lampPool.length < cap) {
       const light = new THREE.PointLight(0xffdca8, 0, 30, 2);
       light.visible = false;
@@ -335,7 +340,7 @@ export function createRenderer(canvas, state, options = {}) {
       // player can stand directly under one: at 1.6 the pavement blew out to
       // white and took the shopfront behind it with it.
       lampPool[i].distance = 30 / model.tileM;
-      lampPool[i].intensity = 0.7 * night;
+      lampPool[i].intensity = strength;
     }
   }
 
@@ -1401,5 +1406,10 @@ export function createRenderer(canvas, state, options = {}) {
     get keyLight() { return keyLight; },
     get night() { return timeOfDay.current.night; },
     enterStreet, leaveStreet, enterPhoto, leavePhoto, flyPhoto, lookPhoto, capture,
-    get walker() { return walker; }, get collision() { return collision; }, get traffic() { return traffic; }, get services() { return services; }, get trains() { return trains; }, get boats() { return boats; }, get planes() { return planes; }, get pedestrians() { return pedestrians; }, get crowd() { return crowd; }, get nav() { return nav; }, get tier() { return tierName; }, governor, get model() { return model; }, draw, setBudget, resize, worldChanged, overlayChanged, overlaySignature: () => terrain.overlaySignature(), showGhost, showGhostTiles, hideGhost, stats, dispose };
+    get walker() { return walker; }, get collision() { return collision; }, get traffic() { return traffic; }, get services() { return services; }, get trains() { return trains; }, get boats() { return boats; }, get planes() { return planes; }, get pedestrians() { return pedestrians; }, get crowd() { return crowd; }, get nav() { return nav; }, get tier() { return tierName; }, governor, get model() { return model; },
+    /** The post pass, for a gate that needs to turn one of its effects off and
+     * render again — "measure the thing by removing it" (CG77). Read-only from
+     * this side: the renderer owns when it runs. */
+    get post() { return post; },
+    draw, setBudget, resize, worldChanged, overlayChanged, overlaySignature: () => terrain.overlaySignature(), showGhost, showGhostTiles, hideGhost, stats, dispose };
 }

@@ -119,6 +119,20 @@ export function buildNameBoards(boards, names, styleName = "plain") {
   geometry.computeBoundingSphere();
   const material = makeMaterial(styleName, 0xffffff);
   material.map = nameAtlas(names);
+  // **And it glows at night, like a shop's fascia** (CG76, fastengine's
+  // review). `buildSigns` below marks each fascia `userData.emissive`, gives it
+  // an emissive colour and hands it the canvas as an `emissiveMap`, and
+  // `setNight` dials every marked material with the lit windows behind it — the
+  // comment there says a fascia that stayed dark "while the shopfront under it
+  // glowed" was the bug R2 fixed. A street-name board is the same kind of
+  // surface, lit by the same lamps, and it had none of the three: at night 1
+  // every `sign:<shop>` was emissive and `sign:streets` was flat dark.
+  if (material.emissive) {
+    material.emissive = new THREE.Color(0xffdca8);
+    material.emissiveIntensity = 0;
+    material.emissiveMap = material.map;
+    material.userData.emissive = true;
+  }
   material.needsUpdate = true;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "sign:streets";

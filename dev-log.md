@@ -20567,3 +20567,64 @@ whichever projection the player came from; the direction was already the same.
 all four arms. Against the defects: Escape landing on `32, 56.5` and then
 `32, 70`; `0.00 m` walked in 0.9 s of holding the pad; and an eye **694.6 up and
 941.8 away** where a perspective eye would be 30.0 out.
+
+### slice-CG75/CG76/CG77/CG78: four from the night and the two post passes (2026-11-24)
+
+**CG75 — the lamps switched on in one frame.** The pool was empty while
+`night <= 0.35` and the intensity was `0.7 * night`, so the first frame past
+the threshold lit every lamp at **0.245 of 0.7** — a third of full strength out
+of nothing — and they never faded in. The hour fades over a second, so day →
+sunset and day → night both crossed it: the audit measured 0 at `night 0.337`
+and 0.333 at 0.476. `lampIntensity(night)` is a `smoothstep` from the threshold,
+and it lives in `night-lights.js` **where node can read it** — the threshold and
+the ramp are one decision, and `scene.js` only applies it. Three pure tests: it
+is zero at the threshold, it reaches the peak at full night, it never goes
+backwards (a dip is a flicker, and the hour walks `night` up and down a hundred
+times a session), and the old formula is in the test as the thing being measured
+against.
+
+**CG76 — the street-name boards never glowed.** `buildSigns` marks each shop
+fascia `userData.emissive`, gives it an emissive colour and hands it the canvas
+as an `emissiveMap`, and `setNight` dials every marked material — the comment
+there says a fascia that stayed dark "while the shopfront under it glowed" was
+the bug R2 fixed. The boards had **none of the three**: at night 1 every
+`sign:<shop>` was emissive and `sign:streets` was flat dark. They are the same
+kind of surface under the same lamps.
+
+**CG77 — the outline darkened the whole picture.** The edge test compared the
+centre's **sRGB-encoded** luma with the raw **linear** luma of its right and
+upper neighbours, so on a flat region the "edge" was
+`abs(luma(encode(x)) - luma(x))`: 0.25 at a linear 0.1, 0.285 at 0.2 and 0.3. With
+`smoothstep(0.14, 0.30, edge) * 0.3` that mixed every flat mid-tone 9 to 29%
+toward `c * 0.45`. Both neighbours are encoded now.
+
+**CG78 — a mix weight that was not a fraction.** `irradiance.r` is the band
+times the light's red channel times its intensity, so the key (`0xffd9a0` at
+1.5) gives **1.5** at the top band and `mix(a, b, 1.5)` extrapolates: the lit
+side took (2.49, 1.78, 1.38) where the light says (1.50, 1.04, 0.53), and
+`1.0 - irradiance.r` went negative so the tint subtracted. One clamped float,
+used by both halves of the mix.
+
+**Two instruments, because a shader cannot be run in node.**
+
+- CG77 is measured **by removing it** (`measure-the-thing-by-removing-it`): the
+  same frame with `uOutline` set to zero, and the share of pixels that differ.
+  An outline draws silhouettes, so it should touch a minority of the frame —
+  **9.23%** now, and **86.8%** with the defect put back. The renderer grew a
+  read-only `post` getter for it, which is the lever that makes the claim
+  possible at all.
+- CG78 is a source assertion, and deliberately so: the weight must be clamped
+  before it is used and used for both halves, which is exactly the shape of the
+  defect. The numbers from the audit are in the test so the next reader sees
+  what 1.5 did.
+- CG75 and CG76 are asked of the page at night through `window_shots`'s own
+  `__ask`: the lamps' strength, and whether a board is marked, has a map and is
+  lit. Day frame: lamps 0.000, boards 0.00. Night: lamps **0.700**, boards
+  **1.00** beside the fascias' 1.00.
+
+**And the GLSL is inside a template literal**, which cost a run: a comment
+written with backticks around an identifier closed the string and `node --check`
+reported a syntax error in the shader source.
+
+**Measured.** Suite **2,313 twice** (+4). `client_smoke`, `window_shots` and the
+whole `shots` set green.

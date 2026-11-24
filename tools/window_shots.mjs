@@ -59,12 +59,36 @@ function shopToShoot() {
   return undefined;
 }
 
-const COUNT = `(state, view) => ({
-  triangles: view.stats?.streets?.triangles ?? 0,
-  live: view.stats?.streets?.live ?? 0,
-  keys: view.stats?.streets?.keys ?? "",
-  frame: view.stats?.triangles ?? 0,
-})`;
+const COUNT = `(state, view) => {
+  // **What glows, and how brightly** (CG75, CG76). Both are decided on the
+  // renderer's side and invisible to the suite, so the shot asks the page: the
+  // lamps' point-light strength, and whether a street-name board is marked for
+  // the night the way a shop's fascia is. Walked over the scene rather than
+  // read from a stat, because the stat would have to be invented for this and a
+  // material's own fields are the thing being claimed.
+  const signs = [];
+  let lamp = 0;
+  view.scene.traverse((node) => {
+    if (node.isPointLight) lamp = Math.max(lamp, node.visible ? node.intensity : 0);
+    if (typeof node.name !== "string" || !node.name.startsWith("sign:")) return;
+    const m = node.material;
+    signs.push({
+      name: node.name,
+      marked: m?.userData?.emissive === true,
+      lit: m?.emissiveIntensity ?? 0,
+      hasMap: Boolean(m?.emissiveMap),
+    });
+  });
+  return {
+    triangles: view.stats?.streets?.triangles ?? 0,
+    live: view.stats?.streets?.live ?? 0,
+    keys: view.stats?.streets?.keys ?? "",
+    frame: view.stats?.triangles ?? 0,
+    lamp,
+    boards: signs.filter((s) => s.name === "sign:streets"),
+    fascias: signs.filter((s) => s.name !== "sign:streets").slice(0, 3),
+  };
+}`;
 
 const subject = shopToShoot();
 if (!subject) throw new Error("no standing shop a camera can stand back from — the city, not the tool");
@@ -95,6 +119,34 @@ for (const time of ["day", "night"]) {
     problems.push(`${out}: the shop's own chunk (${wanted}) is not baked — baked: ${a.keys || "none"}`);
   }
   if (!(a.triangles > 10000)) problems.push(`${out}: ${a.triangles} street triangles is not a facade`);
+
+  // --- CG75 and CG76: what the night does to a street -----------------------
+  const boards = a.boards ?? [];
+  const fascias = a.fascias ?? [];
+  console.log(`   lamps=${(a.lamp ?? 0).toFixed(3)} boards=${boards.length} `
+    + `boardLit=${boards.map((b) => `${b.marked ? "marked" : "UNMARKED"}:${(b.lit ?? 0).toFixed(2)}`).join(" ") || "none"} `
+    + `fasciaLit=${fascias.map((f) => (f.lit ?? 0).toFixed(2)).join(" ") || "none"}`);
+  if (time === "night") {
+    // CG76: the boards never glowed, where the fascias do. `buildSigns` marks
+    // each fascia `userData.emissive`, gives it an emissive colour and hands it
+    // the canvas as an `emissiveMap`, and `setNight` dials every marked
+    // material — the boards' material had none of the three.
+    if (boards.length === 0) problems.push(`${out}: no street-name board in the frame to ask about`);
+    for (const board of boards) {
+      if (!board.marked) problems.push(`${out}: ${board.name} is not marked for the night`);
+      if (!board.hasMap) problems.push(`${out}: ${board.name} has no emissive map`);
+      if (!(board.lit > 0)) problems.push(`${out}: ${board.name} is dark at night (${board.lit})`);
+    }
+    // CG75: the lamps used to switch on at a third of full strength in the
+    // frame the hour crossed 0.35, and never faded in. At full night they are
+    // at their peak.
+    if (!(a.lamp > 0.6)) problems.push(`${out}: the lamps are at ${a.lamp} at full night`);
+  } else {
+    for (const board of boards) {
+      if (board.lit > 0) problems.push(`${out}: ${board.name} glows in daylight (${board.lit})`);
+    }
+    if (a.lamp > 0) problems.push(`${out}: the lamps are lit in daylight (${a.lamp})`);
+  }
 }
 
 if (problems.length > 0) {

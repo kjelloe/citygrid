@@ -64,9 +64,18 @@ void main() {
     // Compare against both sides so a one-pixel step does not darken a whole
     // gradient. The threshold is deliberately high: only real silhouette
     // edges should draw a line, not every shading variation.
+    // **Both sides in the SAME space** (CG77, fastengine's review). The centre
+    // is already encoded -- the line above says so -- and the two neighbours
+    // were read straight out of tDiffuse, which holds LINEAR colour. On a flat
+    // region the "edge" was therefore abs(luma(encode(x)) - luma(x)): 0.13 at a
+    // linear 0.02, 0.25 at 0.1, 0.285 at 0.2 and 0.3, 0.15 at 0.7 -- so
+    // smoothstep(0.14, 0.30, edge) * 0.3 mixed every flat mid-tone 9 to 29%
+    // toward c * 0.45, darkening the whole picture by 5 to 16% with no edge
+    // anywhere near it. The outline is supposed to draw silhouettes.
+    // (No backticks in here: this is inside a template literal.)
     float l  = luma(c);
-    float lx = luma(texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb);
-    float ly = luma(texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb);
+    float lx = luma(linearToSRGB(texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb));
+    float ly = luma(linearToSRGB(texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb));
     float edge = max(abs(l - lx), abs(l - ly));
     c = mix(c, c * 0.45, smoothstep(0.14, 0.30, edge) * uOutline);
   }
