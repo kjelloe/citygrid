@@ -45,7 +45,7 @@ import { clampRate, clampFunding } from "./ui/budget-model.js";
 import { toSave } from "../engine/save.js";
 import {
   shouldAutosave, shouldAutosaveOnLeaving, autosaveIsThisCity, slotSummary, slotLabel,
-  packExport, unpackImport, SLOTS,
+  packExport, unpackImport, SLOTS, cityFileStem,
 } from "./storage/saves.js";
 import { putSave, getSave, listSaves, available } from "./storage/db.js";
 import { t, locale as currentLocale } from "./i18n.js";
@@ -707,7 +707,11 @@ export async function startGame(root, given = {}) {
   async function savePhoto() {
     const blob = await renderer.capture?.();
     if (!blob) { hud.setStatus(t("photo.saveFailed")); return false; }
-    const stamp = `${state.cityName || "city"}-${state.tick}`.replace(/[^\w-]+/g, "-").toLowerCase();
+    // **The city's name lives in its OPTIONS** (CG74), and the naming is shared
+    // with the exported save so the two cannot disagree about what a city is
+    // called. `state.cityName` does not exist: every picture anybody ever saved
+    // was `city-<tick>.png`, whatever they had called the place.
+    const stamp = cityFileStem(state);
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;

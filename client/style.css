@@ -1644,6 +1644,16 @@ button, [role="button"] {
    cannot be the toggle that closes it either. */
 #hud[data-camera="photo"] .hud-top { display: none; }
 
+/* The photo bar's own status line (CG71): the bottom panel is hidden down here,
+   so "Picture saved." has nowhere else to appear. Reserved height, or the bar
+   jumps under the hand that pressed Save. */
+.photo-note {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: 0.85rem;
+  opacity: 0.9;
+  text-align: center;
+}
 .hud-photobar {
   position: absolute;
   left: 50%;

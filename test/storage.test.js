@@ -15,7 +15,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   shouldAutosave, shouldAutosaveOnLeaving, autosaveIsThisCity, slotSummary, sortSlots,
-  packExport, unpackImport, slotLabel, SLOTS,
+  packExport, unpackImport, slotLabel, SLOTS, cityFileStem,
 } from "../client/storage/saves.js";
 import { toSave, fromSave } from "../engine/save.js";
 import { hashState } from "../engine/state.js";
@@ -277,3 +277,37 @@ test("every slot the game has is a slot the label rule can name (CG67)", () => {
     }
   }
 });
+
+// --- CG74: a file a player can tell apart ------------------------------------
+
+test("a saved file is named after the city (CG74)", () => {
+  // `savePhoto` read `state.cityName`, which does not exist — the name is in
+  // `state.options.cityName` — so every picture was `city-<tick>.png` whatever
+  // the place was called.
+  assert.equal(cityFileStem({ options: { cityName: "Alder Bay" }, tick: 2880 }), "alder-bay-2880");
+  assert.equal(cityFileStem({ options: { cityName: "Alder Bay" }, tick: 2880 }, { prefix: "citygrid-" }),
+    "citygrid-alder-bay-2880");
+});
+
+test("and a city with no name still gets a file name (CG74)", () => {
+  // A city booted straight from a URL has no name at all, and a file called
+  // "-2880.png" is worse than one called "city".
+  assert.equal(cityFileStem({ options: {}, tick: 2880 }), "city-2880");
+  assert.equal(cityFileStem({ tick: 7 }), "city-7");
+  assert.equal(cityFileStem({ options: { cityName: "" }, tick: 7 }), "city-7");
+});
+
+test("and a name full of punctuation cannot escape into the file system (CG74)", () => {
+  // Player-authored text: capped and sanitised in hashed state already, and
+  // this is the other half of that promise (CLAUDE.md's multiplayer
+  // invariants). No slashes, no dots, no runs of dashes, no leading dash.
+  const stem = cityPathSafe("../../etc/passwd");
+  assert.ok(!stem.includes("/") && !stem.includes("."), stem);
+  assert.ok(!stem.startsWith("-") && !stem.endsWith("-"), stem);
+  assert.equal(cityPathSafe("Ålesund"), "lesund-3", "a non-ASCII letter is dropped, not kept raw");
+  assert.equal(cityPathSafe("a    b"), "a-b-3", "a run of spaces is one dash");
+});
+
+function cityPathSafe(name) {
+  return cityFileStem({ options: { cityName: name }, tick: 3 });
+}

@@ -20489,3 +20489,39 @@ on an empty map the drone is correctly aimed at zero.
 **Measured.** Suite 2,306 twice. `ui_smoke` **288 checks**, `lobby_smoke` green.
 Against the defects: five bullets at opacity 1 and weight 600; `running: false`
 and `droning: false` after choosing Sound on.
+
+### slice-CG71/CG74: a message nobody could see, and a file nobody could tell apart (2026-11-24)
+
+**CG71 — "Picture saved." was invisible in the only mode that says it.** The
+status line lives in `.hud-bottom`, and
+`#hud[data-camera="photo"] .hud-bottom { display: none }`. A player pressed Save
+and got silence whether it worked or not. The photo bar is the chrome that *is*
+on screen down there, so `setStatus` routes to whichever line the camera's mode
+leaves visible — one message, one timer (CG32's six seconds), two homes rather
+than two messages that could disagree.
+
+**CG74 — every picture anybody ever saved was `city-<tick>.png`.** `savePhoto`
+read `state.cityName`, which does not exist: the name is
+`state.options.cityName`, where the top bar has always read it. A city called
+Alder Bay downloaded `city-2880.png`.
+
+**And the row that was supposed to catch it had been asserting the extension.**
+*"and it is named after the city"* has existed since photo mode landed with the
+predicate `/\.png$/` — which is true of every filename the function can
+produce. It now compares the whole name against the client's own helper.
+
+**The naming is one function now, and the exported save was the same defect from
+the other end.** `citygrid-<epoch ms>.json` is unique and tells a player with
+three cities nothing about which file is which. `cityFileStem(state, {prefix})`
+in `client/storage/saves.js` is the only pure decision in either path, with
+three tests of its own: the named city, the city with no name (a city booted
+straight from a URL has none, and `-2880.png` is worse than `city-2880.png`),
+and a name full of punctuation — player-authored text is capped and sanitised in
+hashed state, and a file name is the other half of that promise.
+
+**And the gate's city was running.** The first version of the filename row read
+`city-9.png` against a stem computed one read later, `city-10.png`. It pauses
+before the shutter now, which also makes the picture the same picture twice.
+
+**Measured.** Suite **2,309 twice** (+3 pure). `ui_smoke` **289 checks**.
+Against the defects: an empty, zero-sized note while the bottom panel is hidden.

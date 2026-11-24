@@ -347,6 +347,11 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **A message goes where the mode can show it** (CG71, 2026-11-24). `setStatus` routes to the status
+  line or the photo bar's own, because photo mode hides `.hud-bottom` — the one mode that says
+  "Picture saved." was the one that could not show it. And a file a player keeps is named after the
+  city: `cityFileStem(state, {prefix})` in `storage/saves.js` is the one decision, shared by the
+  picture and the exported save (CG74).
 - **Sound starts in the click that asks for it** (CG60/CG61, 2026-11-24). `update` builds the audio
   context when Sound comes on, because that call is inside the click that chose it; the mixer
   remembers the level it was last given and re-aims the drone from both `unlock` and `update`, and

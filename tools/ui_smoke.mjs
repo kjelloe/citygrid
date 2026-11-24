@@ -2017,6 +2017,12 @@ try {
   check("and the HUD gets out of the way of the picture",
     inPhoto.barVisible && inPhoto.hudHidden, JSON.stringify(inPhoto));
 
+  // **Stopped before the shutter** (CG74's row). The file is named after the
+  // city and its TICK, and this page's clock was running: the first version of
+  // that row compared `city-9.png` with a stem computed one read later and
+  // found `city-10.png`. A paused city also makes the picture itself the same
+  // picture twice.
+  await photoPage.evaluate(() => globalThis.CITY.pause());
   const download = await Promise.all([
     photoPage.waitForEvent("download", { timeout: 60000 }),
     photoPage.click("#photo-save"),
@@ -2032,8 +2038,48 @@ try {
       bytes.toString("hex", 0, 8));
     // A blank frame compresses to almost nothing. A city does not.
     check("and it is a picture of something", bytes.length > 20000, `${bytes.length} bytes`);
-    check("and it is named after the city", /\.png$/.test(download.suggestedFilename()),
-      download.suggestedFilename());
+    // **Named after the CITY** (CG74). This row has existed since photo mode
+    // landed and asserted `/\.png$/` — the extension, not the name — so it
+    // could not fail for its own claim: `savePhoto` read `state.cityName`,
+    // which does not exist (the name lives in `state.options.cityName`, where
+    // the top bar reads it), and every picture anybody ever saved was
+    // `city-<tick>.png`. A city named Alder Bay downloaded `city-2880.png`.
+    const called = await photoPage.evaluate(() => ({
+      name: globalThis.CITY.state.options?.cityName ?? "",
+      tick: globalThis.CITY.state.tick,
+    }));
+    // This page boots straight from a URL, so its city has no name — and
+    // `city-<tick>.png` is the honest answer for one. The claim here is
+    // therefore that the file is named after the city's own TICK and the
+    // fallback stem, computed by the same helper the client uses; the names
+    // themselves (and the punctuation a player can type into one) are three
+    // pure tests in `test/storage.test.js`, which is where that decision lives.
+    const expected = await photoPage.evaluate(async () => {
+      const { cityFileStem } = await import("/client/storage/saves.js");
+      return cityFileStem(globalThis.CITY.state);
+    });
+    check("and it is named after the city (CG74)",
+      download.suggestedFilename() === `${expected}.png`,
+      `"${download.suggestedFilename()}" against "${expected}.png" `
+      + `for a city called "${called.name}" at tick ${called.tick}`);
+
+    // **And the player was told it happened** (CG71). "Picture saved." is set
+    // on the status line, which lives in `.hud-bottom` — and photo mode hides
+    // `.hud-bottom`, so the one mode that produces that sentence was the one
+    // mode that could not show it. The message goes to the photo bar now,
+    // which is the chrome that IS on screen down here.
+    const told = await photoPage.evaluate(() => {
+      const note = document.querySelector("#photo-note");
+      const box = note?.getBoundingClientRect();
+      return {
+        said: note?.textContent?.trim() ?? "",
+        onScreen: Boolean(box && box.width > 0 && box.height > 0),
+        bottomHidden: getComputedStyle(document.querySelector(".hud-bottom")).display === "none",
+      };
+    });
+    check("and the player is told, where they can see it (CG71)",
+      told.said.length > 5 && told.onScreen === true && told.bottomHidden === true,
+      JSON.stringify(told));
   }
 
   // Escape leaves, and the mode it returns to is the one it came from.

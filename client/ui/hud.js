@@ -41,7 +41,7 @@ import { chronicleRows } from "./chronicle-model.js";
 import { PLAYER_ACTIVE, PLAYER_AFK } from "../../engine/constants.js";
 import { PING_MESSAGES, PING_LABELS } from "./ping-model.js";
 import { RESULT } from "../../shared/protocol.js";
-import { slotLabel } from "../storage/saves.js";
+import { slotLabel, cityFileStem } from "../storage/saves.js";
 
 /** How long a status line stays up (CG32). Long enough to read a sentence
  * twice, short enough that it is gone before the player wonders whether it
@@ -156,7 +156,19 @@ export function createHud(root, {
   photoSave.id = "photo-save";
   photoSave.title = t("photo.save.hint");
   photoSave.addEventListener("click", () => onSavePhoto?.());
-  photoBar.append(photoSave);
+  /** Where a status line goes while the camera is in photo mode (CG71).
+   *
+   * "Picture saved." and "The picture could not be saved." are set on the
+   * status line, which lives in `.hud-bottom` — and
+   * `#hud[data-camera="photo"] .hud-bottom { display: none }`. So the one mode
+   * that produces those two sentences is the one mode that cannot show them:
+   * the player pressed Save and got silence either way. The photo bar is the
+   * chrome that IS on screen down here, so the message goes where the player is
+   * looking. `role="status"`, like the invite's "Copied". */
+  const photoNote = el("p", "photo-note");
+  photoNote.id = "photo-note";
+  photoNote.setAttribute("role", "status");
+  photoBar.append(photoSave, photoNote);
 
   // The first-run controls card (K3, A58). Shown once, dismissed for good, and
   // brought back from Settings — a free look has no button to put on a screen,
@@ -566,7 +578,11 @@ export function createHud(root, {
     // A data: URL rather than a Blob, so this works in a sandboxed frame too.
     const link = document.createElement("a");
     link.href = `data:application/json;charset=utf-8,${encodeURIComponent(text)}`;
-    link.download = `citygrid-${Date.now()}.json`;
+    // **Named after the city, like the picture** (CG74's other end). This was
+    // `citygrid-<epoch ms>.json`: unique, and no help at all to a player with
+    // three cities trying to find the right file. One helper, so the save and
+    // the photo cannot disagree about what a city is called.
+    link.download = `${cityFileStem(state, { prefix: "citygrid-" })}.json`;
     link.click();
   });
   const importInput = el("input");
@@ -1698,13 +1714,20 @@ export function createHud(root, {
    * about the city, and it must fade whether the city is paused or running.
    */
   let statusTimer;
+  /** Whichever line is on screen (CG71): in photo mode the bottom panel is
+   * hidden, so the status belongs to the photo bar. One message, routed — not
+   * two places that can disagree. */
+  const statusNode = () => (root.dataset.camera === "photo" ? photoNote : status);
   function setStatus(text) {
-    status.textContent = text ?? "";
+    status.textContent = "";
+    photoNote.textContent = "";
+    statusNode().textContent = text ?? "";
     globalThis.clearTimeout?.(statusTimer);
     statusTimer = undefined;
     if (!text) return;
     statusTimer = globalThis.setTimeout?.(() => {
       status.textContent = "";
+      photoNote.textContent = "";
       statusTimer = undefined;
     }, STATUS_SECONDS * 1000);
   }

@@ -153,3 +153,25 @@ export function unpackImport(text) {
   // would be a second implementation of the save format.
   return { ok: true, data: parsed.save };
 }
+
+/** A file name a player can tell one city's file from another's (CG74).
+ *
+ * `savePhoto` built this inline from `state.cityName`, **which does not
+ * exist** — the name lives in `state.options.cityName`, where the top bar reads
+ * it — so every picture anybody ever saved was `city-<tick>.png`: a city called
+ * Alder Bay downloaded `city-2880.png`. The exported save had the same shape of
+ * problem from the other end, `citygrid-<epoch ms>.json`, which is unique and
+ * tells a player with three cities nothing about which is which.
+ *
+ * Here because it is the only pure decision in either path, and because one
+ * function means the picture and the save cannot disagree about what a city is
+ * called. The name is player-authored text and already capped and sanitised in
+ * hashed state; this strips it down to what a file system is happy with and
+ * falls back to "city" when there is no name at all, which a city booted
+ * straight from a URL has.
+ */
+export function cityFileStem(state, { prefix = "" } = {}) {
+  const named = state?.options?.cityName || "city";
+  const stem = `${prefix}${named}-${state?.tick ?? 0}`;
+  return stem.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+}
