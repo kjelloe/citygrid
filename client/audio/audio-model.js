@@ -104,9 +104,18 @@ export function ambienceFor(state) {
  *
  * `load` is `tiles.traffic` under the walker, which is hashed state, so this is
  * still a projection of the world and a muted client stays hash-identical to a
- * loud one. The city's own level is the FLOOR — a quiet street in a big city
- * still has a city around it — and the road under your feet is what is added
- * to it.
+ * loud one.
+ *
+ * **The city's own level is a BASE, not a floor** (CG62, 2026-11-24). This said
+ * "floor" and the arithmetic is `city * 0.35 + near`, which is below the city's
+ * level at a load of nothing: stepping into an empty side street of a loud city
+ * makes it quieter. The comment was the wrong half — a floor would mean a quiet
+ * cul-de-sac sounds exactly as loud as the city heard from above, which is the
+ * question this function exists to stop asking ("at eye height it is the wrong
+ * question entirely", two paragraphs up). `test/audio.test.js` has pinned the
+ * quieter reading since V8 with its own reason — *"a quiet street in a big city
+ * is still quiet"* — and a comment losing an argument to a test is the right
+ * way round.
  */
 export function streetAmbienceFor(state, at, load) {
   const city = ambienceFor(state);

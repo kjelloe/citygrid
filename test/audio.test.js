@@ -144,9 +144,20 @@ test("street ambience follows the road under the walker, not the whole city", ()
 });
 
 test("a quiet street in a big city is still quiet", () => {
+  // **The city's level is a BASE, not a floor** (CG62). The doc comment said
+  // "floor" while the arithmetic has always been `city * 0.35 + near`, so the
+  // two disagreed for the life of the function and the audit found the comment.
+  // This test is the authority: a floor would mean an empty cul-de-sac sounds
+  // exactly as loud as the whole city heard from above, which is the question
+  // `streetAmbienceFor` exists to stop asking.
   const big = cityWith({ population: 40000, congested: 200 });
   assert.ok(streetAmbienceFor(big, { x: 5, y: 5 }, 0) < ambienceFor(big),
     "the city's own level drowns out where you are standing");
+  // And the base is really there: a quiet street in a big city is still louder
+  // than a quiet street in a village, or the city would not be audible at all.
+  const village = cityWith({ population: 200, congested: 0 });
+  assert.ok(streetAmbienceFor(big, { x: 5, y: 5 }, 0) > streetAmbienceFor(village, { x: 5, y: 5 }, 0),
+    "the city around you contributes nothing");
 });
 
 test("a busy street in a small city is still busy", () => {

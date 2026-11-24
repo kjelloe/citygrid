@@ -49,7 +49,12 @@ export async function openHelp() {
         // bullet holds the key column open. There is no key column on a phone
         // — the rows are one above the other — so the bullet would be a line
         // of its own above every tool name.
-        keys.append(el("span", "help-gesture", "•"));
+        // **Its own class** (CG48): a bullet is a SPACER and a named gesture is
+        // a term. They shared `help-gesture`, and the rule that brightens a
+        // named gesture matched the bullet too — `dt:has(> .help-gesture:not(:empty))`
+        // is true of a bullet, which is not empty — so the pointer rows were
+        // drawn with a dark bold bullet where a key would be.
+        keys.append(el("span", "help-bullet", "•"));
       }
       list.append(keys, el("dd", undefined, t(row.labelKey)));
     }

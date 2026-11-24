@@ -347,6 +347,11 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **Sound starts in the click that asks for it** (CG60/CG61, 2026-11-24). `update` builds the audio
+  context when Sound comes on, because that call is inside the click that chose it; the mixer
+  remembers the level it was last given and re-aims the drone from both `unlock` and `update`, and
+  `setAudioSettings` computes a level the same way the tick path does — a paused city has no next
+  tick. The city's level is a BASE under the street's own (CG62), not a floor.
 - **A verdict says what it measured** (CG45/CG46, 2026-11-24). The reading carries the months it
   actually compared, not the constant `WINDOW`, and the view renders through
   `plural(key, months)` — so a three-month-old city reads "over the last 2 months". A series whose

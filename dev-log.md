@@ -20436,3 +20436,56 @@ by which time the window no longer reached back to the empty months.
 **Measured.** Suite **2,306 twice** (+5). `ui_smoke` **283 checks**, green.
 Against the defects: *"Steady over the last 12 months"* in a three-month-old
 city, and `started: never` in a city that had grown from nothing to 552.
+
+### slice-CG48/CG60/CG61/CG62: the bullet, the silence and a comment that lost an argument (2026-11-24)
+
+**CG48 — the help card's bullets were dark and bold.** A gesture that NAMES
+itself ("Two fingers") is a term and must be full ink; the "•" that holds the
+key column open where a pointer gesture has no key is a spacer and must be
+faint. They shared `.help-gesture`, and the rule written to brighten the
+term — `dt:has(> .help-gesture:not(:empty))` — is **true of a bullet, which is
+not empty**. Five pointer rows were drawn with a bold mark where a key would be.
+With a class of its own the `:has()` goes away too, and a term is simply always
+a term.
+
+**CG60 — a player whose saved setting was Sound off heard nothing when they
+turned it on.** The context is built by `unlock`, which returns false while
+Sound is off and builds nothing — and the click that chose "On" ran its own
+`pointerdown` handler first, with sound still off, so `update` then ended at
+`if (current.sound && !context) return;`. Only the NEXT click or key built
+anything. `update` builds the context when sound comes on, which is legal
+because that call is itself inside the click that chose it — the one thing a
+browser requires.
+
+**CG61 — and the drone stayed silent.** Its level is set from the seam's tick
+path, so a paused city never started it, and turning Sound off aims it at
+0.0001 with nothing to aim it back. The mixer remembers the level it was last
+given and re-aims from both `unlock` and `update`; `setAudioSettings` computes
+the level with the same expression the tick path uses, because a paused city has
+no next tick to do it.
+
+**CG62 — the comment lost the argument.** It said *"the city's own level is the
+FLOOR"*, and the arithmetic has always been `city * 0.35 + near`: an empty side
+street of a loud city is quieter than the city. The audit offered the choice,
+and the comment is what was wrong — a floor would mean a quiet cul-de-sac sounds
+exactly as loud as the whole city heard from above, which is the question this
+function exists to stop asking ("at eye height it is the wrong question
+entirely", two paragraphs up). **`test/audio.test.js` has pinned the quieter
+reading since V8 with its own reasoning**, so the comment is now a BASE and the
+test gained the other half of the claim: a quiet street in a big city is still
+louder than a quiet street in a village, or the city around you contributes
+nothing.
+
+**Two rows were vacuous before they were honest, and the gate's own output said
+so both times.** CG48's "a named gesture is full ink" read `[]` on the desktop,
+where there are no named gestures at all — so each row now runs in the arm whose
+marks exist. And CG60's first row toggled Sound off and on in a page that had
+had a context since its first click, which cannot reach `build()` from `update`:
+the case is a page that **boots** with Sound off, seeded through
+`addInitScript`, where `running` is false until the choice is made. It needed a
+city with somebody in it, too — `ambienceFor` is population and congestion, and
+on an empty map the drone is correctly aimed at zero.
+
+**Measured.** Suite 2,306 twice. `ui_smoke` **288 checks**, `lobby_smoke` green.
+Against the defects: five bullets at opacity 1 and weight 600; `running: false`
+and `droning: false` after choosing Sound on.

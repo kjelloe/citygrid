@@ -124,11 +124,24 @@ export function createMixer(settings = {}) {
 
   /** Called from a real gesture. Before one, a browser leaves the context
    * suspended and every sound is silently dropped. */
+  /** The last level the drone was aimed at (CG61).
+   *
+   * `setAmbience` is called from the seam's tick path, so a PAUSED city never
+   * aimed it at all, and turning Sound off aims it at 0.0001 with nothing to
+   * aim it back — it stayed silent until the next tick. Remembered here so
+   * `unlock` and `update` can re-aim it, which is the two places where sound
+   * starts existing. */
+  let aimedLevel = 0;
+
   function unlock() {
     if (!current.sound) return false;
     if (!context && !build()) return false;
     if (context.state === "suspended") context.resume();
-    return context.state !== "suspended";
+    const running = context.state !== "suspended";
+    // Whatever the city was last known to sound like (CG61): the drone belongs
+    // to the city, not to the gesture that happened to build the context.
+    if (running) setAmbience(aimedLevel);
+    return running;
   }
 
   function play(cue) {
@@ -150,6 +163,7 @@ export function createMixer(settings = {}) {
   /** The continuous layer. One oscillator pair, started once and left running;
    * its gain follows the city. Starting and stopping it per tick would click. */
   function setAmbience(level) {
+    aimedLevel = level;
     if (!context || context.state !== "running") return;
     if (!current.sound) return;
     if (!ambienceVoice) {
@@ -173,10 +187,28 @@ export function createMixer(settings = {}) {
   }
 
   function update(next) {
+    const wasSilent = !current.sound;
     current = { ...current, ...next };
-    if (current.sound && !context) return;
+    // **Sound turned ON is a gesture of its own** (CG60). The context is built
+    // by `unlock`, which returns false while Sound is off and builds nothing —
+    // so a player whose saved setting is off and who chooses On in Settings
+    // heard NOTHING: the click's own `pointerdown` ran `unlock()` first with
+    // sound still off, and this function ended at `if (current.sound &&
+    // !context) return;`. Only the next click or key built the context. This
+    // call is itself inside the click that chose it, which is the one thing a
+    // browser requires, so it may build.
+    if (current.sound && !context) {
+      if (!build()) return;
+      if (context.state === "suspended") context.resume();
+    }
     applyVolumes();
-    if (!current.sound && ambienceVoice) ambienceVoice.amp.gain.setTargetAtTime(0.0001, now(context), 0.2);
+    if (!current.sound && ambienceVoice) {
+      ambienceVoice.amp.gain.setTargetAtTime(0.0001, now(context), 0.2);
+      return;
+    }
+    // And back on: nothing else aims the drone until the next tick (CG61), and
+    // a paused city has no next tick.
+    if (current.sound && wasSilent) setAmbience(aimedLevel);
   }
 
   return {
@@ -197,6 +229,11 @@ export function createMixer(settings = {}) {
     get levels() {
       return {
         sound: current.sound,
+        /** What the drone is aimed at, 0..100 (CG61). A projection for a gate:
+         * a paused city's drone is otherwise invisible from outside. */
+        ambience: aimedLevel,
+        /** Whether the drone exists at all — `setAmbience` builds it lazily. */
+        droning: ambienceVoice !== undefined,
         volumeMaster: current.volumeMaster,
         volumeEffects: current.volumeEffects,
         volumeAmbience: current.volumeAmbience,

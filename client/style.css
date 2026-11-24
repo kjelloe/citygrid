@@ -1178,11 +1178,16 @@ button, [role="button"] {
   font-size: 0.8rem;
   text-align: center;
 }
-.help-gesture { opacity: 0.4; }
-/* A gesture that NAMES itself is a term, not a bullet: on a phone every row in
-   the camera section is one, and 0.4 made the half of the row that says what
-   you do the faint half (the omissions round after K6a). */
-.help-gesture:not(:only-child), dt:has(> .help-gesture:not(:empty)) .help-gesture { opacity: 1; font-weight: 600; }
+/* **Two marks, two classes** (CG48, fastengine's review). The "•" that holds
+   the key column open where a pointer gesture has no key is a SPACER; a gesture
+   that NAMES itself — "Two fingers" — is a term, and on a phone every row in
+   the camera section is one. They shared `.help-gesture`, and the rule written
+   to brighten the term matched the bullet as well, because
+   `dt:has(> .help-gesture:not(:empty))` is true of a bullet: five pointer rows
+   were drawn with a dark bold bullet where a key would be. With a class of its
+   own the `:has()` goes too, and the term is simply always a term. */
+.help-bullet { opacity: 0.4; }
+.help-gesture { opacity: 1; font-weight: 600; }
 /* One column on a phone, like the first-run card (K6a): a gesture is a phrase,
    and "One finger, tool in hand" beside it leaves the explanation a third of a
    390 px screen. */
@@ -1205,7 +1210,9 @@ button, [role="button"] {
   cursor: pointer;
 }
 :root[data-contrast="high"] .help { border-width: 2px; border-color: var(--fg); }
-:root[data-contrast="high"] .help-section h2, :root[data-contrast="high"] .help-gesture { opacity: 1; }
+:root[data-contrast="high"] .help-section h2, :root[data-contrast="high"] .help-gesture,
+/* The spacer too: in high contrast there is no faint ink (CG48, CG49). */
+:root[data-contrast="high"] .help-bullet { opacity: 1; }
 
 /* --- the three dialogs, in the width they are given (CG100, 2026-11-14) -----
    Settings, the controls card and statistics are each one column of rows in a

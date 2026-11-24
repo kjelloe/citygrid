@@ -1246,6 +1246,76 @@ try {
     }
   }
 
+  // --- CG60 and CG61: sound turned on, in a city that is not running --------
+  //
+  // **A player whose saved setting is Sound off heard nothing when they turned
+  // it on.** The context is built by `unlock`, which returns false while Sound
+  // is off and builds nothing — and the click that chose "On" ran its own
+  // `pointerdown` handler (`unlock`) FIRST, with sound still off, so `update`
+  // then ended at `if (current.sound && !context) return;`. Only the next
+  // click or key built anything. And the drone's level is set from the seam's
+  // tick path, so a PAUSED city never started it, and turning sound off aimed
+  // it at 0.0001 with nothing to aim it back.
+  //
+  // Driven exactly as a player does it, on a paused page: choose Off, then
+  // choose On, and ask the mixer what it is actually doing.
+  await page.evaluate(() => globalThis.CITY.pause());
+  await page.click('.settings-choice[data-field="sound"][data-value="false"]');
+  await page.waitForTimeout(80);
+  const silenced = await page.evaluate(() => ({ ...globalThis.CITY.audio.levels, running: globalThis.CITY.audio.running }));
+  check("choosing Sound off stops the mixer", silenced.sound === false, JSON.stringify(silenced));
+  await page.click('.settings-choice[data-field="sound"][data-value="true"]');
+  await page.waitForTimeout(120);
+  const sounded = await page.evaluate(() => ({
+    ...globalThis.CITY.audio.levels,
+    running: globalThis.CITY.audio.running,
+    paused: globalThis.CITY.state.tick,
+  }));
+  check("choosing Sound on starts it again, with no tick to do it (CG61)",
+    sounded.sound === true && sounded.running === true
+    && sounded.droning === true && sounded.ambience > 0,
+    `aimed at ${sounded.ambience}, drone built: ${sounded.droning}, ${JSON.stringify(sounded)}`);
+
+  // **And the case CG60 is actually about: a player whose SAVED setting is
+  // off.** This page has had a context since its first click, so the row above
+  // cannot see `build()` being reached from `update` — it was green against the
+  // defect. A page that boots with Sound off never builds one: every click
+  // runs `unlock()`, which returns false while sound is off, so the context
+  // does not exist when the player finally chooses On.
+  const mute = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+  await mute.addInitScript(() => {
+    globalThis.localStorage.setItem("citygrid.settings", JSON.stringify({ sound: false }));
+  });
+  const mutePage = await mute.newPage();
+  mutePage.on("pageerror", (error) => problems.push(`muted page error — ${error.message}`));
+  await mutePage.goto(`http://127.0.0.1:${port}/index.html?seed=1003&size=32&life=0&paused=1`);
+  await started(mutePage);
+  // A city with somebody in it, or the drone is correctly aimed at zero and the
+  // row below proves nothing: `ambienceFor` is population and congestion, and
+  // an empty map is silent. The building clicks also exercise the half of CG60
+  // that matters — every one of them runs `unlock()`, which returns false while
+  // Sound is off and builds nothing at all.
+  await buildCity(mutePage);
+  const asBooted = await mutePage.evaluate(() => ({
+    ...globalThis.CITY.audio.levels, running: globalThis.CITY.audio.running,
+  }));
+  check("a city that boots with Sound off builds no audio context",
+    asBooted.sound === false && asBooted.running === false, JSON.stringify(asBooted));
+  await mutePage.click("#settings");
+  await mutePage.waitForSelector("dialog.settings[open]", { timeout: 10000 });
+  await mutePage.click('.settings-choice[data-field="sound"][data-value="true"]');
+  await mutePage.waitForTimeout(150);
+  const turnedOn = await mutePage.evaluate(() => ({
+    ...globalThis.CITY.audio.levels, running: globalThis.CITY.audio.running,
+  }));
+  check("and choosing Sound on builds it in that very click (CG60)",
+    turnedOn.sound === true && turnedOn.running === true,
+    JSON.stringify(turnedOn));
+  check("and the drone starts, in a city that is not running (CG61)",
+    turnedOn.droning === true && turnedOn.ambience > 0,
+    `aimed at ${turnedOn.ambience}, drone built: ${turnedOn.droning}`);
+  await mute.close();
+
   await page.keyboard.press("Escape");
 
   // --- CG21: the ghost of a stroke nobody can pay for -----------------------

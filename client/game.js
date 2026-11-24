@@ -843,7 +843,14 @@ export async function startGame(root, given = {}) {
     get overlay() { return hud.overlay; },
     audio,
     /** Settings changed: the mixer takes the new levels without a rebuild. */
-    setAudioSettings(next) { audio.update(next); },
+    setAudioSettings(next) {
+      audio.update(next);
+      // **A paused city has no next tick** (CG61): the drone's level is set
+      // from the seam's tick path, so a player who turns Sound on while the
+      // city is stopped would hear nothing until they started it. The level is
+      // the same expression the tick path uses.
+      audio.setAmbience(streetAmbienceFor(state, walkerTile(), trafficUnderWalker()));
+    },
     /** The quality tier (ruling 040). Rendering only — it never reaches a
      * command. Returns whether a renderer rebuild would be needed to honour it
      * fully; antialias is a constructor argument of the WebGL context. */

@@ -207,12 +207,26 @@ try {
     await page.waitForSelector("dialog.help[open]", { timeout: 10000 });
     const card = await page.evaluate(() => {
       const body = document.querySelector(".help-body");
+      // **The ink on each kind of mark** (CG48). A gesture that NAMES itself is
+      // a term and must be full ink; the "•" that holds the key column open on
+      // a pointer is a spacer and must be faint. They shared a class, and the
+      // rule that brightens a named gesture — `dt:has(> .help-gesture:not(:empty))`
+      // — matched the bullet too, because a bullet is not empty: the pointer
+      // rows were drawn with a **dark bold bullet** where a key would be.
+      const ink = (node) => {
+        const style = getComputedStyle(node);
+        return { opacity: Number(style.opacity), weight: style.fontWeight, text: node.textContent };
+      };
       return {
         sections: document.querySelectorAll(".help-section").length,
         rows: document.querySelectorAll(".help-section dd").length,
         keys: [...document.querySelectorAll(".help kbd")].map((k) => k.textContent),
         gestures: [...document.querySelectorAll(".help .help-gesture")]
           .map((n) => n.textContent).filter((text) => text && text !== "•"),
+        gestureInk: [...document.querySelectorAll(".help .help-gesture")].map(ink),
+        bulletInk: [...document.querySelectorAll(".help .help-bullet")].map(ink),
+        bulletsInGesture: [...document.querySelectorAll(".help .help-gesture")]
+          .filter((n) => (n.textContent ?? "").trim() === "•").length,
         rawKeys: /\b(help|menu|tool|zone)\.[a-z]/i.test(body.textContent ?? ""),
         atTop: body.scrollTop,
       };
@@ -232,6 +246,25 @@ try {
       check(`${label}: it names the tool shortcuts`,
         ["R", "W", "P", "B", "1", "2", "3", "0"].every((k) => card.keys.includes(k)),
         card.keys.join(" "));
+    }
+    // CG48, asked of the marks this viewport actually HAS. A phone's rows name
+    // their gestures and have no bullets; a pointer's rows have the bullet that
+    // holds the key column open and no named gestures at all — so one row of
+    // each, in its own arm, rather than two rows that are vacuously true in
+    // the viewport without the mark. (Asked of both, the gesture row read `[]`
+    // on the desktop and passed.)
+    check(`${label}: no bullet is wearing the gesture's class (CG48)`,
+      card.bulletsInGesture === 0, `${card.bulletsInGesture} of them`);
+    if (label === "phone") {
+      check(`${label}: a named gesture is full ink (CG48)`,
+        card.gestureInk.length > 0
+        && card.gestureInk.every((g) => g.opacity > 0.9 && Number(g.weight) >= 600),
+        `${card.gestureInk.length} gestures: ${JSON.stringify(card.gestureInk.slice(0, 3))}`);
+    } else {
+      check(`${label}: a bullet is a faint spacer, not a bold mark (CG48)`,
+        card.bulletInk.length > 0
+        && card.bulletInk.every((b) => b.opacity < 0.6 && Number(b.weight) < 600),
+        `${card.bulletInk.length} bullets: ${JSON.stringify(card.bulletInk.slice(0, 3))}`);
     }
     check(`${label}: no raw key is showing on the card`, card.rawKeys === false);
     check(`${label}: the card opens at the top`, card.atTop === 0);
