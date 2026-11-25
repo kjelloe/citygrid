@@ -448,6 +448,26 @@ function push(mesh, x, y, z, sx, sy, sz, colour, rotation = 0) {
   mesh.count = i + 1;
 }
 
+/** A streak, tilted (CG94).
+ *
+ * `push` rotates about Y, which spins a vertical bar on the spot and shows
+ * nothing. A lean is a rotation about Z — the streak's own length tipped out of
+ * vertical — and the rain's `lean` field had never been spent at all: the pose
+ * passed 0 and the comment claimed a wind.
+ */
+function pushLeaning(mesh, x, y, z, length, colour, lean) {
+  const i = mesh.count;
+  if (i >= mesh.instanceMatrix.count) return;
+  dummy.position.set(x, y, z);
+  dummy.scale.set(1, length, 1);
+  dummy.rotation.set(0, 0, lean);
+  dummy.updateMatrix();
+  mesh.setMatrixAt(i, dummy.matrix);
+  tint.setHex(colour);
+  mesh.instanceColor.setXYZ(i, tint.r, tint.g, tint.b);
+  mesh.count = i + 1;
+}
+
 // Heights come from the model now (slice V4, ruling 038). See `terrain.js` for
 // why the flattening constant went.
 
@@ -884,10 +904,22 @@ export function updateInstances(state, pools, options = {}) {
   // node test can read, and `rain_shots` reads back the first instance's matrix
   // rather than the pool's count — a count is not a picture.
   if (options.raining === true && rainsAt(options.view)) {
+    // **The rain arrives with the weather** (CG93). `raining` was
+    // `timeOfDay.name === "rain"` — the TARGET hour — so all 700 streaks
+    // appeared in the first frame of the choice while the light took a second
+    // to fade, and vanished at once on leaving. The blend is how far the light
+    // has come, and the pool's opacity follows it, so the shower fades in and
+    // out with the sky it belongs to.
+    const blend = options.rainBlend ?? 1;
+    pools.rain.material.opacity = RAIN.opacity * Math.max(0, Math.min(1, blend));
     const eye = options.eye;
     const streaks = streaksAround(eye, (options.now ?? 0) / 1000, RAIN);
     for (const s of streaks) {
-      push(pools.rain, s.x, s.y, s.z, 1, s.length, 1, RAIN.colour, 0);
+      // **The lean is spent** (CG94): the pose passed 0 and the field was
+      // decoration. `push`'s last argument is a rotation about Y, which turns a
+      // streak on the spot and does nothing visible to a vertical bar — the
+      // tilt belongs to the instance's own matrix, so it is a Z rotation.
+      pushLeaning(pools.rain, s.x, s.y, s.z, s.length, RAIN.colour, s.lean);
     }
   }
   // --- what the fire left (B1b) ---------------------------------------------

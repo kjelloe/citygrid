@@ -30,7 +30,7 @@ import "../engine/requests.js";
 import { generateWorld } from "../engine/worldgen.js";
 import { createModel } from "../client/world/model.js";
 import { PALETTES } from "../client/render/palettes.js";
-import { PRESET_NAMES } from "../client/render/time-of-day.js";
+import { PRESET_NAMES, createTimeOfDay } from "../client/render/time-of-day.js";
 
 setConfig(DEFAULTS);
 
@@ -164,4 +164,42 @@ test("the pose is the shot's own arithmetic: eased, framed and facing", () => {
   const walk = { name: "w", shots: [{ title: "w", camera: "walk", duration: 4, from: { x: 1, z: 1 }, to: { x: 2, z: 1 } }] };
   assert.equal(poseAt(walk, 0).mode, "street");
   assert.ok(CAMERAS.includes("walk"));
+});
+
+// --- CG93: the rain arrives with the light -----------------------------------
+
+test("the rain fades in and out with the weather it belongs to (CG93)", () => {
+  // `raining` was `timeOfDay.name === "rain"` — the TARGET hour — so all 700
+  // streaks appeared in the first frame of the choice while the light took
+  // `FADE` (1 s) to arrive, and vanished at once on leaving. `rainBlend` is how
+  // far the blend has come, and the pool's opacity follows it.
+  const sky = createTimeOfDay("day");
+  assert.equal(sky.rainBlend, 0, "a dry day is not raining");
+  sky.set("rain");
+  assert.equal(sky.rainBlend, 0, "the shower starts at nothing, not at everything");
+  sky.update(0.25);
+  const quarter = sky.rainBlend;
+  assert.ok(quarter > 0.1 && quarter < 0.5, `a quarter of the way in reads ${quarter}`);
+  sky.update(1);
+  assert.ok(Math.abs(sky.rainBlend - 1) < 1e-9, "a settled shower is full rain");
+
+  // And out again: leaving is a fade too, not a vanishing.
+  sky.set("day");
+  assert.ok(sky.rainBlend > 0.9, `leaving starts at ${sky.rainBlend}, not at full rain`);
+  sky.update(0.5);
+  const half = sky.rainBlend;
+  assert.ok(half > 0.1 && half < 0.9, `half way out reads ${half}`);
+  sky.update(1);
+  assert.equal(sky.rainBlend, 0, "the shower is over");
+});
+
+test("and a film's CUT between hours does not fade the rain either (CG93)", () => {
+  // `jump` exists because a film tool draws one frame per hour and a fade needs
+  // a clock it does not run. The blend has to be complete on the other side of
+  // a cut, or every rain frame of a film would be half a shower.
+  const sky = createTimeOfDay("day");
+  sky.jump("rain");
+  assert.equal(sky.rainBlend, 1, "a cut to rain is rain");
+  sky.jump("day");
+  assert.equal(sky.rainBlend, 0, "a cut away from rain is dry");
 });

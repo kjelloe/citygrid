@@ -31,6 +31,12 @@ export const RAIN = Object.freeze({
   // width of 0.02 TILES — forty centimetres — and the picture was a sky full of
   // grey tiles, which is the same units mistake twice in one slice.
   width: 0.0015, colour: 0xd6e2ec, opacity: 0.55,
+  // **A real lean** (CG94). The spec had no `lean` and the pose never read
+  // `s.lean`, so every streak was vertical whatever the comment said of a wind:
+  // a field nothing writes and nothing reads is a comment pretending to be
+  // code. Twelve degrees, the same for every streak — rain in a wind falls
+  // parallel, and a per-streak angle would read as snow.
+  lean: 0.21,
 });
 
 /** Is the rain DRAWN at all from this camera (Q112, A115)?
@@ -54,9 +60,24 @@ export function rainsAt(view) {
  * visible bounds (past the map's edge at a low pitch) once. Two invisible
  * curtains, neither of them visible as a defect from inside three.
  */
-export function anchorFor(view, eye) {
-  if (view.mode === "street" || view.mode === "photo") return { x: eye.x, y: eye.y, z: eye.z };
-  return { x: view.targetX, y: view.groundY ?? 0, z: view.targetZ };
+export function anchorFor(view, eye, groundAt) {
+  // **And the ground under it** (CG92): the column falls from `ground + height`
+  // down to `ground`, so the part a walker looks through — the 1.3 m above the
+  // pavement — has rain in it. Measuring the fall from the EYE left that gap
+  // empty and put 0.28 m of streak below the player's feet.
+  //
+  // `groundAt` is the ground under THIS eye, which the caller has to measure:
+  // `view.groundY` is the orbit's own sample and `eyeOf`'s `ground` is the same
+  // number, so on a hill they are nothing to do with where the walker is
+  // standing. The first cut of the fix used them and the gate said so at once —
+  // a walker 2.02 tiles up a hill, with the rain falling from 0.81 down to 0.02
+  // (`a-threshold-against-the-wrong-origin`).
+  if (view.mode === "street" || view.mode === "photo") {
+    const ground = groundAt ?? eye.y;
+    return { x: eye.x, y: eye.y, z: eye.z, ground };
+  }
+  const ground = groundAt ?? view.groundY ?? 0;
+  return { x: view.targetX, y: ground, z: view.targetZ, ground };
 }
 
 /** A streak's own fall, as a share of the column's height. */
@@ -94,8 +115,13 @@ export function streaksAround(eye, t, spec, out = []) {
     const f = fall(t, k, { period });
     out.push({
       x: eye.x + Math.cos(a) * r,
-      // From the top of the column to the ground, falling.
-      y: eye.y + height * (1 - f) - length / 2,
+      // **From the top of the column to the GROUND** (CG92). This was
+      // `eye.y + height * (1 - f) - length / 2`, which falls from 16 m above
+      // the eye to 0.28 m BELOW it — so at a walker's eye there was no rain at
+      // all in the 1.3 m above the pavement, which is the part of the column a
+      // player in the street is looking through. The comment said "to the
+      // ground" and meant it.
+      y: (eye.ground ?? 0) + height * (1 - f) + length / 2,
       z: eye.z + Math.sin(a) * r,
       length,
       // A little lean, the same for every streak: rain falls in a wind.

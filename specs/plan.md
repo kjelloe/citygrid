@@ -347,6 +347,11 @@ local and immediate.
   refused in words about undo, not with `result.invalid`'s "That cannot go there".
 - Rejection: an illegal command is rejected identically by client and server; the client's
   optimistic ghost preview is never state, so a rejection is a UI toast, not a rollback.
+- **The rain falls, from the ground under the eye** (CG91–CG94, 2026-11-25). The column is posed on
+  the MOTION clock, so `?life=0` freezes it like the smoke; it falls from `ground + height` to the
+  ground, where `ground` is `model.heightAt` under the eye and not the orbit's own sample; its
+  opacity follows `timeOfDay.rainBlend`, so a shower arrives and leaves with its light; and every
+  streak leans, because a field nothing reads is a comment pretending to be code.
 - **The night fades in, and both post passes compare like with like** (CG75–CG78, 2026-11-24).
   `lampIntensity(night)` in `night-lights.js` is the lamps' ramp — the threshold and the curve as one
   decision node can read — and a street-name board is marked for the night exactly as a shop's fascia

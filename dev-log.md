@@ -20628,3 +20628,63 @@ reported a syntax error in the shader source.
 
 **Measured.** Suite **2,313 twice** (+4). `client_smoke`, `window_shots` and the
 whole `shots` set green.
+
+### slice-CG91/CG92/CG93/CG94: the rain that never fell (2026-11-25)
+
+The last four of the audit's tail, and all four were in the same shower.
+
+**CG91 — the rain did not fall.** `streaksAround(eye, (options.now ?? 0) / 1000,
+RAIN)` — and **nothing ever passed `now`**, so every streak sat at its t = 0
+place on every frame. The column followed the eye and never moved in it. The
+audit suggested `performance.now()`; the right clock is the **motion clock**,
+which advances only while life is on, so `?life=0` freezes the rain the way it
+freezes the smoke and the flags and two frozen screenshots stay the same bytes.
+
+**CG92 — there was no rain where a walker looks.** The column was measured from
+the EYE: `eye.y + height * (1 - f) - length / 2` falls from 16 m above the eye
+to 0.28 m **below** it, so the 1.3 m above the pavement — the part of the column
+a player in the street is looking through — was empty, and a fifth of a metre of
+streak was under their feet. It falls from the ground now.
+
+**And the first cut of that fix was wrong in a way the gate caught at once.** I
+took the ground from `view.groundY`, which is the ORBIT's own sample: the gate
+printed `column=0.02..0.81, eye=2.02` — a walker two tiles up a hill with the
+rain falling twenty-four metres below their feet
+(`a-threshold-against-the-wrong-origin`, exactly). The ground under THIS eye is
+`model.heightAt` at the eye, which only the renderer can answer, so `anchorFor`
+takes it as an argument and falls back to the eye rather than to sea level.
+
+**CG93 — the shower appeared in one frame.** `raining` was
+`timeOfDay.name === "rain"` and `name` is the TARGET hour, so all 700 streaks
+arrived while the light was still a second away, and vanished at once on
+leaving. `rainBlend` is derived from `from`, `target` and `t` — nothing stored —
+and the pool's opacity follows it, so the rain arrives and leaves with its own
+weather. A film's `jump` cuts it to 1 or 0, because a cut has no clock to fade
+on.
+
+**CG94 — every streak was vertical.** `RAIN` had no `lean`, the pose passed 0,
+and the comment said "rain falls in a wind": a field nothing writes and nothing
+reads is a comment pretending to be code. `RAIN.lean` is twelve degrees and
+`pushLeaning` spends it — **about Z**, because `push`'s rotation is about Y and
+spinning a vertical bar on the spot shows nothing.
+
+**The instrument took three attempts, and each wrong one passed.**
+
+1. Reading the first streak's height before and after a `draw` read **−0.51
+   tiles**: a streak near the bottom WRAPS to the top within the 0.55 s period.
+2. Posing the pure function at two different `t` values passed with the defect
+   planted — of course it did: it proves the function works, which it always
+   did. The defect was in the CALLER.
+3. So the claim is that **the drawn pool is not the t = 0 pose**: compared
+   streak by streak against `streaksAround(anchor, 0, RAIN)`, which needs no
+   second frame and so does not disturb the picture the gate is about to take.
+   `atZero=0/700` with the clock, `700/700` without it.
+
+**And a backtick in a comment closed a template literal for the second time in
+two days** — the `__ask` functions are strings too, not only the GLSL.
+
+**Measured.** Suite **2,316 twice** (+2). `rain_shots` green, printing
+`fell=0.913 by=0.0727 column=1.95..2.75 ground=1.93 eye=2.02 leaning=700/700
+atZero=0/700 opacity=0.55`. Against the defects: the column at `2.01..2.81` with
+the lowest streak 0.08 tiles above the pavement, `leaning=0/700`, and
+`atZero=700/700`.

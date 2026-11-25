@@ -563,13 +563,22 @@ test("the rain falls around the EYE, in tiles, and keeps falling", () => {
   // camera is twelve hundred units out along the orbit. Both were invisible for
   // the same reason, and neither was visible as a defect from inside three.
   const spec = { count: 40, radius: 6, height: 8, length: 0.4, period: 0.9 };
-  const eye = { x: 20, y: 2, z: 30 };
+  // **The column stands on the GROUND** (CG92): it used to be measured from the
+  // eye, which left the 1.3 m above the pavement — the part a walker looks
+  // through — with no rain in it at all, and put 0.28 m of streak below their
+  // feet. `ground` rides with the anchor.
+  const eye = { x: 20, y: 2, z: 30, ground: 0 };
   const now = streaksAround(eye, 0, spec);
   assert.equal(now.length, spec.count);
   for (const s of now) {
     assert.ok(Math.hypot(s.x - eye.x, s.z - eye.z) <= spec.radius + 1e-9, "a streak is outside the column");
-    assert.ok(s.y >= eye.y - spec.length && s.y <= eye.y + spec.height, `a streak is at ${s.y}`);
+    assert.ok(s.y >= eye.ground && s.y <= eye.ground + spec.height + spec.length,
+      `a streak is at ${s.y}, outside the column's ${eye.ground}..${eye.ground + spec.height}`);
   }
+  // And the part a walker is looking through has rain in it: between the ground
+  // and eye height, which is where the defect left a gap.
+  assert.ok(now.some((s) => s.y > eye.ground && s.y < eye.y),
+    "no rain between the pavement and the eye");
   // It falls: the same streak is lower a moment later, and it wraps rather than
   // running out.
   const later = streaksAround(eye, spec.period * 0.25, spec);
@@ -579,7 +588,7 @@ test("the rain falls around the EYE, in tiles, and keeps falling", () => {
     assert.ok(Math.abs(wrapped[i].y - now[i].y) < 1e-6, "the column does not wrap at its own period");
   }
   // And it travels with the eye rather than staying where it was.
-  const moved = streaksAround({ x: 40, y: 2, z: 30 }, 0, spec);
+  const moved = streaksAround({ x: 40, y: 2, z: 30, ground: 0 }, 0, spec);
   assert.ok(Math.abs((moved[0].x - now[0].x) - 20) < 1e-9, "the column did not travel with the eye");
 });
 
@@ -589,9 +598,19 @@ test("the rain's column stands where the camera is LOOKING, not where its eye is
   // you are, so the two answers are different questions rather than a constant.
   const far = { mode: "city", targetX: 30, targetZ: 40, groundY: 1.2 };
   const eye = { x: 1200, y: 400, z: 1200 };
-  assert.deepEqual(anchorFor(far, eye), { x: 30, y: 1.2, z: 40 });
+  assert.deepEqual(anchorFor(far, eye), { x: 30, y: 1.2, z: 40, ground: 1.2 });
   const walking = { mode: "street", targetX: 0, targetZ: 0 };
-  assert.deepEqual(anchorFor(walking, { x: 5, y: 1.7, z: 6 }), { x: 5, y: 1.7, z: 6 });
+  // **The ground under THIS eye is the caller's to measure** (CG92). The first
+  // cut took it from `view.groundY` — the orbit's own sample — and the gate
+  // caught it at once: a walker 2.02 tiles up a hill with the rain falling from
+  // 0.81 down to 0.02, twenty-four metres below their feet. Only the renderer
+  // has the model, so only the renderer can answer it.
+  assert.deepEqual(anchorFor(walking, { x: 5, y: 1.7, z: 6 }, 1.6),
+    { x: 5, y: 1.7, z: 6, ground: 1.6 });
+  // And with no answer it falls back to the eye, which is where the column was
+  // measured from before any of this — never below the player's feet.
+  assert.deepEqual(anchorFor(walking, { x: 5, y: 1.7, z: 6 }),
+    { x: 5, y: 1.7, z: 6, ground: 1.7 });
 });
 
 test("the rain is drawn on foot and not from the air (Q112, A115)", () => {
@@ -652,4 +671,19 @@ test("a line is graded within rail.maxGrade, and the ground does not move", () =
     assert.ok(Math.abs(m.heightAt(p.x, p.z) - bare.heightAt(p.x, p.z)) < 1e-9,
       "the railway moved the height field");
   }
+});
+
+test("every streak leans the same way, or the field is deleted (CG94)", () => {
+  // `RAIN` has no `lean` and nothing read `s.lean`, so every streak was
+  // vertical whatever the comment said of a wind. A field nothing writes and
+  // nothing reads is a comment pretending to be code — so either it tilts or it
+  // goes. It tilts: `RAIN.lean` is a real angle and the pose turns the instance
+  // by it.
+  const spec = { count: 8, radius: 4, height: 6, length: 0.3, period: 1, lean: 0.2 };
+  const streaks = streaksAround({ x: 0, y: 2, z: 0, ground: 0 }, 0, spec);
+  assert.ok(streaks.every((s) => s.lean === 0.2), "a streak does not carry the spec's lean");
+  // And with no lean in the spec it is zero rather than undefined, because the
+  // pose multiplies by it.
+  const upright = streaksAround({ x: 0, y: 2, z: 0, ground: 0 }, 0, { ...spec, lean: undefined });
+  assert.ok(upright.every((s) => s.lean === 0), "a missing lean is not zero");
 });

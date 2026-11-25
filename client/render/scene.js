@@ -906,6 +906,14 @@ export function createRenderer(canvas, state, options = {}) {
     applyPose(view);
   }
 
+  /** The ground under the camera's own eye, in tile units (CG92). */
+  function groundUnderEye() {
+    if (view.mode !== "street" && view.mode !== "photo") return view.groundY ?? 0;
+    const e = view.eye;
+    if (!e) return view.groundY ?? 0;
+    return model.heightAt(e.x * model.tileM, e.z * model.tileM) / model.tileM;
+  }
+
   /** A tile centre's height in tile units — the ghost and its area preview sit
    * on the same ground everything else does. */
   const tileHeight = (x, y) => model.heightAt((x + 0.5) * model.tileM, (y + 0.5) * model.tileM) / model.tileM;
@@ -1116,11 +1124,29 @@ export function createRenderer(canvas, state, options = {}) {
       result = updateInstances(state, pools, {
         ...drawOptions, style: styleName, plan, bounds, model,
         // Whether it is raining, which is a LOOK and not an hour (B6).
-        raining: timeOfDay.name === "rain",
+        // **Faded with the light** (CG93): `timeOfDay.name` is the TARGET hour,
+        // so all 700 streaks appeared in the first frame of the choice while
+        // the light took `FADE` to arrive, and vanished at once on leaving.
+        // `rainBlend` is how far the blend has come, so the rain arrives and
+        // leaves with the weather it belongs to.
+        raining: timeOfDay.rainBlend > 0.01,
+        rainBlend: timeOfDay.rainBlend,
+        // **The streaks fall on the MOTION clock** (CG91). Nothing ever passed
+        // `now`, so `streaksAround(eye, (options.now ?? 0) / 1000, RAIN)` posed
+        // every streak at its t = 0 place on every frame: the rain did not fall,
+        // it followed the eye. The audit suggested `performance.now()`, and the
+        // motion clock is the right one — it advances only while life is on, so
+        // `?life=0` freezes the rain the way it freezes the smoke and the flags,
+        // and two frozen screenshots stay the same bytes (S6, and the rule
+        // every shot gate depends on).
+        now: motionClock * 1000,
         // Where the camera actually IS, in tiles — not its target and not its
         // orbit anchor (Q112, A115): the rain is a column around the eye, and
         // B6's streaks were invisible twice over for being placed at neither.
-        eye: anchorFor(view, eyeOf(view)),
+        // The ground under the EYE, measured here because only this side has the
+        // model: on a hill the orbit's own `groundY` is nothing to do with
+        // where the walker is standing (CG92).
+        eye: anchorFor(view, eyeOf(view), groundUnderEye()),
         // The baked chunks draw their own markings, poles and wires (slice E3).
         bakedChunks: streets.keys,
         // For the per-chunk plan (V5): under orthographic these are ignored.

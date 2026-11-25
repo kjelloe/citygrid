@@ -145,5 +145,20 @@ export function createTimeOfDay(name = "day") {
     /** Which preset is being walked towards, so the frame can ask whether it is
      * raining without inspecting the numbers (B6). */
     get name() { return target; },
+
+    /** How much RAIN the light currently has, 0..1 (CG93).
+     *
+     * `name` is the target, and the frame used it to decide whether to draw the
+     * rain: all 700 streaks appeared in the first frame of the choice while the
+     * light took `FADE` to arrive, and vanished at once on leaving. The blend is
+     * the honest answer — the rain belongs to the weather, so it arrives and
+     * leaves with it — and it is derived rather than stored, because `from`,
+     * `target` and `t` already say everything.
+     */
+    get rainBlend() {
+      const to = target === "rain" ? t : 0;
+      const away = from === presetFor("rain") ? 1 - t : 0;
+      return Math.max(to, away);
+    },
   };
 }
