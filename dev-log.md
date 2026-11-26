@@ -20719,3 +20719,58 @@ nobody reads any more is a line that outlived its subject.
 **Measured.** Suite **2,318 twice** (+2). The sweep costs 1.6 s and reads every
 file in `client/` and `tools/` twice; worth it for a class this project has now
 met twice (`?debug=1`, which nothing drove, was the same shape).
+
+### slice-region32: the four-seat re-measure, on a quiet box at last (2026-11-26)
+
+`reports/region-era31.md` has been **void** since era 32 landed on 11-17 —
+2,000 games and an hour, filed as an item because era 32's own note refused to
+guess at it. The load average was **1.2** this morning, the first clear window
+in a week, which is exactly what `a-gate-run-is-exclusive` says a sweep this
+size needs. `node tools/region_sweep.mjs 200 25`: 200 games per arm per
+configuration, 25 years, four seats and a deputy each.
+
+**The era's claim holds at four seats, and it is the disaster-prone
+configurations that move.** Era 32 is "the deputy asks the city what it owns
+instead of a tally", so a station, marina or terminal lost to fire, flood, decay
+or a bulldozer is rebuilt instead of mourned:
+
+| configuration / arm | population | treasury total | relief |
+| --- | --- | --- | --- |
+| steady `null` | 4262 → **4240** (−0.5%) | 10.87M → **11.03M** (+1.5%) | 0 → 0 |
+| steady `no-mutual-aid` | 4087 → **4265** (+4.4%) | 9.73M → **10.10M** (+3.8%) | 0 → 0 |
+| demanding `null` | 3905 → **4046** (+3.6%) | 6.18M → **6.27M** (+1.5%) | 43 → **55** |
+| demanding `no-mutual-aid` | 3834 → **3957** (+3.2%) | 5.25M → **5.48M** (+4.2%) | 77 → 84 |
+| demanding `separate` | 3912 → **3955** (+1.1%) | 6.04M → **6.16M** (+2.0%) | 179 → 174 |
+| demanding `split-population` | 3914 → **3987** (+1.9%) | 6.06M → **6.17M** (+1.8%) | 65 → 75 |
+
+**`no-mutual-aid` is where the era shows most**, and for a reason the single-seat
+sweep could not see: with aid off, a seat's station covers its own ground and
+stops at the neighbour's, so each seat depends entirely on **its own** stations —
+and era 32 is precisely about a seat getting its own station back. +4.4%
+population on steady, +3.2% on demanding, the two largest moves in the table.
+
+**Fairness is unchanged, which is the other half of the claim.** The money arms
+still split the region — treasury spread 66% (`separate`) and 64%
+(`split-population`) on steady, 99% and 77% on demanding, against 1–2% for the
+default — `no-mutual-aid` still costs the region about 8% of its treasury total
+while slightly RAISING population (every seat builds its own stations: more
+coverage, more upkeep), and every arm still ends **200 of 200 living cities with
+0 seats holding nobody**.
+
+**Two things the comparison cannot say**, written down rather than fudged:
+
+- era 31's report has **no "rules that fired" table** — the row was added to the
+  tool after it was measured (D11, 2026-10-11) — so disaster counts cannot be
+  compared era over era. Era 32's: 216 disasters on steady `null`, 911 on
+  demanding `null`, 1,007 on demanding `split-population`.
+- `disaster-aid` on demanding now levies **122 times for 48,869** where era 31's
+  summary shows the arm at all; the levy count is a new column too.
+
+**And the sweep's own inert-arm check passed on its own terms**: all four arms
+moved at least one measure, each reaching its subject — `residentsHoused` 8,282
+times for the two money arms, `stations` 273 times for `no-mutual-aid`,
+`levyCount` 122 times for `disaster-aid`.
+
+**Measured.** 2,000 games, 50 minutes, era 32. `reports/region-era32.{md,json}`
+written and agreeing (the tool writes both or neither, and only at
+`games >= 200`). Era 31's report stays on disk as era 31's record.

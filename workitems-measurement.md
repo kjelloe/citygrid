@@ -511,6 +511,33 @@ of five arms were one arm. It measures `treasury: "separate"` now — **101% tre
 2%, and 179 relief payments against 43** on demanding-64 — a rule nothing had ever measured. The
 larger finding is **X8**: the lobby offers no control for any of the three region rules.
 
+## ~~D12 — the four-seat report under era 32~~ — found 2026-11-17, **done 2026-11-26**
+
+Era 32 (G7, the deputy asking the city what it owns) moved every single-seat configuration, so
+`reports/region-era31.md` was void the moment it landed — and era 32's own note refused to guess,
+filing the re-measure as an item: 2,000 games, about an hour.
+
+**Run 2026-11-26 at load average 1.2**, the first clear window in a week (`a-gate-run-is-exclusive`:
+every set reading taken beside a neighbour's build this month was void, and this is a fifty-minute
+sweep). `node tools/region_sweep.mjs 200 25` → `reports/region-era32.{md,json}`.
+
+**What it found.** The era's claim holds at four seats, and the move is where the disasters are:
+demanding-64's default population 3905 → **4046** (+3.6%), treasury +1.5%, relief 43 → **55**. And
+`no-mutual-aid` is the largest move on BOTH configurations — steady 4087 → **4265** (+4.4%),
+demanding 3834 → **3957** (+3.2%) — for a reason only four seats can show: with aid off a seat's
+station stops at its neighbour's border, so each seat depends entirely on its OWN stations, which is
+exactly what this era gives back.
+
+**What it did not change.** Fairness: treasury spread 66% (`separate`) and 64% (`split-population`)
+on steady against 1% for the default, 99% and 77% on demanding; `no-mutual-aid` still costs the
+region about 8% of its treasury while slightly raising population; 200 of 200 living cities with 0
+seats holding nobody, in every arm of both configurations.
+
+**Two things the comparison cannot say**, rather than fudged: era 31's report has no "rules that
+fired" table (the row was added after it was measured — D11), so disaster counts are not comparable
+era over era; and the levy column is new, so `disaster-aid`'s 122 levies for 48,869 on demanding have
+no era-31 counterpart.
+
 ## Order
 
 **Where this lane stands, 2026-10-14.** **D10** (the street row's percentile over 39 frames) and

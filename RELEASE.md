@@ -44,8 +44,14 @@ measured when somebody last looked, which is a different claim and the only one 
   gate of the same shape — the one trunk avenue — is derived too, and the sweep was run **twice** to
   attribute the move: with the three buildings alone and with all four, byte-identical in every row,
   so the whole of the move is the buildings and the avenue is correctness no 800-game sweep can see.
-  **`reports/region-era31.md` is void under this era** and the four-seat re-measure (2,000 games,
-  about an hour) is filed as an item rather than run here.
+  **And the four-seat re-measure is done** (`reports/region-era32.md`, 2026-11-26, 2,000 games in
+  fifty minutes on the first quiet box in a week): the era's claim holds at four seats and the
+  disaster-prone arms move most — demanding-64's default population 3905 → **4046** (+3.6%) — with
+  `no-mutual-aid` the largest move on both configurations (steady 4087 → **4265**, +4.4%), because
+  with aid off a seat depends entirely on its own stations, which is what this era gives back.
+  Fairness is unchanged: treasury spread 66% and 64% on steady for the two money arms against 1% for
+  the default, and 200 of 200 living cities with 0 seats holding nobody in every arm. Era 31's
+  region report stays on disk as era 31's record.
 - **Era 31** (`reports/balance-era31.md` and `reports/region-era31.md`), measured
   2026-10-09. X4g made the three multiplayer options that divide a region into rules — `splitRule`,
   `mutualAid`, `disasterAid` — which **no single-seat sweep could have measured**, because at one
