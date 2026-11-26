@@ -534,7 +534,13 @@ export function createRenderer(canvas, state, options = {}) {
     return tier.post.includes(pass) && governor.allows(pass);
   }
   let post = postAllowed() ? createPost(renderer, style, canvas.width, canvas.height) : undefined;
-  setBudget(options.triangleBudget ?? tier.budget);
+  // **The tier's budget, and nothing else** (the CG91 sweep, 2026-11-26). This
+  // read `options.triangleBudget ?? tier.budget` and **nothing in the game or
+  // the gates ever passed one**: a knob with a default and no caller, which is
+  // the shape that kept the rain from falling. The quality tier is the one
+  // source (ruling 040) and `setBudget` is on the renderer's surface for a gate
+  // that wants to force it, so the option was a promise nobody could keep.
+  setBudget(tier.budget);
   let counts = countScene(state);
   const stats = {
     chunksRebuilt: 0, instances: 0, triangles: 0, frames: 0,

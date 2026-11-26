@@ -1001,3 +1001,20 @@ became a wrong sentence waiting for a two-month-old city ("over the last 1 month
 turns a constant into a value, grep the allowlists for that constant's name and re-read every entry
 whose reason mentions it — and delete the entry rather than reword it, so the next reader sees a
 list that is still true rather than one that has been patched.
+
+## Turn an incident into an instrument, then run it over everything
+
+The rain never fell because nothing passed `now` and `?? 0` made the silence a valid time (CG91).
+That is a SHAPE, so the next round turned it into a test: every `options.X ??` read in the per-frame
+client layers must have somebody who passes it. It found `options.triangleBudget`, a knob nothing had
+ever set — the same shape as `?debug=1`, the lever nothing drove.
+
+Two rules learnt writing it:
+
+- **A reader that only knows `name:` cannot see `name,`.** Object shorthand is how half this codebase
+  passes options, and the first run's one false positive was exactly that.
+- **Key an excuse list by FILE and name.** `height` is a city's size, a parapet's and a walker's body
+  in three different files; a bare name reports the wrong one and the excuse then hides a real reader.
+
+So when a round fixes something whose cause was "nobody ever called it", ask what else could be in
+that state and write the question down as a test. A grep answers once.

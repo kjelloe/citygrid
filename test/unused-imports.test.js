@@ -24,7 +24,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { jsFilesIn, stripButKeepInterpolations } from "./helpers/sources.js";
+import { jsFilesIn, stripButKeepInterpolations, stripCommentsAndStrings } from "./helpers/sources.js";
 
 /** Code with the spread operator flattened, so `...name` cannot be mistaken for
  * a property access by the rule below. Three dots, not one. */
@@ -102,4 +102,72 @@ test("no module declares a top-level const it never reads", () => {
   }
   assert.deepEqual(dead, [],
     `${dead.length} constant(s) declared and never read — delete them, or read them`);
+});
+
+/** Options a caller is allowed never to pass, keyed by the FILE that reads one.
+ *
+ * Each is a knob whose default is the right answer for every caller in the
+ * game; a tool, a test or a probe may still set it. Keyed by file and name
+ * because a bare name is meaningless — `height` is a city's size in
+ * `game.js`, a parapet's in `bridge.js` and the walker's body here, and a test
+ * that matches a word rather than a thing reports the wrong file (it did).
+ */
+const OPTIONAL_BY_DESIGN = {
+  "client/life/walker.js: height": "the walker's own body, overridden only by a probe",
+  "client/life/walker.js: radius": "the walker's own body, overridden only by a probe",
+  "client/world/raymarch.js: far": "the ray's own reach, a library default",
+  "client/world/raymarch.js: step": "the ray's own step, a library default",
+};
+
+/** Every `options.X ??` read in the three per-frame client layers. */
+function defaultedReads() {
+  const out = [];
+  for (const file of [...jsFilesIn("client/render"), ...jsFilesIn("client/life"),
+    ...jsFilesIn("client/world")]) {
+    const text = stripCommentsAndStrings(file.source);
+    for (const found of text.matchAll(/options\.([A-Za-z][A-Za-z0-9]*)\s*\?\?/g)) {
+      out.push({ key: `${file.path}: ${found[1]}`, name: found[1] });
+    }
+  }
+  return out;
+}
+
+/** Does anything in `client/` or `tools/` PASS this option? */
+function hasWriter(name) {
+  return [...jsFilesIn("client"), ...jsFilesIn("tools")].some((w) => {
+    // `name:` as a property, or the SHORTHAND `{ name, ... }` — which is how
+    // `scene.js` passes `plan`, and the first version of this produced its one
+    // false positive by missing it. A read of `options.name` is not a writer.
+    const body = stripCommentsAndStrings(w.source).replaceAll(`options.${name}`, "");
+    return new RegExp(`\\b${name}\\s*:`).test(body)
+      || new RegExp(`[{,]\\s*${name}\\s*[,}]`).test(body);
+  });
+}
+
+test("an option with a default has somebody who passes it (CG91)", () => {
+  // **The rain did not fall for the life of the feature**, because
+  // `streaksAround(eye, (options.now ?? 0) / 1000, RAIN)` was called with a
+  // `now` nobody ever set: the `?? 0` turned "nobody told me" into a valid
+  // time, and the function went on working beautifully on it. Nothing was
+  // wrong anywhere; one argument was simply never supplied.
+  //
+  // So this asks that of every defaulted option in the three client layers
+  // that run per frame. A knob with a default and no writer is either dead or
+  // a defect waiting for somebody to notice the picture is still.
+  const unwritten = defaultedReads()
+    .filter((r) => !Object.hasOwn(OPTIONAL_BY_DESIGN, r.key))
+    .filter((r) => !hasWriter(r.name))
+    .map((r) => r.key);
+  assert.deepEqual([...new Set(unwritten)], [],
+    `read with a default and never written: ${[...new Set(unwritten)].join(", ")}`);
+});
+
+test("and an excused option is still read, so the excuse cannot go stale (CG91)", () => {
+  // The list lies the other way round too: an excuse for an option nobody
+  // reads any more is a line that outlives its subject, which is the shape
+  // `an-excuse-that-stops-being-true` is about.
+  const read = new Set(defaultedReads().map((r) => r.key));
+  for (const [key, why] of Object.entries(OPTIONAL_BY_DESIGN)) {
+    assert.ok(read.has(key), `${key} is excused as "${why}" and nothing reads it any more`);
+  }
 });

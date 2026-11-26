@@ -20688,3 +20688,34 @@ two days** — the `__ask` functions are strings too, not only the GLSL.
 atZero=0/700 opacity=0.55`. Against the defects: the column at `2.01..2.81` with
 the lowest streak 0.08 tiles above the pavement, `leaning=0/700`, and
 `atZero=700/700`.
+
+### slice-budget-knob: the CG91 sweep, run over the whole renderer (2026-11-26)
+
+CG91's lesson — *"the rain did not fall because nothing ever passed `now`, and
+`?? 0` turned nobody-told-me into a valid time"* — is a shape, not an incident,
+so the round ran it over every defaulted option in the three client layers that
+work per frame: **does anything in `client/` or `tools/` actually pass this?**
+
+It is a test now rather than a grep, because a grep answers once. Two findings
+on the first run, and one of them was the instrument's own fault:
+
+- **`options.plan`** came back unwritten and is written — by `scene.js`, in
+  object SHORTHAND (`{ ...drawOptions, style: styleName, plan, bounds, model }`).
+  A reader that only knows `name:` cannot see `name,`. Fixed in the test.
+- **`options.triangleBudget`** came back unwritten and **is** unwritten: nothing
+  in the game, the tools or the tests has ever passed one, so
+  `setBudget(options.triangleBudget ?? tier.budget)` has always taken the tier's
+  budget. The quality tier is the one source (ruling 040) and `setBudget` is on
+  the renderer's surface for a gate that wants to force it — so the option was a
+  promise nobody could keep. Deleted.
+
+The excuse list is keyed by **file and name**, because a bare name is
+meaningless: `height` is a city's size in `game.js`, a parapet's in `bridge.js`
+and the walker's body in `walker.js`, and the first version of the list reported
+the wrong file for exactly that reason. Four entries, each with its reason, and
+a second test asserts every excused option is still READ — an excuse for a knob
+nobody reads any more is a line that outlived its subject.
+
+**Measured.** Suite **2,318 twice** (+2). The sweep costs 1.6 s and reads every
+file in `client/` and `tools/` twice; worth it for a class this project has now
+met twice (`?debug=1`, which nothing drove, was the same shape).
