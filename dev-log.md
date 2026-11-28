@@ -20842,10 +20842,17 @@ one more interface slice needs, where 300 s left 37. The reasoning is in
 `tools/gates.mjs` beside the number, as CG63b's restatement is: what the 70 s
 bought, and what merging the contexts would cost instead.
 
-**`quick` and `shots` are not restated.** `quick` read 160 s of 240 (154 on
-11-20, so +6 s for `client_smoke`'s ink pair) but its start load was 12 from the
-previous set's decay; `shots` needs a clean run. A neighbouring session took the
-box as this was being written — fourteen headless Chromiums at 670% CPU, none of
-them mine — so the re-measure waits on `/proc/loadavg` rather than guessing,
-and a reading taken while that is true would be the fifth void number of the
-month rather than a budget.
+**`quick` and `shots` are not restated, and the re-measure says why.** A
+neighbouring session took the box as this was being written — fourteen headless
+Chromiums at 670% CPU, none of them mine — so the second pass waited on
+`/proc/loadavg` and then ran anyway at its cap, printing the load it got:
+`quick` **199 s of 240 at load 31 → 33**, `shots` **343 s of 390 at load 33 →
+11** (the neighbour left mid-set). Both are void as timings, which is exactly
+what the load column is for: a number that cannot be mistaken for a budget. The
+11-20 readings — `quick` 154, `shots` 304 — stand as the record, and neither set
+is near its budget on any reading, so a third attempt would buy nothing.
+
+**What the second pass DOES say, and it is not a timing: `quick` is green
+again.** Both sets reported `ok=1`, so the two gates the first pass found red —
+`mvp_acceptance`'s criterion 7 and `update_smoke` — are fixed, on a box too busy
+to flatter them.
