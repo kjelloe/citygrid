@@ -267,7 +267,14 @@ try {
     if (!slider) return { reason: "no tax control" };
     const before = globalThis.CITY.state.tax;
     slider.value = String(Math.min(Number(slider.max), before + 3));
+    // **Both events, because a hand makes both** (CG36, caught here 2026-11-28).
+    // Since CG36 `input` is the hand MOVING — it says the number and posts
+    // nothing — and `change` is the hand deciding, which posts once. A range
+    // driven with `input` alone is half a gesture: this criterion went red for
+    // eight days, in a set no slice runs, because the fix that stopped a drag
+    // posting sixty commands also stopped this dispatch reaching the city.
     slider.dispatchEvent(new Event("input", { bubbles: true }));
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
     // The rate crosses the seam (W2), so the city has the new one a round trip
     // later — reading it in the next statement is reading the old city.
     while (globalThis.CITY.pending > 0) await new Promise((r) => setTimeout(r, 4));

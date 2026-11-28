@@ -20774,3 +20774,78 @@ times for the two money arms, `stations` 273 times for `no-mutual-aid`,
 **Measured.** 2,000 games, 50 minutes, era 32. `reports/region-era32.{md,json}`
 written and agreeing (the tool writes both or neither, and only at
 `games >= 200`). Era 31's report stays on disk as era 31's record.
+
+### slice-budget-pass: five honest numbers, and two red gates nobody was running (2026-11-28)
+
+Every set reading this month was taken beside a neighbour's build. The one
+honest set of numbers (2026-11-20) predates about forty checks I have added to
+`ui_smoke` and new rows in `play_smoke`, `room_smoke` and `lobby_smoke`, so the
+question this pass answers is **what those rows cost** — not whether the budgets
+were ever right.
+
+Each set alone, on a box whose only load was the gate itself:
+
+| set | 11-20 | now | budget | of budget |
+| --- | --- | --- | --- | --- |
+| `screens` | 193 s | **263 s** | 300 s | **88%** |
+| `hands` | 118 s | 134 s | 210 s | 64% |
+| `access` | 148 s | 178 s | 360 s | 49% |
+| `room` | 155 s | 194 s | 360 s | 54% |
+| `transport` | — | 267 s | 330 s | 81% |
+
+**`screens` is the finding.** `ui_smoke` gained **four browser contexts** (7 →
+11) over nine commits, at about 17 s each: CG21's two `?funds=` arms, the
+building-and-dezone page, the young city (CG45/CG46) and the muted page (CG60).
+Every one of them exists because a shared page **could not carry the claim** — a
+page that has had an audio context since its first click cannot show CG60, and a
+34-sample city cannot show a three-month-old city's verdict. Merging the young
+and muted pages, and folding the rich-ghost arm into the class page, would
+recover perhaps 25 s and reintroduce shared state between claims, which is what
+produced four vacuous rows this month. The time buys isolation; the budget
+should pay for it.
+
+**And the pass found two gates red that no slice had been running.**
+
+- **`mvp_acceptance` criterion 7, "Collect taxes and pay maintenance"** — red,
+  and mine. CG36 made `input` the hand MOVING (it says the number and posts
+  nothing) and `change` the hand deciding; this gate dispatched `input` alone,
+  which since CG36 is half a gesture, so the rate never reached the city. **An
+  MVP criterion had been failing for eight days** in a set a slice does not run.
+  I wrote the rule for this myself at CG42 — "when a fix makes a control start
+  obeying a ruling it had been ignoring, re-read every row that drives it" — and
+  then did not run the set that drives it. 13 of 13 again.
+- **`update_smoke`** — it applied `CMD_TICK` straight into `CITY.state`, which
+  is the MIRROR, and read `CITY` without waiting for it after the page reloads
+  onto the new build: on a loaded box it threw
+  `Cannot read properties of undefined (reading 'state')`. Through the seam and
+  behind a `waitForFunction` now: tick 3 → 23.
+
+**`access` was red too, and that one was the gate's claim rather than the
+game's.** "Every panel in a room opens, and opens on screen" demanded that a
+panel's whole box fit the viewport — and a child of a scrolling container
+legitimately extends past it. A room's history reached **41 rows and 1,465 px**
+inside a drawer correctly capped at 275 px and scrolling. The row asks the
+question a player can act on now: the panel BEGINS on screen and the rest is
+reachable because the drawer scrolls, with the overflow printed —
+`overlays +373px`, `budget +136px`, `chronicle +789px`. The chronicle was
+simply the first to cross the window's edge; the other two had always been
+within pixels of it. A panel overflowing a container that does **not** scroll
+still fails, which is the defect the row exists for.
+
+**One reading was void and I made it void myself**: `shots` read 503 s of a
+390 s budget at load 40, because I started a seven-gate loop while the set was
+still running. `a-gate-run-is-exclusive` is a rule about neighbours and about
+me.
+
+**`screens` restated to 330 s**, which is 1.25× the honest reading — the room
+one more interface slice needs, where 300 s left 37. The reasoning is in
+`tools/gates.mjs` beside the number, as CG63b's restatement is: what the 70 s
+bought, and what merging the contexts would cost instead.
+
+**`quick` and `shots` are not restated.** `quick` read 160 s of 240 (154 on
+11-20, so +6 s for `client_smoke`'s ink pair) but its start load was 12 from the
+previous set's decay; `shots` needs a clean run. A neighbouring session took the
+box as this was being written — fourteen headless Chromiums at 670% CPU, none of
+them mine — so the re-measure waits on `/proc/loadavg` rather than guessing,
+and a reading taken while that is true would be the fifth void number of the
+month rather than a budget.

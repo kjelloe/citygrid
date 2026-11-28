@@ -114,13 +114,23 @@ try {
     after.caches.join(", "));
 
   // And the game still runs after the update, which is the point of updating.
+  //
+  // **Through the seam, and after waiting for the city** (2026-11-28, found by
+  // the quiet-box budget pass). This applied `CMD_TICK` straight into
+  // `CITY.state` — the MIRROR, which the next patch overwrites
+  // (`a-mirror-is-overwritten-by-the-next-patch`) — and it read `CITY` without
+  // waiting for it, so on a loaded box it threw
+  // `Cannot read properties of undefined (reading 'state')` before it could
+  // check anything. The page reloads onto the new build here; the city arrives
+  // a moment later.
+  await page.waitForFunction(() => globalThis.CITY !== undefined, undefined, { timeout: 60000 });
   const alive = await page.evaluate(async () => {
-    const { CMD_TICK } = await import("/engine/commands.js");
-    const { apply } = await import("/engine/reducer.js");
-    for (let i = 0; i < 20; i += 1) apply(globalThis.CITY.state, { type: CMD_TICK });
-    return globalThis.CITY.state.tick;
+    const before = globalThis.CITY.state.tick;
+    await globalThis.CITY.tick(20);
+    return { before, after: globalThis.CITY.state.tick };
   });
-  check("the game runs on the build it was updated to", alive >= 20, `tick ${alive}`);
+  check("the game runs on the build it was updated to",
+    alive.after - alive.before >= 20, `tick ${alive.before} → ${alive.after}`);
 
   await context.close();
 } finally {

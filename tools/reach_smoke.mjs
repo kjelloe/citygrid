@@ -744,16 +744,37 @@ try {
           const shown = drawer && !drawer.hidden;
           const panel = document.querySelector(`.hud-${want}`);
           const rect = panel?.getBoundingClientRect();
+          const box = drawer?.getBoundingClientRect();
+          // **A panel inside a SCROLLING drawer is allowed to be taller than
+          // the window** (2026-11-28). This asked that the panel's whole box fit
+          // the viewport, and a child of a scrolled container legitimately
+          // extends past it: a room's history reached 41 rows and 1,465 px, in
+          // a drawer correctly capped at 275 and scrolling. The row went red for
+          // the one reason it is not about, while the rail row two blocks down
+          // has always allowed "or scrolls to what it cannot show".
+          //
+          // So the claim is the one a player can act on: the panel BEGINS on
+          // screen, and whatever hangs below is reachable because the drawer
+          // scrolls. A panel overflowing a container that does NOT scroll still
+          // fails, which is the defect this row exists for.
+          const scrolls = Boolean(drawer && drawer.scrollHeight > drawer.clientHeight + 1);
+          const startsOnScreen = Boolean(rect && rect.right <= window.innerWidth + 1
+            && rect.top >= -1 && rect.top <= window.innerHeight - 1);
+          const fits = Boolean(rect && rect.bottom <= window.innerHeight + 1);
+          const inDrawer = Boolean(rect && box && rect.bottom <= box.bottom + 1);
           return {
             shown: Boolean(shown), visible: Boolean(rect && rect.width > 0 && rect.height > 0),
-            onScreen: Boolean(rect && rect.right <= window.innerWidth + 1 && rect.bottom <= window.innerHeight + 1),
+            onScreen: startsOnScreen && (fits || inDrawer || scrolls),
+            tall: rect && box ? Math.round(rect.bottom - box.bottom) : 0,
+            scrolls,
           };
         }, key);
         opened.push({ key, ...body });
       }
       const broken = opened.filter((d) => !d.shown || !d.visible || !d.onScreen);
-      check("every panel in a room opens, and opens on screen",
-        broken.length === 0, JSON.stringify(broken));
+      check("every panel in a room opens, and opens on screen or scrolls to the rest",
+        broken.length === 0, JSON.stringify(broken.length > 0 ? broken : opened.map(
+          (d) => `${d.key}${d.tall > 0 ? ` +${d.tall}px scrolled` : ""}`)));
 
       // And the keyboard, which is the other half of this file's claim.
       const unreachable = await roomPage.evaluate(() => [...document.querySelectorAll("#hud button")]

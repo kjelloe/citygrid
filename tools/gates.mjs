@@ -369,7 +369,20 @@ export const BUDGET_MS = {
   // G6's bulldozer, CG63b's undo-and-place-again, each × four configurations).
   // 210 s is 1.4× its highest, which is the room the next interface slice needs
   // and which the old shared budget no longer had.
-  screens: 5 * 60 * 1000,
+  //
+  // **`screens` restated on 2026-11-28, from the quiet-box pass**: 263 s alone,
+  // against 193 s on 11-20 — and the whole of the +70 s is four new browser
+  // contexts in `ui_smoke` (7 → 11, about 17 s each). They are CG21's two
+  // `?funds=` arms, the building-and-dezone page, the young city (CG45/CG46)
+  // and the muted page (CG60), and every one of them exists because a SHARED
+  // page cannot carry its claim: a page that has had an audio context since its
+  // first click cannot show CG60, and a 34-sample city cannot show what a
+  // three-month-old city is told. Merging them would recover perhaps 25 s and
+  // reintroduce shared state between claims, which is what produced four
+  // vacuous rows this month — so the time buys isolation and the budget pays
+  // for it. **330 s is 1.25× the honest reading**, which is the room one more
+  // interface slice needs; 300 s left 37.
+  screens: 5.5 * 60 * 1000,
   hands: 3.5 * 60 * 1000,
   // reach_smoke 70, a11y_smoke 52 — **122 s**. Both read higher inside the old
   // `quick` (82 and 82): twelve gates in a row is a warmer machine than two.
